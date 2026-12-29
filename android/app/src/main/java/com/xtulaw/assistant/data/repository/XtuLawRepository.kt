@@ -28,6 +28,7 @@ import com.xtulaw.assistant.data.remote.PosterAiExtract
 import com.xtulaw.assistant.data.remote.WechatCfpParser
 import com.xtulaw.assistant.data.remote.YuanbaoSearchClient
 import com.xtulaw.assistant.domain.AcademicYearRule
+import com.xtulaw.assistant.domain.CfpAudienceFilter
 import com.xtulaw.assistant.domain.ExistingPhotoFingerprint
 import com.xtulaw.assistant.domain.PhotoVerifier
 import com.xtulaw.assistant.domain.ProcessedPhotoResult
@@ -118,6 +119,7 @@ class XtuLawRepository(
                 }
                 cfpDeferred.await()?.let { res ->
                     cfpDao.upsertAll(res.items)
+                    pruneIneligibleUntrackedRemoteCfps()
                     cfpCount = res.items.size
                 }
             }
@@ -162,6 +164,24 @@ class XtuLawRepository(
             "当前网络受限或镜像未配置，继续展示本地离线数据"
         }
         summary
+    }
+
+    private suspend fun pruneIneligibleUntrackedRemoteCfps() {
+        val all = cfpDao.getAllWithState()
+        for (item in all) {
+            if (item.cfp.isManualWechat || item.trackStatus != TrackStatus.NONE) continue
+            val eval = CfpAudienceFilter.evaluate(
+                title = item.cfp.title,
+                organizer = item.cfp.organizer,
+                requirements = item.cfp.requirements,
+                sourceUrl = item.cfp.sourceUrl,
+                deadline = item.cfp.deadline,
+                llmAudience = item.cfp.targetAudience
+            )
+            if (!eval.eligible) {
+                cfpDao.deleteCfp(item.cfp.id)
+            }
+        }
     }
 
     private suspend fun mergeLecturesProtectingParsedSchedule(incoming: List<CachedLectureEntity>) {
@@ -312,7 +332,14 @@ class XtuLawRepository(
                     sourceUrl = draft.sourceUrl.trim(),
                     publishDate = LocalDate.now().toString(),
                     isManualWechat = true,
-                    syncedAt = now
+                    syncedAt = now,
+                    targetAudience = draft.targetAudience.ifBlank {
+                        CfpAudienceFilter.inferLabelForManual(
+                            title = draft.title,
+                            organizer = draft.organizer,
+                            text = draft.requirements
+                        )
+                    }
                 )
             )
             cfpDao.upsertUserState(

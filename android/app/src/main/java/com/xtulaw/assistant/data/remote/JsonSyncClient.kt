@@ -7,6 +7,7 @@ import android.util.Base64
 import com.xtulaw.assistant.data.local.CachedCfpEntity
 import com.xtulaw.assistant.data.local.CachedLectureEntity
 import com.xtulaw.assistant.data.local.SecureSettingsStore
+import com.xtulaw.assistant.domain.CfpAudienceFilter
 import org.json.JSONArray
 import org.json.JSONObject
 import org.jsoup.Jsoup
@@ -138,20 +139,36 @@ object JsonSyncClient {
                 }
             }.joinToString(",")
 
+            val organizer = o.optClean("organizer")
+            val requirements = o.optClean("requirements")
+            val sourceUrl = o.optClean("source_url")
+            val deadline = o.optClean("deadline").ifEmpty { null }
+            val explicitAudience = o.optClean("target_audience")
+            val eval = CfpAudienceFilter.evaluate(
+                title = title,
+                organizer = organizer,
+                requirements = requirements,
+                sourceUrl = sourceUrl,
+                deadline = deadline,
+                llmAudience = explicitAudience
+            )
+            if (!eval.eligible) continue
+
             list.add(
                 CachedCfpEntity(
                     id = id,
                     title = title,
                     category = o.optClean("category").ifEmpty { "会议" },
-                    organizer = o.optClean("organizer"),
+                    organizer = organizer,
                     disciplineTags = tags,
-                    deadline = o.optClean("deadline").ifEmpty { null },
+                    deadline = deadline,
                     email = o.optClean("email"),
-                    requirements = o.optClean("requirements"),
-                    sourceUrl = o.optClean("source_url"),
+                    requirements = requirements,
+                    sourceUrl = sourceUrl,
                     publishDate = o.optClean("publish_date"),
                     isManualWechat = false,
-                    syncedAt = now
+                    syncedAt = now,
+                    targetAudience = eval.targetAudience
                 )
             )
         }

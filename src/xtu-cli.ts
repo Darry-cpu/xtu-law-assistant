@@ -5,7 +5,12 @@ import { join } from 'node:path';
 import YAML from 'yaml';
 import { syncXtuLawLectures, type XtuLawConfig } from './adapters/xtu-law.ts';
 import type { VisionConfig } from './parsers/poster-vision.ts';
-import { syncLawCfps, type CfpPipelineConfig, type CfpQuerySpec } from './parsers/cfp-yuanbao.ts';
+import {
+  dryRunLawCfps,
+  syncLawCfps,
+  type CfpPipelineConfig,
+  type CfpQuerySpec,
+} from './parsers/cfp-yuanbao.ts';
 
 // 解决 Node.js 24 在海外 GitHub Actions 访问国内高校官网时默认 250ms Happy Eyeballs 触发 ETIMEDOUT 的问题
 dns.setDefaultResultOrder('ipv4first');
@@ -48,7 +53,7 @@ async function runLectures(): Promise<void> {
   }
 }
 
-async function runCfps(): Promise<void> {
+async function runCfps(isDryRun = false): Promise<void> {
   const cfg = loadYaml<{
     yuanbao: {
       default_endpoint: string;
@@ -78,6 +83,34 @@ async function runCfps(): Promise<void> {
     queries: cfg.queries,
   };
 
+  if (isDryRun) {
+    console.log(`[xtu-cli] 启动法学征文干跑审计（配置查询数：${cfg.queries.length} 组，不覆盖 ${cfg.output.cfps_file}）...`);
+    const report = await dryRunLawCfps(pipelineConfig, cfg.output.cfps_file);
+    console.log('================ 法学征文过滤干跑对比报告 ================');
+    console.log(`运行模式      : ${report.mode === 'live_yuanbao_dry_run' ? '元宝实时搜索干跑' : '现有快照受众规则干跑审计'}`);
+    console.log(`配置查询总数  : ${report.query_count} 组/轮（每日 2 轮约 ${report.query_count * 2 * 30} 次/月，免费额度 2000 次/月）`);
+    console.log(`过滤前总条数  : ${report.before_count}`);
+    console.log(`过滤后保留数  : ${report.after_count}`);
+    console.log(`累计剔除条数  : ${report.dropped_total}（受众硬排除 ${report.dropped_by_audience} 条 + 非征文噪声 ${report.dropped_by_noise} 条）`);
+    console.log(
+      `保留受众分布  : 研究生可投=${report.audience_breakdown['研究生可投']} | 在校学生=${report.audience_breakdown['在校学生']} | 不限对象=${report.audience_breakdown['不限对象']} | 待确认=${report.audience_breakdown['待确认']}`
+    );
+    console.log('--- 剔除样本明细 ---');
+    report.dropped_samples.forEach((s, idx) => {
+      console.log(
+        `  ${String(idx + 1).padStart(2, '0')}. [${s.exclude_kind === 'audience' ? '受众排除' : '非征文噪声'}] 《${s.title}》 (${s.organizer || '未知主办'})`
+      );
+      console.log(`      原因: ${s.exclude_reason} | 命中证据: "${s.matched_evidence}"`);
+    });
+    console.log('--- 保留样本预览（前 10 条） ---');
+    report.kept_items.slice(0, 10).forEach((item, idx) => {
+      console.log(
+        `  ${String(idx + 1).padStart(2, '0')}. [${item.target_audience || '待确认'}] [${item.category}] ${item.title} (${item.deadline || '截稿待定'})`
+      );
+    });
+    return;
+  }
+
   console.log('[xtu-cli] 开始同步法学征文信息...');
   const payload = await syncLawCfps(pipelineConfig, cfg.output.cfps_file);
   console.log(`[xtu-cli] 完成：共 ${payload.items.length} 条征文，写入 ${cfg.output.cfps_file}`);
@@ -100,10 +133,13 @@ function prepareAssets(): void {
 
 async function main(): Promise<void> {
   const cmd = process.argv[2] || 'sync';
+  const hasDryRunFlag = process.argv.includes('--dry-run');
   if (cmd === 'lectures') {
     await runLectures();
   } else if (cmd === 'cfps') {
-    await runCfps();
+    await runCfps(hasDryRunFlag);
+  } else if (cmd === 'cfps:dry-run') {
+    await runCfps(true);
   } else if (cmd === 'prepare-assets') {
     prepareAssets();
   } else if (cmd === 'sync') {

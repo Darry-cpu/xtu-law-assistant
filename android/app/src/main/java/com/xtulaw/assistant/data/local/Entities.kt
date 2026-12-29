@@ -70,7 +70,8 @@ data class CachedCfpEntity(
     val sourceUrl: String,
     val publishDate: String,
     val isManualWechat: Boolean = false,
-    val syncedAt: Long
+    val syncedAt: Long,
+    val targetAudience: String = "" // "研究生可投" | "在校学生" | "不限对象" | "待确认"
 ) {
     val tagList: List<String>
         get() = disciplineTags.split(",", "、", "，").map { it.trim() }.filter { it.isNotEmpty() }

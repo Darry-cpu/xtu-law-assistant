@@ -15,6 +15,7 @@
   "scripts": {
     "xtu:lectures": "node src/xtu-cli.ts lectures",
     "xtu:cfps": "node src/xtu-cli.ts cfps",
+    "xtu:cfps:dry-run": "node src/xtu-cli.ts cfps --dry-run",
     "xtu:sync": "node src/xtu-cli.ts sync",
     "xtu:prepare-assets": "node src/xtu-cli.ts prepare-assets",
     "xtu:test": "node --test tests/xtu-law.test.ts",

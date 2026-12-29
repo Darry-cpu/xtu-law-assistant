@@ -14,6 +14,7 @@ import {
   sanitizeApiKey,
 } from '../dist-electron/shared/apiConfigShareCodec.js';
 import { expandedDisciplineLabel, matchLawFuzzyScore } from '../dist-electron/shared/lawFuzzySearch.js';
+import { evaluateCfpAudience } from '../dist-electron/shared/cfpAudienceFilter.js';
 import { daysUntilDeadline, resolveLectureStatus } from '../dist-electron/shared/lectureStatus.js';
 import { extractDeadlineIso, looksLikeCfpClipboard, parseOfflineCfpRegex } from '../dist-electron/electron/cfpParser.js';
 import { extractLectureScheduleFromOcrText, normalizeWinRtChineseOcrText } from '../dist-electron/electron/ocr.js';
@@ -218,4 +219,30 @@ test('Updater: version comparison, Windows asset selection & 5 China mirrors', (
   assert.equal(mirrors.length, 6);
   assert.match(mirrors[0].url, /^https:\/\/gh-proxy\.org\//);
   assert.equal(mirrors[5].url, info.downloadUrl);
+});
+
+test('CfpAudienceFilter (desktop): enforces master/student/open rules consistently', () => {
+  assert.equal(
+    evaluateCfpAudience({ title: '全国法学研究生论坛征文', requirements: '面向在读硕士研究生' }).targetAudience,
+    '研究生可投'
+  );
+  assert.equal(
+    evaluateCfpAudience({ title: '全国博士生法学论坛征文', requirements: '仅限在读博士研究生投稿' }).eligible,
+    false
+  );
+  assert.equal(
+    evaluateCfpAudience({ title: '仲裁实务征文', requirements: '面向全市执业律师征稿' }).eligible,
+    false
+  );
+  assert.equal(
+    evaluateCfpAudience({ title: '高校专项课题通知', requirements: '须具有副高级以上职称' }).eligible,
+    false
+  );
+  assert.equal(
+    evaluateCfpAudience({ title: '法学院主题征文', requirements: '面向全校本科生征文' }).eligible,
+    false
+  );
+  const openDefault = evaluateCfpAudience({ title: '《法学》2027重点选题征稿', requirements: '1.5万字以上' });
+  assert.equal(openDefault.eligible, true);
+  assert.equal(openDefault.targetAudience, '待确认');
 });

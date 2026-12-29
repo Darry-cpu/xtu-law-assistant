@@ -89,6 +89,7 @@ import androidx.compose.ui.unit.sp
 import com.xtulaw.assistant.data.local.CfpWithState
 import com.xtulaw.assistant.data.local.TrackStatus
 import com.xtulaw.assistant.data.remote.ParsedCfpDraft
+import com.xtulaw.assistant.domain.CfpAudienceFilter
 import com.xtulaw.assistant.domain.LawFuzzySearch
 import com.xtulaw.assistant.domain.LectureStatusResolver
 import com.xtulaw.assistant.ui.common.BiliPaiPullToRefreshBox
@@ -164,7 +165,8 @@ fun CfpsScreen(
                     item.cfp.organizer,
                     item.cfp.disciplineTags,
                     item.cfp.category,
-                    item.cfp.requirements
+                    item.cfp.requirements,
+                    item.cfp.targetAudience
                 )
             }
             if (score <= 0) null else item to score
@@ -485,6 +487,15 @@ private fun CleanCfpCard(
                 verticalArrangement = Arrangement.spacedBy(5.dp),
                 modifier = Modifier.weight(1f)
             ) {
+                val audienceLabel = cfp.targetAudience.ifBlank { CfpAudienceFilter.UNCONFIRMED }
+                val (audBg, audFg) = when {
+                    isExpired -> MaterialTheme.colorScheme.surfaceVariant to MaterialTheme.colorScheme.onSurfaceVariant
+                    audienceLabel == CfpAudienceFilter.GRADUATE || audienceLabel == CfpAudienceFilter.STUDENT ->
+                        (if (isDark) StatusGreenBgDark else StatusGreenBgLight) to MintGreen
+                    audienceLabel == CfpAudienceFilter.OPEN ->
+                        MaterialTheme.colorScheme.primaryContainer to MaterialTheme.colorScheme.primary
+                    else -> MaterialTheme.colorScheme.surfaceVariant to MaterialTheme.colorScheme.onSurfaceVariant
+                }
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(6.dp)
@@ -494,11 +505,18 @@ private fun CleanCfpCard(
                         containerColor = MaterialTheme.colorScheme.surfaceVariant,
                         contentColor = MaterialTheme.colorScheme.onSurfaceVariant
                     )
+                    SoftPillBadge(
+                        text = audienceLabel,
+                        containerColor = audBg,
+                        contentColor = audFg
+                    )
                     cfp.tagList.firstOrNull()?.let { tag ->
                         Text(
                             text = tag,
                             style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
                         )
                     }
                     Spacer(Modifier.weight(1f))
@@ -615,13 +633,20 @@ fun CfpDetailPage(
                     .padding(20.dp)
             ) {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    val detailAudience = cfp.targetAudience.ifBlank { CfpAudienceFilter.UNCONFIRMED }
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        modifier = Modifier.horizontalScroll(rememberScrollState())
                     ) {
                         SoftPillBadge(
                             text = cfp.category,
                             containerColor = Color.White.copy(alpha = 0.24f),
+                            contentColor = Color.White
+                        )
+                        SoftPillBadge(
+                            text = detailAudience,
+                            containerColor = Color.White.copy(alpha = 0.28f),
                             contentColor = Color.White
                         )
                         cfp.tagList.take(3).forEach { tag ->
@@ -759,6 +784,27 @@ fun CfpDetailPage(
                     modifier = Modifier.padding(18.dp),
                     verticalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
+                    val detailAudienceLabel = cfp.targetAudience.ifBlank { CfpAudienceFilter.UNCONFIRMED }
+                    val (detailAudBg, detailAudFg) = when (detailAudienceLabel) {
+                        CfpAudienceFilter.GRADUATE, CfpAudienceFilter.STUDENT ->
+                            (if (isDark) StatusGreenBgDark else StatusGreenBgLight) to MintGreen
+                        CfpAudienceFilter.OPEN ->
+                            MaterialTheme.colorScheme.primaryContainer to MaterialTheme.colorScheme.primary
+                        else -> MaterialTheme.colorScheme.surfaceVariant to MaterialTheme.colorScheme.onSurfaceVariant
+                    }
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Text("参与对象", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        SoftPillBadge(
+                            text = detailAudienceLabel,
+                            containerColor = detailAudBg,
+                            contentColor = detailAudFg
+                        )
+                    }
+                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
                     if (cfp.organizer.isNotBlank()) {
                         Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
                             Text("主办单位", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)

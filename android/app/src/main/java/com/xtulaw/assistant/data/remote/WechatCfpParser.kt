@@ -9,6 +9,7 @@ import android.util.Base64
 import androidx.exifinterface.media.ExifInterface
 import com.xtulaw.assistant.data.local.AppSettings
 import com.xtulaw.assistant.data.local.SecureSettingsStore
+import com.xtulaw.assistant.domain.CfpAudienceFilter
 import org.json.JSONArray
 import org.json.JSONObject
 import org.jsoup.Jsoup
@@ -24,7 +25,8 @@ data class ParsedCfpDraft(
     val email: String = "",
     val requirements: String = "",
     val sourceUrl: String = "",
-    val parseMethodNote: String = ""
+    val parseMethodNote: String = "",
+    val targetAudience: String = ""
 )
 
 /**
@@ -205,8 +207,8 @@ object WechatCfpParser {
         val prompt = """
             你是法学征文截图识别助手。请从图片中提取会议/期刊/比赛征文的关键信息。
             仅输出一个合法 JSON 对象，不要包含额外解释：
-            {"title":"","category":"会议|期刊|比赛","organizer":"","discipline_tags":["民商法"],"deadline":"YYYY-MM-DD 或空串","email":"","requirements":"100字以内字数/体例/命名要求"}
-            规则：未写明截稿日期必须填空串，禁止编造！
+            {"title":"","category":"会议|期刊|比赛","organizer":"","discipline_tags":["民商法"],"deadline":"YYYY-MM-DD 或空串","email":"","requirements":"100字以内字数/体例/命名要求","target_audience":"研究生可投|在校学生|不限对象|待确认"}
+            规则：未写明截稿日期必须填空串，禁止编造！未写明身份限制时 target_audience 填 "待确认"。
         """.trimIndent()
 
         val contentArr = JSONArray().apply {
@@ -334,7 +336,8 @@ object WechatCfpParser {
             deadline = deadline,
             email = email,
             requirements = reqMatch.ifBlank { clean.replace(URL_REGEX, "").trim().take(120) },
-            sourceUrl = sourceUrl
+            sourceUrl = sourceUrl,
+            targetAudience = CfpAudienceFilter.inferLabelForManual(title = title, organizer = organizer, text = clean)
         )
     }
 
@@ -385,8 +388,8 @@ object WechatCfpParser {
     ): ParsedCfpDraft {
         val prompt = """
             请从下面法学征文通知中抽取结构化信息，仅输出一个合法 JSON 对象：
-            {"title":"","category":"会议|期刊|比赛","organizer":"","discipline_tags":["民商法"],"deadline":"YYYY-MM-DD 或空串","email":"","requirements":"100字以内字数/引注/邮件命名要求"}
-            规则：未写明截稿日期必须填空串，严禁猜测！
+            {"title":"","category":"会议|期刊|比赛","organizer":"","discipline_tags":["民商法"],"deadline":"YYYY-MM-DD 或空串","email":"","requirements":"100字以内字数/引注/邮件命名要求","target_audience":"研究生可投|在校学生|不限对象|待确认"}
+            规则：未写明截稿日期必须填空串，严禁猜测！未写明身份限制时 target_audience 填 "待确认"。
             原文：
             ${combinedText.take(3500)}
         """.trimIndent()
@@ -434,7 +437,13 @@ object WechatCfpParser {
             email = opt("email"),
             requirements = opt("requirements"),
             sourceUrl = sourceUrl,
-            parseMethodNote = methodNote
+            parseMethodNote = methodNote,
+            targetAudience = CfpAudienceFilter.inferLabelForManual(
+                title = opt("title"),
+                organizer = opt("organizer"),
+                text = opt("requirements"),
+                llmAudience = opt("target_audience")
+            )
         )
     }
 

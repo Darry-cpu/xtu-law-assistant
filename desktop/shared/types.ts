@@ -48,6 +48,8 @@ export interface LectureWithState {
   calendarAdded: boolean;
 }
 
+export type TargetAudience = '研究生可投' | '在校学生' | '不限对象' | '待确认';
+
 export interface CachedCfp {
   id: string;
   title: string;
@@ -61,6 +63,7 @@ export interface CachedCfp {
   publishDate: string;
   isManualWechat: boolean;
   syncedAt: number;
+  targetAudience?: TargetAudience;
 }
 
 export interface CfpUserState {
@@ -126,6 +129,7 @@ export interface ParsedCfpDraft {
   requirements: string;
   sourceUrl: string;
   parseMethodNote: string;
+  targetAudience?: TargetAudience;
 }
 
 export interface PosterAiExtract {

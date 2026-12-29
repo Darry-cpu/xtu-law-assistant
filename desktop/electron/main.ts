@@ -16,6 +16,7 @@ import { existsSync, readFileSync } from 'node:fs';
 import net from 'node:net';
 import { dirname, join } from 'node:path';
 import { defaultYearForDate, formatIsoDate, yearCodeForEventDate } from '../shared/academicYearRule';
+import { inferAudienceForManual } from '../shared/cfpAudienceFilter';
 import { daysUntilDeadline, parseEventDateTime } from '../shared/lectureStatus';
 import type {
   AppSettings,
@@ -401,6 +402,13 @@ function registerIpcHandlers(): void {
         publishDate: today,
         isManualWechat: true,
         syncedAt: Date.now(),
+        targetAudience:
+          draft.targetAudience ||
+          inferAudienceForManual({
+            title: draft.title,
+            organizer: draft.organizer,
+            text: draft.requirements,
+          }),
       },
     ]);
     store.updateCfpTrack(id, 'WATCHING', '');

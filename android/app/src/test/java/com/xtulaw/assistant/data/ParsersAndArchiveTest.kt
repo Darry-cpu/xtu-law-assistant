@@ -4,6 +4,7 @@ import com.xtulaw.assistant.data.export.CheckinArchiveManager
 import com.xtulaw.assistant.data.remote.JsonSyncClient
 import com.xtulaw.assistant.data.remote.WechatCfpParser
 import com.xtulaw.assistant.data.remote.YuanbaoSearchClient
+import com.xtulaw.assistant.domain.CfpAudienceFilter
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -143,5 +144,91 @@ class ParsersAndArchiveTest {
         assertEquals("关于举办2027年数字法学青年学者论坛征文启事", draft.title)
         assertEquals("2027-05-20", draft.deadline)
         assertEquals("digital2027@xtu.edu.cn", draft.email)
+    }
+
+    @Test
+    fun cfpAudienceFilterEnforcesMasterStudentOpenRulesAndBackwardCompatJson() {
+        val grad = CfpAudienceFilter.evaluate(
+            title = "全国法学研究生学术论坛征文启事",
+            requirements = "面向全国在读硕士研究生与博士研究生征稿"
+        )
+        assertTrue(grad.eligible)
+        assertEquals(CfpAudienceFilter.GRADUATE, grad.targetAudience)
+
+        val open = CfpAudienceFilter.evaluate(
+            title = "2027中国法学会民法学研究会年会征文",
+            requirements = "面向法学理论界与实务界公开征文，不限职称与身份"
+        )
+        assertTrue(open.eligible)
+        assertEquals(CfpAudienceFilter.OPEN, open.targetAudience)
+
+        val unspecified = CfpAudienceFilter.evaluate(
+            title = "《现代法学》2027重点选题征稿",
+            requirements = "字数1.5万-2万字，遵循《法学引注手册》。"
+        )
+        assertTrue(unspecified.eligible)
+        assertEquals(CfpAudienceFilter.UNCONFIRMED, unspecified.targetAudience)
+
+        assertFalse(
+            CfpAudienceFilter.evaluate(
+                title = "全国法学博士生论坛征文",
+                requirements = "本次论坛仅限在读博士研究生投稿"
+            ).eligible
+        )
+        assertFalse(
+            CfpAudienceFilter.evaluate(
+                title = "专项课题申报通知",
+                requirements = "须具有高级以上职称或处级以上行政职务"
+            ).eligible
+        )
+        assertFalse(
+            CfpAudienceFilter.evaluate(
+                title = "仲裁实务研讨征文",
+                requirements = "面向全市律师仲裁员和律师征集稿件"
+            ).eligible
+        )
+        assertFalse(
+            CfpAudienceFilter.evaluate(
+                title = "本科生法治主题征文",
+                requirements = "面向全校本科生举办主题征文活动"
+            ).eligible
+        )
+
+        // 向后兼容：旧版 JSON 无 target_audience 字段可正常解析并自动过滤排除受众
+        val legacyJson = """
+            {
+              "updated_at": "2026-12-29",
+              "items": [
+                {
+                  "id": "cfp_ok",
+                  "title": "第三届法学硕博论坛征文",
+                  "category": "会议",
+                  "organizer": "某法学院",
+                  "discipline_tags": ["民商法"],
+                  "deadline": "2027-05-01",
+                  "email": "a@law.cn",
+                  "requirements": "面向全国硕博研究生征稿",
+                  "source_url": "https://example.edu.cn/1",
+                  "publish_date": "2026-12-29"
+                },
+                {
+                  "id": "cfp_drop",
+                  "title": "全市执业律师征文",
+                  "category": "会议",
+                  "organizer": "律协",
+                  "discipline_tags": ["民商法"],
+                  "deadline": "2027-05-01",
+                  "email": "b@law.cn",
+                  "requirements": "面向全市执业律师征文",
+                  "source_url": "https://example.edu.cn/2",
+                  "publish_date": "2026-12-29"
+                }
+              ]
+            }
+        """.trimIndent()
+        val parsed = JsonSyncClient.parseCfpsJson(legacyJson, "test")
+        assertEquals(1, parsed.items.size)
+        assertEquals("cfp_ok", parsed.items[0].id)
+        assertEquals(CfpAudienceFilter.GRADUATE, parsed.items[0].targetAudience)
     }
 }

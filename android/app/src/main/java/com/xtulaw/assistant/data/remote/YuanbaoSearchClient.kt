@@ -3,6 +3,7 @@ package com.xtulaw.assistant.data.remote
 import com.xtulaw.assistant.data.local.AppSettings
 import com.xtulaw.assistant.data.local.CachedCfpEntity
 import com.xtulaw.assistant.data.local.SecureSettingsStore
+import com.xtulaw.assistant.domain.CfpAudienceFilter
 import org.json.JSONArray
 import org.json.JSONObject
 import org.jsoup.Jsoup
@@ -26,11 +27,11 @@ object YuanbaoSearchClient {
     )
 
     private val MOBILE_QUERIES = listOf(
-        QueryPreset("会议", "法学 征文启事 学术年会", "法学综合"),
-        QueryPreset("会议", "民商法 刑法 诉讼法 学术会议 征文", "民商法,刑法"),
-        QueryPreset("会议", "数字法 人工智能法 涉外法治 征文启事", "数字法,国际法"),
-        QueryPreset("期刊", "法学期刊 征稿启事 选题指南", "法学综合"),
-        QueryPreset("比赛", "法学 论文大赛 研究生论坛 征文", "法学综合")
+        QueryPreset("会议", "法学研究生论坛 硕博 征文启事 截稿", "法学综合"),
+        QueryPreset("会议", "中国法学会 民商法 刑法 学术年会 征文启事 截稿", "民商法,刑法"),
+        QueryPreset("会议", "数字法 人工智能法 涉外法治 学术会议 征文启事", "数字法,国际法"),
+        QueryPreset("期刊", "法律评论 法学集刊 征稿启事 截稿 投稿邮箱", "法学综合"),
+        QueryPreset("比赛", "全国法学研究生 论文大赛 在校生 征文启事 截稿", "法学综合")
     )
 
     fun testConnection(endpoint: String, apiKey: String): String {
@@ -83,11 +84,18 @@ object YuanbaoSearchClient {
                 val cleanUrl = page.url.trim().substringBefore('#').trimEnd('/')
                 if (cleanUrl.isBlank() || !seenUrls.add(cleanUrl)) continue
 
-                // 先快速过滤非征文噪声（含获奖公示、政府民意/金点子征集等非学术内容），避免无谓网页抓取与 AI 调用
+                // 先快速过滤非征文噪声与不符目标受众（如仅限博士/仅限高级职称/仅限实务界/仅限本科生）
                 if (!Regex("(?:征文|征稿|约稿|选题|论文|年会|论坛|大赛)").containsMatchIn(page.title + page.snippet)) {
                     continue
                 }
-                if (Regex("(?:获奖名单|获奖公示|评审结果|入围名单|金点子|为民办实事|民意征集|立法意见|普法工作建议|中标公告|招标公告)").containsMatchIn(page.title)) {
+                val preEval = CfpAudienceFilter.evaluate(
+                    title = page.title,
+                    organizer = page.site,
+                    requirements = page.snippet,
+                    fullText = page.content,
+                    sourceUrl = cleanUrl
+                )
+                if (!preEval.eligible) {
                     continue
                 }
 
@@ -123,20 +131,34 @@ object YuanbaoSearchClient {
                 if (finalTitle.length < 5) continue
 
                 val validDeadline = draft.deadline.takeIf { it.matches(Regex("\\d{4}-\\d{2}-\\d{2}")) }
+                val finalReq = draft.requirements.ifBlank { page.snippet.take(160) }
+                val finalOrg = draft.organizer.ifBlank { page.site }
+                val postEval = CfpAudienceFilter.evaluate(
+                    title = finalTitle,
+                    organizer = finalOrg,
+                    requirements = finalReq,
+                    fullText = detailBody,
+                    sourceUrl = cleanUrl,
+                    deadline = validDeadline,
+                    llmAudience = draft.targetAudience
+                )
+                if (!postEval.eligible) continue
+
                 results.add(
                     CachedCfpEntity(
                         id = makeStableId(cleanUrl, finalTitle),
                         title = finalTitle,
                         category = draft.category.ifBlank { preset.category },
-                        organizer = draft.organizer.ifBlank { page.site },
+                        organizer = finalOrg,
                         disciplineTags = draft.disciplineTags.ifBlank { preset.defaultTags },
                         deadline = validDeadline,
                         email = draft.email,
-                        requirements = draft.requirements.ifBlank { page.snippet.take(160) },
+                        requirements = finalReq,
                         sourceUrl = cleanUrl,
                         publishDate = normalizeDate(page.publishDate).ifBlank { today },
                         isManualWechat = false,
-                        syncedAt = now
+                        syncedAt = now,
+                        targetAudience = postEval.targetAudience
                     )
                 )
             }

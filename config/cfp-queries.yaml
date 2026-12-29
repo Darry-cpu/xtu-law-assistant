@@ -1,5 +1,5 @@
-# 腾讯云元宝搜索 HTTP API（法学会议 / 期刊 / 比赛征文关键词矩阵）
-# 月免费额度 2000 次，配置 12 组查询每日跑 1 次约消耗 360 次/月
+# 腾讯云元宝搜索 HTTP API（面向在读硕士研究生 / 在校学生 / 不限对象的法学征文关键词矩阵）
+# 月免费额度 2000 次；本配置共 14 组高精准查询（≤15 次/轮），早 08:00 与晚 20:00 每日 2 轮共约 840 次/月，远低于 2000 免费额度
 yuanbao:
   # 腾讯云元宝搜索官方接口：https://api.wsa.cloud.tencent.com/SearchPro
   # 可通过环境变量覆盖：YUANBAO_API_URL / YUANBAO_API_KEY（或 TENCENTCLOUD_WSA_APIKEY）
@@ -19,42 +19,68 @@ retention:
   expired_grace_days: 7
   max_items: 200
 
+audience_policy:
+  # 仅保留在读硕士研究生 / 硕博研究生 / 在校学生 / 不限对象的公开学术征文
+  allowed_labels:
+    - 研究生可投
+    - 在校学生
+    - 不限对象
+    - 待确认
+  excluded_audiences:
+    - 仅限博士生（不含硕士/硕博）
+    - 仅限高校教师或副高/高级以上职称或处级以上行政职务
+    - 仅限实务界（如仅限法官/检察官/律师/仲裁员/干警）
+    - 仅限本科生专场
+
 queries:
+  # --- 研究生 / 硕博高命中专场（3 组） ---
   - category: 会议
-    query: '"法学" "征文启事" 年会'
+    query: '法学研究生论坛 征文启事 截稿'
     default_tags: ["法学综合"]
   - category: 会议
-    query: '民商法 年会 征文启事'
+    query: '法学 硕博 研究生 学术研讨会 征文启事'
+    default_tags: ["法学综合"]
+  - category: 比赛
+    query: '全国法学研究生 论文大赛 征文启事 截稿'
+    default_tags: ["法学综合"]
+
+  # --- 全国法学会及分学科开放学术年会（7 组，带“征文启事+截稿/投稿邮箱”大幅降低旧闻噪声） ---
+  - category: 会议
+    query: '中国法学会 年会 征文启事 截稿'
+    default_tags: ["法学综合"]
+  - category: 会议
+    query: '民商法 学术年会 征文启事 投稿邮箱'
     default_tags: ["民商法"]
   - category: 会议
-    query: '刑法 年会 征文启事'
+    query: '刑法 犯罪学 学术年会 征文启事 截稿'
     default_tags: ["刑法"]
   - category: 会议
-    query: '诉讼法 学术会议 征文启事'
+    query: '诉讼法 证据法 学术会议 征文启事 截稿'
     default_tags: ["诉讼法"]
   - category: 会议
-    query: '宪法 行政法 年会 征文'
+    query: '宪法 行政法 年会 征文启事 截稿'
     default_tags: ["宪法行政法"]
   - category: 会议
-    query: '数字法 人工智能法 征文启事'
+    query: '数字法 人工智能法 征文启事 截稿'
     default_tags: ["数字法"]
   - category: 会议
-    query: '经济法 商法 学术研讨会 征文'
-    default_tags: ["经济法"]
-  - category: 会议
-    query: '涉外法治 国际法 征文启事'
-    default_tags: ["国际法"]
+    query: '经济法 知识产权法 涉外法治 征文启事 截稿'
+    default_tags: ["经济法", "知识产权", "国际法"]
+
+  # --- 研究生友好期刊 / 法律评论 / 集刊（2 组） ---
   - category: 期刊
-    query: '法学期刊 征稿启事 截稿'
+    query: '法学期刊 征稿启事 截稿 研究生 OR 硕士'
     default_tags: ["法学综合"]
   - category: 期刊
-    query: '"法学评论" OR "政法论坛" OR "法学家" 选题 征稿'
+    query: '法律评论 集刊 征稿启事 投稿邮箱 截稿'
+    default_tags: ["法学综合"]
+
+  # --- 高校在校生 / 硕博通用征文大赛（2 组） ---
+  - category: 比赛
+    query: '高校法学 在校生 硕博 征文大赛 截稿'
     default_tags: ["法学综合"]
   - category: 比赛
-    query: '法学 论文大赛 征文 截稿'
-    default_tags: ["法学综合"]
-  - category: 比赛
-    query: '全国法学研究生 论坛 征文启事'
+    query: '全国大学生 研究生 法学 征文比赛 截稿'
     default_tags: ["法学综合"]
 
 output:

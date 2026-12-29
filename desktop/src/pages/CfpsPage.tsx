@@ -92,7 +92,8 @@ export const CfpsPage: React.FC<CfpsPageProps> = ({
             item.cfp.organizer,
             item.cfp.disciplineTags,
             item.cfp.category,
-            item.cfp.requirements
+            item.cfp.requirements,
+            item.cfp.targetAudience || ''
           )
         : 1;
       if (score <= 0) continue;
@@ -298,6 +299,14 @@ const CfpCard: React.FC<{
   onClick: () => void;
 }> = ({ item, daysLeft, expired, onClick }) => {
   const c = item.cfp;
+  const audienceLabel = c.targetAudience || '待确认';
+  const audienceTone = expired
+    ? 'muted'
+    : audienceLabel === '研究生可投' || audienceLabel === '在校学生'
+      ? 'green'
+      : audienceLabel === '不限对象'
+        ? 'blue'
+        : 'muted';
   const urgencyBg = expired
     ? 'var(--bg-subtle)'
     : daysLeft !== null && daysLeft <= 3
@@ -344,6 +353,7 @@ const CfpCard: React.FC<{
       <div style={{ flex: 1, minWidth: 0, display: 'flex', flexDirection: 'column', gap: 6 }}>
         <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
           <span className="soft-pill muted">{c.category}</span>
+          <span className={`soft-pill ${audienceTone}`}>{audienceLabel}</span>
           {c.disciplineTags.split(',').filter(Boolean).slice(0, 2).map((t) => (
             <span key={t} style={{ fontSize: 11.5, color: 'var(--text-secondary)' }}>
               {t}
@@ -418,6 +428,17 @@ const CfpDetailView: React.FC<{
       <div style={{ flex: 1, overflowY: 'auto', padding: 20, display: 'flex', flexDirection: 'column', gap: 16 }}>
         <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
           <span className="soft-pill blue">{c.category}</span>
+          <span
+            className={`soft-pill ${
+              c.targetAudience === '研究生可投' || c.targetAudience === '在校学生'
+                ? 'green'
+                : c.targetAudience === '不限对象'
+                  ? 'blue'
+                  : 'muted'
+            }`}
+          >
+            {c.targetAudience || '待确认'}
+          </span>
           {c.disciplineTags.split(',').filter(Boolean).map((t) => (
             <span key={t} className="soft-pill muted">{t}</span>
           ))}
@@ -427,6 +448,10 @@ const CfpDetailView: React.FC<{
         </h2>
 
         <div className="glass-card" style={{ padding: 16, display: 'flex', flexDirection: 'column', gap: 12 }}>
+          <div style={{ fontSize: 13 }}>
+            <span style={{ color: 'var(--text-secondary)' }}>参与对象：</span>
+            <strong>{c.targetAudience || '待确认'}</strong>
+          </div>
           <div style={{ fontSize: 13 }}>
             <span style={{ color: 'var(--text-secondary)' }}>主办单位：</span>
             <strong className="selectable">{c.organizer || '见原通知'}</strong>

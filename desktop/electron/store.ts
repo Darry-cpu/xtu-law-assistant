@@ -3,6 +3,7 @@ import { copyFileSync, existsSync, mkdirSync, readFileSync, renameSync, writeFil
 import { join, resolve } from 'node:path';
 import { defaultYearForDate, parseYearCode } from '../shared/academicYearRule';
 import { sanitizeApiKey } from '../shared/apiConfigShareCodec';
+import { evaluateCfpAudience } from '../shared/cfpAudienceFilter';
 import {
   DEFAULT_SETTINGS,
   DEFAULT_YUANBAO_URL,
@@ -390,6 +391,24 @@ export class DesktopStore {
     for (const item of items) {
       byId.set(item.id, item);
     }
+    // 清理旧缓存中不符合受众规则且未被用户手工收录或追踪的远端征文
+    for (const [id, cfp] of byId.entries()) {
+      const tracked = this.db.cfpStates[id]?.trackStatus && this.db.cfpStates[id].trackStatus !== 'NONE';
+      if (cfp.isManualWechat || tracked) continue;
+      const ev = evaluateCfpAudience({
+        title: cfp.title,
+        organizer: cfp.organizer,
+        requirements: cfp.requirements,
+        sourceUrl: cfp.sourceUrl,
+        deadline: cfp.deadline,
+        llmAudience: cfp.targetAudience,
+      });
+      if (!ev.eligible) {
+        byId.delete(id);
+      } else if (!cfp.targetAudience) {
+        byId.set(id, { ...cfp, targetAudience: ev.targetAudience });
+      }
+    }
     this.db.cfps = [...byId.values()];
     this.persist();
   }
@@ -571,19 +590,34 @@ export function parseCfpsJsonPayload(jsonText: string): CachedCfp[] {
       ? o.discipline_tags.map((x) => String(x || '').trim()).filter(Boolean).join(',')
       : String(o.discipline_tags ?? '法学综合').trim();
     const dlRaw = o.deadline ? String(o.deadline).trim() : '';
+    const deadline = dlRaw && dlRaw !== 'null' ? dlRaw : null;
+    const organizer = String(o.organizer ?? '').trim();
+    const requirements = String(o.requirements ?? '').trim();
+    const sourceUrl = String(o.source_url ?? '').trim();
+    const evalRes = evaluateCfpAudience({
+      title,
+      organizer,
+      requirements,
+      sourceUrl,
+      deadline,
+      llmAudience: String(o.target_audience ?? ''),
+    });
+    if (!evalRes.eligible) continue;
+
     out.push({
       id,
       title,
       category,
-      organizer: String(o.organizer ?? '').trim(),
+      organizer,
       disciplineTags: tags || '法学综合',
-      deadline: dlRaw && dlRaw !== 'null' ? dlRaw : null,
-      email: String(o.email ?? '').trim(),
-      requirements: String(o.requirements ?? '').trim(),
-      sourceUrl: String(o.source_url ?? '').trim(),
+      deadline,
+      email: String(o.email ?? '').trim() === 'null' ? '' : String(o.email ?? '').trim(),
+      requirements,
+      sourceUrl,
       publishDate: String(o.publish_date ?? '').trim(),
       isManualWechat: false,
       syncedAt: now,
+      targetAudience: evalRes.targetAudience,
     });
   }
   return out;
