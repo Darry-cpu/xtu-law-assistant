@@ -1,0 +1,221 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import {
+  availableYearCodes,
+  defaultYearForDate,
+  pacingAdvice,
+  yearCodeForEventDate,
+} from '../dist-electron/shared/academicYearRule.js';
+import {
+  decodeShareCode,
+  detectClipboardCandidate,
+  encodeShareCode,
+  encodeShareMessage,
+  sanitizeApiKey,
+} from '../dist-electron/shared/apiConfigShareCodec.js';
+import { expandedDisciplineLabel, matchLawFuzzyScore } from '../dist-electron/shared/lawFuzzySearch.js';
+import { daysUntilDeadline, resolveLectureStatus } from '../dist-electron/shared/lectureStatus.js';
+import { extractDeadlineIso, looksLikeCfpClipboard, parseOfflineCfpRegex } from '../dist-electron/electron/cfpParser.js';
+import { extractLectureScheduleFromOcrText, normalizeWinRtChineseOcrText } from '../dist-electron/electron/ocr.js';
+import {
+  computeAhashFromLuma64,
+  evaluateL1Verification,
+  hammingDistance,
+  sanitizeFileName,
+} from '../dist-electron/electron/photoArchive.js';
+import {
+  buildDownloadCandidates,
+  isNewerVersion,
+  parseWindowsReleaseJson,
+} from '../dist-electron/electron/updater.js';
+
+test('LawFuzzySearch: broad civil/commercial cluster & typo tolerance', () => {
+  assert.equal(expandedDisciplineLabel('民商法'), '民商法');
+  assert.ok(matchLawFuzzyScore('民商法', '公司法修订与破产重整实践') > 0);
+  assert.ok(matchLawFuzzyScore('民商法', '数据的法律性质与数据法的体系', '齐爱民') > 0);
+  assert.ok(matchLawFuzzyScore('刑法', '总体国家安全观下的涉外犯罪治理') > 0);
+  assert.ok(matchLawFuzzyScore('数字法', '人工智能大模型算法合规与个人信息保护') > 0);
+  assert.equal(matchLawFuzzyScore('海商法', '完全无关的宪法史讲座'), 0);
+});
+
+test('AcademicYearRule: Sep 1 to Jun 30 rollover and pacing advice', () => {
+  assert.equal(defaultYearForDate(new Date(2026, 8, 1)).yearCode, '2026-2027'); // Sep 1
+  assert.equal(defaultYearForDate(new Date(2027, 5, 30)).yearCode, '2026-2027'); // Jun 30
+  assert.equal(defaultYearForDate(new Date(2027, 6, 15)).isSummerBreak, true); // Jul 15
+  assert.equal(yearCodeForEventDate('2026-12-27'), '2026-2027');
+  assert.equal(yearCodeForEventDate('2027-03-10'), '2026-2027');
+  assert.ok(availableYearCodes(new Date(2026, 11, 29), ['2022-2023']).includes('2022-2023'));
+  assert.match(pacingAdvice(8, 8, '2026-2027', new Date(2026, 11, 29)), /已达标/);
+  assert.match(pacingAdvice(2, 8, '2026-2027', new Date(2027, 5, 10)), /仅剩 20 天/);
+});
+
+test('LectureStatusResolver: upcoming, ongoing, ended, unknown, deadline countdown', () => {
+  const now = new Date(2026, 11, 29, 15, 0, 0); // 2026-12-29 15:00
+  assert.equal(resolveLectureStatus('2026-12-30 19:00', '2026-12-28', false, now), 'UPCOMING');
+  assert.equal(resolveLectureStatus('2026-12-29 14:30', '2026-12-28', false, now), 'ONGOING');
+  assert.equal(resolveLectureStatus('2026-12-27 19:00', '2026-12-25', false, now), 'ENDED');
+  assert.equal(resolveLectureStatus('', '2026-12-28', false, now), 'UNKNOWN_TIME');
+  assert.equal(resolveLectureStatus('', '2026-12-28', true, now), 'ENDED');
+  assert.equal(daysUntilDeadline('2026-12-31', now), 2);
+  assert.equal(daysUntilDeadline('2026-12-28', now), -1);
+});
+
+test('ApiConfigShareCodec: Android v1.3 XTULAW_CFG_V1 interoperability & clipboard sniffer', () => {
+  assert.equal(sanitizeApiKey('Authorization: Bearer "sk-abc1234567890123456789"'), 'sk-abc1234567890123456789');
+
+  const code = encodeShareCode({
+    yuanbaoApiKey: 'a1b2c3d4e5f6a1b2c3d4e5f6a1b2c3d4',
+    yuanbaoApiUrl: 'https://api.wsa.cloud.tencent.com/SearchPro',
+    byokApiKey: 'sk-deepseek-test-key-1234567890',
+    byokBaseUrl: 'https://api.deepseek.com/v1',
+    byokTextModel: 'deepseek-chat',
+    byokVisionModel: '', // DeepSeek has no vision model, must stay empty
+  });
+  assert.ok(code.startsWith('XTULAW_CFG_V1:'));
+  const decoded = decodeShareCode(encodeShareMessage({
+    yuanbaoApiKey: 'a1b2c3d4e5f6a1b2c3d4e5f6a1b2c3d4',
+    yuanbaoApiUrl: 'https://api.wsa.cloud.tencent.com/SearchPro',
+    byokApiKey: 'sk-deepseek-test-key-1234567890',
+    byokBaseUrl: 'https://api.deepseek.com/v1',
+    byokTextModel: 'deepseek-chat',
+    byokVisionModel: '',
+  }));
+  assert.ok(decoded);
+  assert.equal(decoded.yuanbaoApiKey, 'a1b2c3d4e5f6a1b2c3d4e5f6a1b2c3d4');
+  assert.equal(decoded.byokTextModel, 'deepseek-chat');
+  assert.equal(decoded.byokVisionModel, '');
+
+  const c1 = detectClipboardCandidate(code, { yuanbaoApiKey: '', byokApiKey: '' });
+  assert.equal(c1?.kind, 'shareCode');
+  const c2 = detectClipboardCandidate('0123456789abcdef0123456789abcdef.AbCdEf1234567890', {
+    yuanbaoApiKey: '',
+    byokApiKey: '',
+  });
+  assert.equal(c2?.kind, 'zhipuKey');
+  const c3 = detectClipboardCandidate('d84bf29b80c464f2f1662237b9604abcd', {
+    yuanbaoApiKey: '',
+    byokApiKey: '',
+  });
+  assert.equal(c3?.kind, 'yuanbaoHexKey');
+  assert.equal(detectClipboardCandidate('https://mp.weixin.qq.com/s/abcdef1234567890', { yuanbaoApiKey: '', byokApiKey: '' }), null);
+});
+
+test('CFP offline parser: filters phone status bar & extracts deadline/email/category', () => {
+  assert.equal(looksLikeCfpClipboard('XTULAW_CFG_V1:eyJ5ayI6IjEyMzQifQ'), false);
+  assert.equal(looksLikeCfpClipboard('https://mp.weixin.qq.com/s/xyz12345'), true);
+  assert.equal(looksLikeCfpClipboard('第十届数字法学征文启事，投稿邮箱 law@xtu.edu.cn，截稿日期2027年3月15日'), true);
+
+  const sampleOcr = [
+    '13:56',
+    '2026年12月28日 13:50',
+    '关于举办2027年湘潭大学民商法学术年会暨征文启事',
+    '主办单位：湘潭大学法学学部',
+    '投稿截止：2027年4月20日',
+    '投稿邮箱：xtulaw_cfp@163.com',
+    '欢迎各位师生围绕公司法与数据财产权投稿。',
+  ].join('\n');
+
+  const draft = parseOfflineCfpRegex(sampleOcr);
+  assert.equal(draft.title, '关于举办2027年湘潭大学民商法学术年会暨征文启事');
+  assert.equal(draft.deadline, '2027-04-20');
+  assert.equal(draft.email, 'xtulaw_cfp@163.com');
+  assert.equal(draft.category, '会议');
+  assert.match(draft.disciplineTags, /民商法/);
+
+  assert.equal(extractDeadlineIso('征文截止日期：3月18日', new Date(2026, 11, 29)), '2027-03-18');
+});
+
+test('Offline poster OCR schedule extraction: time, room, meeting ID & cross-year rollover', () => {
+  const posterOcr = [
+    '湘潭大学法学学部 韶风法学名家讲坛2026年第94期',
+    '数据的法律性质与数据法的体系',
+    '时 间：2026年12月27日晚上19:00',
+    '地 点：法学楼东附楼一楼模拟法庭',
+    '主讲人：齐爱民 教授',
+    '腾讯会议：865-234-910',
+  ].join('\n');
+
+  const ext = extractLectureScheduleFromOcrText(posterOcr, '2026-12-24');
+  assert.equal(ext.eventTime, '2026-12-27 19:00');
+  assert.equal(ext.location, '法学楼东附楼一楼模拟法庭');
+  assert.equal(ext.meetingId, '865234910');
+
+  const rollover = extractLectureScheduleFromOcrText('时间：1月8日下午3点半\n地点：法学楼711会议室', '2026-12-28');
+  assert.equal(rollover.eventTime, '2027-01-08 15:30');
+  assert.equal(rollover.location, '法学楼711会议室');
+
+  // WinRT OCR CJK spaced output normalization
+  const winRtRaw = '时 间 ： 2 0 2 6 年 1 2 月 2 7 日 晚 上 1 9 ： 0 0\n地 点 ： 法 学 楼 主 楼 2 0 2 会 议 室\nEmail: law_cfp@xtu.edu.cn';
+  const normalized = normalizeWinRtChineseOcrText(winRtRaw);
+  const winRtExt = extractLectureScheduleFromOcrText(normalized, '2026-12-25');
+  assert.equal(winRtExt.eventTime, '2026-12-27 19:00');
+  assert.equal(winRtExt.location, '法学楼主楼202会议室');
+  assert.match(normalized, /law_cfp@xtu\.edu\.cn/);
+});
+
+test('PhotoArchive L1 verification: aHash, hamming distance, EXIF & duplicate detection', () => {
+  const gradient = Array.from({ length: 64 }, (_, i) => i * 4);
+  const hashA = computeAhashFromLuma64(gradient);
+  const hashB = computeAhashFromLuma64(gradient.map((v, i) => (i === 0 ? v + 1 : v)));
+  assert.equal(hashA.length, 16);
+  assert.equal(hammingDistance(hashA, hashB), 0);
+
+  const now = new Date(2026, 11, 29, 19, 30, 0).getTime();
+  const ok = evaluateL1Verification({
+    exifTimeMs: now - 30 * 60_000,
+    eventDateIso: '2026-12-29',
+    nowMs: now,
+    newAhash: hashA,
+    existingFingerprints: [],
+  });
+  assert.equal(ok.status, 'VERIFIED');
+
+  const dup = evaluateL1Verification({
+    exifTimeMs: now - 30 * 60_000,
+    eventDateIso: '2026-12-29',
+    nowMs: now,
+    newAhash: hashA,
+    existingFingerprints: [{ indexInYear: 1, title: '旧讲座', ahashHex: hashB }],
+  });
+  assert.equal(dup.status, 'PENDING_REVIEW');
+  assert.equal(dup.duplicate?.title, '旧讲座');
+
+  const noExif = evaluateL1Verification({
+    exifTimeMs: null,
+    eventDateIso: '2026-12-29',
+    nowMs: now,
+    newAhash: hashA,
+    existingFingerprints: [],
+  });
+  assert.equal(noExif.status, 'PENDING_REVIEW');
+  assert.equal(sanitizeFileName('a/b:c*d?e'), 'a_b_c_d_e');
+});
+
+test('Updater: version comparison, Windows asset selection & 5 China mirrors', () => {
+  assert.equal(isNewerVersion('v1.4.0', '1.3.0'), true);
+  assert.equal(isNewerVersion('1.3.0', '1.3.0'), false);
+  assert.equal(isNewerVersion('1.2.9', '1.3.0'), false);
+
+  const info = parseWindowsReleaseJson(
+    JSON.stringify({
+      tag_name: 'v1.4.0',
+      name: '湘大法学助手 v1.4.0',
+      body: '## 新特性\n- 支持 Windows 原生离线 OCR',
+      html_url: 'https://github.com/Darry-cpu/xtu-law-assistant/releases/tag/v1.4.0',
+      published_at: '2027-01-05T08:00:00Z',
+      assets: [
+        { name: 'app-v1.4.0.apk', size: 24_000_000, browser_download_url: 'https://github.com/Darry-cpu/xtu-law-assistant/releases/download/v1.4.0/app.apk' },
+        { name: 'xtu-law-assistant-win-setup.exe', size: 78_000_000, browser_download_url: 'https://github.com/Darry-cpu/xtu-law-assistant/releases/download/v1.4.0/xtu-law-assistant-win-setup.exe' },
+      ],
+    }),
+    '1.3.0'
+  );
+  assert.ok(info);
+  assert.equal(info.versionName, '1.4.0');
+  assert.match(info.downloadUrl, /win-setup\.exe$/);
+
+  const mirrors = buildDownloadCandidates(info.downloadUrl);
+  assert.equal(mirrors.length, 6);
+  assert.match(mirrors[0].url, /^https:\/\/gh-proxy\.org\//);
+  assert.equal(mirrors[5].url, info.downloadUrl);
+});

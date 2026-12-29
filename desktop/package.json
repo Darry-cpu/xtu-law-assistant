@@ -1,0 +1,86 @@
+{
+  "name": "xtu-law-assistant-desktop",
+  "version": "1.3.0",
+  "description": "湘大法学助手 Windows 桌面端 — 湘潭大学法学学部讲座雷达、8次听讲打卡归档与法学征文追踪（BiliPai 液态玻璃设计）",
+  "author": "Darry-cpu",
+  "license": "MIT",
+  "main": "dist-electron/electron/main.js",
+  "scripts": {
+    "dev:renderer": "vite",
+    "build:renderer": "vite build",
+    "build:electron": "tsc -p tsconfig.electron.json",
+    "build": "npm run build:renderer && npm run build:electron",
+    "test": "npm run build:electron && node --test tests/desktop-domain.test.ts",
+    "start": "npm run build && electron .",
+    "pack:win": "npm run build && electron-builder --win portable nsis --x64",
+    "pack:portable": "npm run build && electron-builder --win portable --x64"
+  },
+  "dependencies": {
+    "cheerio": "^1.0.0",
+    "exifr": "^7.1.3",
+    "jszip": "^3.10.1",
+    "lucide-react": "^0.475.0",
+    "react": "^19.0.0",
+    "react-dom": "^19.0.0"
+  },
+  "devDependencies": {
+    "@types/node": "^22.10.0",
+    "@types/react": "^19.0.0",
+    "@types/react-dom": "^19.0.0",
+    "@vitejs/plugin-react": "^4.3.4",
+    "electron": "^35.1.5",
+    "electron-builder": "^25.1.8",
+    "typescript": "^5.7.3",
+    "vite": "^6.2.0"
+  },
+  "build": {
+    "appId": "com.xtulaw.assistant.desktop",
+    "productName": "湘大法学助手",
+    "directories": {
+      "output": "release"
+    },
+    "files": [
+      "dist/**/*",
+      "dist-electron/**/*",
+      "assets/**/*",
+      "package.json"
+    ],
+    "extraResources": [
+      {
+        "from": "../data",
+        "to": "data",
+        "filter": [
+          "lectures.json",
+          "cfps.json",
+          "latest-release.json"
+        ]
+      }
+    ],
+    "win": {
+      "icon": "assets/icon.ico",
+      "target": [
+        {
+          "target": "portable",
+          "arch": ["x64"]
+        },
+        {
+          "target": "nsis",
+          "arch": ["x64"]
+        }
+      ]
+    },
+    "portable": {
+      "artifactName": "xtu-law-assistant-win-portable.exe"
+    },
+    "nsis": {
+      "oneClick": false,
+      "allowToChangeInstallationDirectory": true,
+      "createDesktopShortcut": "always",
+      "createStartMenuShortcut": true,
+      "installerIcon": "assets/icon.ico",
+      "uninstallerIcon": "assets/icon.ico",
+      "shortcutName": "湘大法学助手",
+      "artifactName": "xtu-law-assistant-win-setup.exe"
+    }
+  }
+}

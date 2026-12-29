@@ -6,5 +6,7 @@
   "html_url": "https://github.com/Darry-cpu/xtu-law-assistant/releases/tag/v1.3",
   "download_url": "https://github.com/Darry-cpu/xtu-law-assistant/releases/download/v1.3/xtu-law-assistant.apk",
   "size": 41200000,
-  "body": "1. 全新 BiliPai 风格液态玻璃弹性下拉刷新（橡皮筋跟手下移、连续张力弧线、越界微震、薄荷绿勾选完成态）+ 打开应用自动静默同步\n2. 集成端侧免费离线中文 OCR（ML Kit），免 API Key、免联网即可识别微信征文截图与讲座海报（剔除模拟器架构库精简体积）\n3. 极简降噪「搜索与 AI 增强配置」：默认免配置开箱即用，支持剪贴板自动嗅探 Key 一键填入、寝室/课题组一键口令互助、默认折叠高级参数\n4. 左上角头像统一升级为直观的液态玻璃齿轮「设置」按钮，重新构图优化圆形应用图标留白居中不裁切\n5. 接入国内高速镜像并发拉取与官网增量抓取，同时修复 11 处隐藏 Bug（更新器断流半包校验、DeepSeek 空识图模型落盘、Android 12+ 剪贴板预检等）"
+  "win_download_url": "https://github.com/Darry-cpu/xtu-law-assistant/releases/download/v1.3/xtu-law-assistant-win-setup.exe",
+  "win_size": 80480934,
+  "body": "1. 全新上线 Windows 桌面端（安装版自动创建桌面快捷图标 + 便携版支持一键建桌面图标），与 Android 端 100% 视觉与功能同步，支持口令与打卡证明包跨端互通\n2. BiliPai 风格液态玻璃弹性下拉刷新 + 打开应用自动静默同步，左上角统一为液态玻璃齿轮「设置」按钮\n3. 双端内置免配置免费离线中文 OCR（Android ML Kit / Windows WinRT），零 API Key 即可识别海报与微信征文截图\n4. 极简降噪「搜索与 AI 增强配置」：默认免配置开箱即用，支持剪贴板自动嗅探 Key 一键填入、寝室/课题组一键口令互助\n5. 接入 5 路国内高速镜像极速下载更新，并完成双端全量代码审计与隐藏 Bug 全面修复"
 }

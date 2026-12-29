@@ -4,12 +4,14 @@
 
 # 湘大法学助手 · XTU Law Assistant
 
-**专为湘潭大学法学学部同学打造的零服务器、离线优先原生 Android 学习助手**
+**专为湘潭大学法学学部同学打造的零服务器、离线优先跨平台（Android + Windows）学习助手**
 
-湘大法学学术讲座雷达 · 学年 8 次集章拍照打卡 · 全网法学征文倒计时 · 1×4 / 2×2 / 2×4 桌面小部件
+湘大法学学术讲座雷达 · 学年 8 次集章拍照打卡 · 全网法学征文倒计时 · 安卓/Windows 一键口令与证明包互通
 
 [![Android](https://img.shields.io/badge/Android-8.0%2B%20(API%2026%2B)-3DDC84?style=flat-square&logo=android&logoColor=white)](android/)
+[![Windows](https://img.shields.io/badge/Windows-10%2F11%20x64-0078D6?style=flat-square&logo=windows&logoColor=white)](desktop/)
 [![Kotlin](https://img.shields.io/badge/Kotlin-Jetpack%20Compose-7F52FF?style=flat-square&logo=kotlin&logoColor=white)](android/app/src/main/java/com/xtulaw/assistant/)
+[![Electron](https://img.shields.io/badge/Electron-React%20%2B%20TS-47848F?style=flat-square&logo=electron&logoColor=white)](desktop/)
 [![Zero Server](https://img.shields.io/badge/Architecture-Zero%20Server%20%2F%20Offline--First-007AFF?style=flat-square)](#架构设计)
 [![License: MIT](https://img.shields.io/badge/License-MIT-28B463?style=flat-square)](LICENSE)
 
@@ -19,17 +21,37 @@
 
 ## 📥 立即下载安装（中国大陆高速直连）
 
-- **国内高速镜像 1（推荐，免梯子秒下）**：[点击下载 v1.2 APK](https://gh-proxy.org/https://github.com/Darry-cpu/xtu-law-assistant/releases/download/v1.2/xtu-law-assistant.apk)
-- **国内高速镜像 2（香港节点备用）**：[点击下载 v1.2 APK](https://hk.gh-proxy.org/https://github.com/Darry-cpu/xtu-law-assistant/releases/download/v1.2/xtu-law-assistant.apk)
+| 平台 | 版本 | 国内高速镜像 1（免梯子推荐） | 国内高速镜像 2（香港节点备用） |
+| :--- | :--- | :--- | :--- |
+| **Android 手机 / 平板** | `v1.3` APK | [点击秒下 APK](https://gh-proxy.org/https://github.com/Darry-cpu/xtu-law-assistant/releases/download/v1.3/xtu-law-assistant.apk) | [备用线路下载 APK](https://hk.gh-proxy.org/https://github.com/Darry-cpu/xtu-law-assistant/releases/download/v1.3/xtu-law-assistant.apk) |
+| **Windows 安装版（推荐）** | `v1.3` Setup（自动建桌面图标） | [点击秒下 Setup.exe](https://gh-proxy.org/https://github.com/Darry-cpu/xtu-law-assistant/releases/download/v1.3/xtu-law-assistant-win-setup.exe) | [备用线路下载 Setup.exe](https://hk.gh-proxy.org/https://github.com/Darry-cpu/xtu-law-assistant/releases/download/v1.3/xtu-law-assistant-win-setup.exe) |
+| **Windows 便携绿色版** | `v1.3` Portable（免安装单文件） | [点击秒下 Portable.exe](https://gh-proxy.org/https://github.com/Darry-cpu/xtu-law-assistant/releases/download/v1.3/xtu-law-assistant-win-portable.exe) | [备用线路下载 Portable.exe](https://hk.gh-proxy.org/https://github.com/Darry-cpu/xtu-law-assistant/releases/download/v1.3/xtu-law-assistant-win-portable.exe) |
+
 - **GitHub Releases 官方发布页**：[查看全部历史版本](https://github.com/Darry-cpu/xtu-law-assistant/releases)
 
-> App 内置自动更新弹窗同样默认**优先走中国大陆高速镜像**（并内置 5 条实测镜像低速自动熔断切线 + APK 文件头校验），装好后后续升级一键秒下！
+> 双端均内置**免配置开箱即用**能力（云端每日自动同步法学征文 + 端侧/Windows 原生离线中文 OCR），并内置 **5 条国内高速镜像自动测速切线**的应用内更新器，后续升级一键秒下！
 
 ---
 
-## ✨ 界面预览（手机浅色 · 平板深色自适应）
+## ✨ 界面预览（Android 手机 / 平板 · Windows 桌面端）
 
 <div align="center">
+<table>
+  <tr>
+    <td align="center" width="33%">
+      <img src="docs/screenshots/win-lectures-light.png" width="300" alt="Windows浅色模式-讲座雷达" /><br/>
+      <sub><b>Windows · 讲座雷达（浅色）</b><br/>BiliPai 悬浮玻璃侧栏 + 学科语义模糊检索</sub>
+    </td>
+    <td align="center" width="33%">
+      <img src="docs/screenshots/win-cfps-dark.png" width="300" alt="Windows深色模式-法学征文" /><br/>
+      <sub><b>Windows · 法学征文雷达（深色）</b><br/>免 Key 云端同步 + Ctrl+V 截图离线 OCR</sub>
+    </td>
+    <td align="center" width="33%">
+      <img src="docs/screenshots/win-checkin-light.png" width="300" alt="Windows浅色模式-学年打卡墙" /><br/>
+      <sub><b>Windows · 学年 8 次印章墙</b><br/>EXIF/aHash 防伪核验 + 与安卓互通 ZIP 包</sub>
+    </td>
+  </tr>
+</table>
 <table>
   <tr>
     <td align="center" width="25%">
@@ -168,7 +190,18 @@ cd android
 ```
 编译产物位于：`android/app/build/outputs/apk/debug/app-debug.apk`。
 
-### 3. Fork / 自托管 GitHub Actions 自动同步
+### 3. 编译与打包 Windows 桌面端
+```bash
+cd desktop
+npm install
+
+# 运行桌面端单元测试、编译并打包安装版与便携版
+npm test
+npm run pack:win
+```
+打包产物位于：`desktop/release/xtu-law-assistant-win-setup.exe`（自动创建桌面快捷方式）与 `desktop/release/xtu-law-assistant-win-portable.exe`。
+
+### 4. Fork / 自托管 GitHub Actions 自动同步
 仓库已内置两条开箱即用的 GitHub Actions 工作流：
 - [`.github/workflows/sync-data.yml`](.github/workflows/sync-data.yml)：北京时间 `08:00–22:00` 每 2 小时增量同步湘大法学讲座；早 `08:00` / 晚 `20:00` 检索全网法学征文并自动提交 `data/*.json`。
 - [`.github/workflows/xtu-android.yml`](.github/workflows/xtu-android.yml)：代码或数据更新时自动运行单测、Lint 检查并打包 Release APK（可在 Actions Artifacts 下载）。
@@ -185,6 +218,11 @@ cd android
 ```text
 xtu-law-assistant/
 ├── android/                          # 原生 Android 应用（Kotlin + Jetpack Compose）
+├── desktop/                          # Windows 桌面端（Electron + React + TypeScript + WinRT OCR）
+│   ├── electron/                     # 主进程、DPAPI加密存储、WinRT离线OCR、镜像更新、托盘与快捷方式
+│   ├── shared/                       # 13学科模糊检索、学年规则、状态引擎与安卓互通口令编解码
+│   ├── src/                          # BiliPai 液态玻璃 React 界面（讲座 / 征文 / 打卡 / 设置 / 引导）
+│   └── tests/                        # Node 单元测试
 │   └── app/src/main/
 │       ├── assets/data/              # 预置离线快照（冷启动秒开）
 │       ├── java/com/xtulaw/assistant/

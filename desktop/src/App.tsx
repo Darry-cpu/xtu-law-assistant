@@ -1,0 +1,563 @@
+import React, { useCallback, useEffect, useRef, useState } from 'react';
+import { formatIsoDate } from '../shared/academicYearRule';
+import {
+  DEFAULT_SETTINGS,
+  type AppStateBundle,
+  type AppUpdateInfo,
+  type MainTab,
+  type ParsedCfpDraft,
+  type PendingCheckinPrefill,
+  type ProcessedPhotoResult,
+  type SharedApiConfig,
+  type TrackStatus,
+} from '../shared/types';
+import { AppUpdateModal, type UpdateDialogState } from './components/AppUpdateModal';
+import { ClipboardCfpBanner } from './components/ClipboardCfpBanner';
+import { FloatingGlassToast, type ToastData, type ToastTone } from './components/FloatingGlassToast';
+import { GlassSideRail } from './components/GlassSideRail';
+import { OnboardingOverlay } from './components/OnboardingOverlay';
+import { SmoothOverlayDrawer } from './components/SmoothOverlayDrawer';
+import { TitleBar } from './components/TitleBar';
+import { CfpsPage } from './pages/CfpsPage';
+import { CheckinPage } from './pages/CheckinPage';
+import { LecturesPage } from './pages/LecturesPage';
+import { SettingsPage } from './pages/SettingsPage';
+
+export const App: React.FC = () => {
+  const [bundle, setBundle] = useState<AppStateBundle>({
+    versionName: '1.3.0',
+    lectures: [],
+    cfps: [],
+    goals: [],
+    checkins: [],
+    settings: DEFAULT_SETTINGS,
+  });
+  const [loaded, setLoaded] = useState(false);
+  const [currentTab, setCurrentTab] = useState<MainTab>('LECTURES');
+  const [settingsOpen, setSettingsOpen] = useState(false);
+  const [focusApiSection, setFocusApiSection] = useState(false);
+
+  const [isSyncingLectures, setIsSyncingLectures] = useState(false);
+  const [lastLectureRefreshOk, setLastLectureRefreshOk] = useState(false);
+  const [isSyncingCfps, setIsSyncingCfps] = useState(false);
+  const [lastCfpRefreshOk, setLastCfpRefreshOk] = useState(false);
+  const [isBusy, setIsBusy] = useState(false);
+
+  const [manualCfpSeed, setManualCfpSeed] = useState<string | null>(null);
+  const [pendingCheckin, setPendingCheckin] = useState<PendingCheckinPrefill | null>(null);
+  const [clipboardBannerText, setClipboardBannerText] = useState<string | null>(null);
+  const [updateState, setUpdateState] = useState<UpdateDialogState>({ kind: 'hidden' });
+  const [toast, setToast] = useState<ToastData | null>(null);
+
+  const toastTimerRef = useRef<number | null>(null);
+  const bannerTimerRef = useRef<number | null>(null);
+  const launchSyncedRef = useRef(false);
+
+  const showToast = useCallback((message: string, tone: ToastTone = 'info') => {
+    if (toastTimerRef.current) window.clearTimeout(toastTimerRef.current);
+    setToast({ id: Date.now(), message, tone });
+    toastTimerRef.current = window.setTimeout(() => {
+      setToast(null);
+    }, 3200);
+  }, []);
+
+  // 应用深浅色主题（支持跟随 Windows 系统实时切换）
+  useEffect(() => {
+    const mq = window.matchMedia('(prefers-color-scheme: dark)');
+    const apply = () => {
+      const mode = bundle.settings.themeMode;
+      const resolved = mode === 'system' ? (mq.matches ? 'dark' : 'light') : mode;
+      document.documentElement.setAttribute('data-theme', resolved);
+    };
+    apply();
+    mq.addEventListener('change', apply);
+    return () => mq.removeEventListener('change', apply);
+  }, [bundle.settings.themeMode]);
+
+  // 初始状态加载 + 主进程广播监听
+  useEffect(() => {
+    let mounted = true;
+    window.xtuDesktop
+      .getState()
+      .then((initial) => {
+        if (!mounted) return;
+        setBundle(initial);
+        setLoaded(true);
+      })
+      .catch((e) => {
+        console.error(e);
+        setLoaded(true);
+      });
+
+    const unsubState = window.xtuDesktop.onStateUpdated((next) => {
+      setBundle(next);
+    });
+    const unsubNav = window.xtuDesktop.onNavigateRequest((req) => {
+      setSettingsOpen(false);
+      setCurrentTab(req.tab);
+      if (req.quickCheckin) {
+        setPendingCheckin({
+          title: '',
+          speaker: '',
+          eventDate: formatIsoDate(new Date()),
+          location: '',
+        });
+      }
+    });
+    const unsubClip = window.xtuDesktop.onClipboardCfpDetected((text) => {
+      setClipboardBannerText(text);
+    });
+    const unsubProg = window.xtuDesktop.onUpdateProgress((prog) => {
+      setUpdateState((prev) =>
+        prev.kind === 'downloading' ? { kind: 'downloading', info: prev.info, progress: prog } : prev
+      );
+    });
+
+    return () => {
+      mounted = false;
+      unsubState();
+      unsubNav();
+      unsubClip();
+      unsubProg();
+    };
+  }, []);
+
+  // 30 秒自动消失的剪贴板征文顶部横幅（与 Android 端 100% 一致）
+  useEffect(() => {
+    if (bannerTimerRef.current) window.clearTimeout(bannerTimerRef.current);
+    if (!clipboardBannerText) return;
+    bannerTimerRef.current = window.setTimeout(() => {
+      setClipboardBannerText(null);
+    }, 30_000);
+    return () => {
+      if (bannerTimerRef.current) window.clearTimeout(bannerTimerRef.current);
+    };
+  }, [clipboardBannerText]);
+
+  // 打开应用自动静默刷新一次 + 静默检查 Windows 更新（与 Android v1.3 100% 对齐）
+  useEffect(() => {
+    if (!loaded || launchSyncedRef.current) return;
+    launchSyncedRef.current = true;
+
+    (async () => {
+      setIsSyncingLectures(true);
+      try {
+        const res = await window.xtuDesktop.syncLectures(false);
+        setLastLectureRefreshOk(res.ok);
+      } catch {
+        setLastLectureRefreshOk(false);
+      } finally {
+        setIsSyncingLectures(false);
+      }
+
+      try {
+        await window.xtuDesktop.syncCfps();
+      } catch {
+        // silent on launch
+      }
+
+      // 延迟 2 秒静默查更新（若用户未跳过该版本则弹窗提示）
+      window.setTimeout(async () => {
+        try {
+          const info = await window.xtuDesktop.checkForUpdate();
+          if (info && info.versionName !== bundle.settings.skippedUpdateVersion) {
+            setUpdateState({ kind: 'available', info });
+          }
+        } catch {
+          // silent
+        }
+      }, 2000);
+    })();
+  }, [loaded, bundle.settings.skippedUpdateVersion]);
+
+  /* ---------- 业务动作 ---------- */
+  const handleRefreshLectures = async () => {
+    if (isSyncingLectures) return;
+    setIsSyncingLectures(true);
+    try {
+      const res = await window.xtuDesktop.syncLectures(true);
+      setLastLectureRefreshOk(res.ok);
+      showToast(res.message, res.ok ? 'success' : 'error');
+    } catch (e) {
+      setLastLectureRefreshOk(false);
+      showToast(`讲座刷新失败：${e instanceof Error ? e.message : String(e)}`, 'error');
+    } finally {
+      setIsSyncingLectures(false);
+    }
+  };
+
+  const handleRefreshCfps = async () => {
+    if (isSyncingCfps) return;
+    setIsSyncingCfps(true);
+    try {
+      const res = await window.xtuDesktop.syncCfps();
+      setLastCfpRefreshOk(res.ok);
+      showToast(res.message, res.ok ? 'success' : 'info');
+    } catch (e) {
+      setLastCfpRefreshOk(false);
+      showToast(`征文刷新失败：${e instanceof Error ? e.message : String(e)}`, 'error');
+    } finally {
+      setIsSyncingCfps(false);
+    }
+  };
+
+  const handleParseLecturePoster = async (id: string) => {
+    if (isBusy) return;
+    setIsBusy(true);
+    showToast('正在识别海报中的时间与地点…', 'info');
+    try {
+      const res = await window.xtuDesktop.parseLecturePoster(id);
+      setBundle(res.state);
+      const foundParts = [res.extract.eventTime, res.extract.location, res.extract.meetingId].filter(Boolean);
+      if (foundParts.length > 0) {
+        showToast(`${res.extract.sourceLabel || '识图完成'}：${foundParts.join(' · ')}`, 'success');
+      } else {
+        showToast('海报中未识别到明确的日期时间，请点开大图核对', 'info');
+      }
+    } catch (e) {
+      showToast(`识图失败：${e instanceof Error ? e.message : String(e)}`, 'error');
+    } finally {
+      setIsBusy(false);
+    }
+  };
+
+  const handleAddLectureCalendar = async (id: string) => {
+    try {
+      const res = await window.xtuDesktop.addLectureToCalendar(id);
+      setBundle(res.state);
+      showToast('已生成 .ics 日程并唤起系统日历（含提前 30 分钟提醒）', 'success');
+    } catch (e) {
+      showToast(`日历导出失败：${e instanceof Error ? e.message : String(e)}`, 'error');
+    }
+  };
+
+  const handleAddCfpCalendar = async (id: string) => {
+    try {
+      const res = await window.xtuDesktop.addCfpToCalendar(id);
+      setBundle(res.state);
+      showToast('已生成征文截稿提醒 .ics 日程（提前 3 天与 1 天提醒）', 'success');
+    } catch (e) {
+      showToast(`日历导出失败：${e instanceof Error ? e.message : String(e)}`, 'error');
+    }
+  };
+
+  const handleSaveManualCfp = async (draft: ParsedCfpDraft) => {
+    const next = await window.xtuDesktop.saveManualCfp(draft);
+    setBundle(next);
+    showToast(`已收录征文：${draft.title}`, 'success');
+  };
+
+  const handleCommitCheckin = async (payload: {
+    yearCode: string;
+    lectureId: string | null;
+    title: string;
+    speaker: string;
+    eventDate: string;
+    location: string;
+    reflectionNote: string;
+    photo: ProcessedPhotoResult;
+  }) => {
+    const next = await window.xtuDesktop.commitCheckin(payload);
+    setBundle(next);
+    showToast('听讲打卡已归档！', 'success');
+  };
+
+  const handleUpdateCheckin = async (payload: {
+    id: number;
+    title: string;
+    speaker: string;
+    location: string;
+    eventDate: string;
+    reflectionNote: string;
+  }) => {
+    const next = await window.xtuDesktop.updateCheckin(payload);
+    setBundle(next);
+    showToast('听讲记录已更新', 'success');
+  };
+
+  const handleDeleteCheckin = async (id: number) => {
+    const next = await window.xtuDesktop.deleteCheckin(id);
+    setBundle(next);
+    showToast('已删除该条听讲记录并清理归档照片', 'info');
+  };
+
+  const handleExportYearZip = async (yearCode: string) => {
+    try {
+      const res = await window.xtuDesktop.exportYearZip(yearCode);
+      if (res.cancelled) return;
+      showToast(`已导出 ${yearCode} 学年证明包（含 ${res.count} 场记录与打印报告）`, 'success');
+    } catch (e) {
+      showToast(`导出失败：${e instanceof Error ? e.message : String(e)}`, 'error');
+    }
+  };
+
+  const handleRestoreZip = async () => {
+    try {
+      const res = await window.xtuDesktop.restoreBackupZip();
+      if (res.cancelled) return;
+      if (res.state) setBundle(res.state);
+      showToast(
+        `备份恢复成功：合并 ${res.importedCheckins ?? 0} 条记录与 ${res.restoredPhotos ?? 0} 张证明照片`,
+        'success'
+      );
+    } catch (e) {
+      showToast(`恢复失败：${e instanceof Error ? e.message : String(e)}`, 'error');
+    }
+  };
+
+  const handleCheckUpdateManual = async () => {
+    try {
+      const info = await window.xtuDesktop.checkForUpdate();
+      if (!info) {
+        showToast(`当前已是最新版本 v${bundle.versionName}`, 'success');
+      } else {
+        setUpdateState({ kind: 'available', info });
+      }
+    } catch (e) {
+      showToast(`检查更新失败：${e instanceof Error ? e.message : String(e)}`, 'error');
+    }
+  };
+
+  const handleStartUpdateDownload = async (info: AppUpdateInfo) => {
+    setUpdateState({
+      kind: 'downloading',
+      info,
+      progress: {
+        downloadedBytes: 0,
+        totalBytes: info.assetSizeBytes,
+        sourceLabel: '正在优选国内高速镜像…',
+        speedBytesPerSec: 0,
+        percent: 0,
+      },
+    });
+    try {
+      const res = await window.xtuDesktop.startUpdateDownload(info);
+      setUpdateState({ kind: 'ready', info, installerPath: res.installerPath });
+    } catch (e) {
+      const msg = e instanceof Error ? e.message : String(e);
+      if (msg === 'CANCELLED' || msg.includes('取消')) {
+        setUpdateState({ kind: 'available', info });
+      } else {
+        setUpdateState({ kind: 'error', info, message: msg });
+      }
+    }
+  };
+
+  const onboardingVisible = loaded && !bundle.settings.onboardingCompleted;
+
+  // 严格避让规则：在「打卡」页或任意二级弹窗打开时不显示顶部剪贴板征文横幅
+  const shouldShowClipboardBanner =
+    Boolean(clipboardBannerText) &&
+    currentTab !== 'CHECKIN' &&
+    !settingsOpen &&
+    manualCfpSeed === null &&
+    pendingCheckin === null &&
+    !onboardingVisible &&
+    updateState.kind === 'hidden';
+
+  return (
+    <div style={{ width: '100%', height: '100%', position: 'relative', overflow: 'hidden', background: 'var(--bg)' }}>
+      {/* 主界面壳层（打开设置抽屉时触发澎湃 OS / iOS 视差微缩） */}
+      <div className={`app-shell-layer ${settingsOpen ? 'has-overlay' : ''}`}>
+        <TitleBar
+          versionName={bundle.versionName}
+          lastSyncSource={bundle.settings.lastSyncSource}
+        />
+
+        <div style={{ flex: 1, display: 'flex', minHeight: 0, overflow: 'hidden' }}>
+          <GlassSideRail
+            currentTab={currentTab}
+            iconOnly={bundle.settings.dockIconOnly}
+            onSelectTab={(tab) => setCurrentTab(tab)}
+            onOpenSettings={() => {
+              setFocusApiSection(false);
+              setSettingsOpen(true);
+            }}
+          />
+
+          <main
+            key={currentTab}
+            className="tab-stage-enter"
+            style={{ flex: 1, minWidth: 0, minHeight: 0, display: 'flex', flexDirection: 'column' }}
+          >
+            {currentTab === 'LECTURES' && (
+              <LecturesPage
+                lectures={bundle.lectures}
+                isSyncing={isSyncingLectures}
+                lastRefreshSucceeded={lastLectureRefreshOk}
+                hasByokKey={Boolean(bundle.settings.byokApiKey)}
+                isBusy={isBusy}
+                onOpenSettings={() => {
+                  setFocusApiSection(false);
+                  setSettingsOpen(true);
+                }}
+                onRefresh={handleRefreshLectures}
+                onToggleInterested={async (id) => {
+                  const next = await window.xtuDesktop.toggleLectureInterested(id);
+                  setBundle(next);
+                }}
+                onParsePoster={handleParseLecturePoster}
+                onAddCalendar={handleAddLectureCalendar}
+                onQuickCheckin={(item) => {
+                  setPendingCheckin({
+                    lectureId: item.lecture.id,
+                    title: item.lecture.title,
+                    speaker: item.lecture.speaker,
+                    eventDate: item.lecture.eventTime.slice(0, 10) || formatIsoDate(new Date()),
+                    location: item.lecture.location,
+                  });
+                  setCurrentTab('CHECKIN');
+                }}
+                onToast={showToast}
+              />
+            )}
+
+            {currentTab === 'CFPS' && (
+              <CfpsPage
+                cfps={bundle.cfps}
+                isSyncing={isSyncingCfps}
+                lastRefreshSucceeded={lastCfpRefreshOk}
+                isBusy={isBusy}
+                manualModalSeed={manualCfpSeed}
+                onOpenSettings={() => {
+                  setFocusApiSection(false);
+                  setSettingsOpen(true);
+                }}
+                onRefreshCfps={handleRefreshCfps}
+                onOpenManualModal={(seed) => setManualCfpSeed(seed)}
+                onCloseManualModal={() => setManualCfpSeed(null)}
+                onUpdateTrack={async (id, status: TrackStatus, note: string) => {
+                  const next = await window.xtuDesktop.updateCfpTrack(id, status, note);
+                  setBundle(next);
+                }}
+                onAddCalendar={handleAddCfpCalendar}
+                onSaveManualCfp={handleSaveManualCfp}
+                onDeleteManualCfp={async (id) => {
+                  const next = await window.xtuDesktop.deleteManualCfp(id);
+                  setBundle(next);
+                  showToast('已删除手工收录的征文', 'info');
+                }}
+                onToast={showToast}
+              />
+            )}
+
+            {currentTab === 'CHECKIN' && (
+              <CheckinPage
+                checkins={bundle.checkins}
+                goals={bundle.goals}
+                defaultTargetCount={bundle.settings.defaultTargetCount}
+                countVerifiedOnly={bundle.settings.countVerifiedOnly}
+                pendingPrefill={pendingCheckin}
+                onConsumePrefill={() => setPendingCheckin(null)}
+                onOpenSettings={() => {
+                  setFocusApiSection(false);
+                  setSettingsOpen(true);
+                }}
+                onCommitCheckin={handleCommitCheckin}
+                onUpdateCheckin={handleUpdateCheckin}
+                onDeleteCheckin={handleDeleteCheckin}
+                onExportZip={handleExportYearZip}
+                onToast={showToast}
+              />
+            )}
+          </main>
+        </div>
+      </div>
+
+      {/* 30 秒自动消失的顶部剪贴板征文提醒横幅 */}
+      <ClipboardCfpBanner
+        text={shouldShowClipboardBanner ? clipboardBannerText : null}
+        onAccept={() => {
+          const seed = clipboardBannerText || '';
+          setClipboardBannerText(null);
+          setCurrentTab('CFPS');
+          setManualCfpSeed(seed);
+        }}
+        onDismiss={() => setClipboardBannerText(null)}
+      />
+
+      {/* 右侧平滑滑入设置抽屉 */}
+      <SmoothOverlayDrawer open={settingsOpen} onClose={() => setSettingsOpen(false)} maxWidth={700}>
+        <SettingsPage
+          versionName={bundle.versionName}
+          settings={bundle.settings}
+          focusApiSection={focusApiSection}
+          onClose={() => setSettingsOpen(false)}
+          onUpdateSettings={async (patch) => {
+            const next = await window.xtuDesktop.updateSettings(patch);
+            setBundle(next);
+          }}
+          onSaveAndTestYuanbao={async (apiUrl, apiKey) => {
+            const res = await window.xtuDesktop.saveAndTestYuanbao(apiUrl, apiKey);
+            setBundle(res.state);
+            showToast(res.message, res.ok ? 'success' : 'error');
+            return { ok: res.ok, message: res.message };
+          }}
+          onSaveAndTestByok={async (baseUrl, apiKey, textModel, visionModel) => {
+            const res = await window.xtuDesktop.saveAndTestByok(baseUrl, apiKey, textModel, visionModel);
+            setBundle(res.state);
+            showToast(res.message, res.ok ? 'success' : 'error');
+            return { ok: res.ok, message: res.message };
+          }}
+          onImportSharedConfig={async (config: SharedApiConfig) => {
+            showToast('正在加密保存并实测连通性…', 'info');
+            const res = await window.xtuDesktop.importSharedConfig(config);
+            setBundle(res.state);
+            const msgs = [res.yuanbaoResult?.message, res.byokResult?.message].filter(Boolean);
+            showToast(msgs.join('；') || '配置口令导入完成', 'success');
+          }}
+          onRestoreBackupZip={handleRestoreZip}
+          onCreateDesktopShortcut={async () => {
+            const res = await window.xtuDesktop.createDesktopShortcut();
+            showToast(res.message, res.ok ? 'success' : 'error');
+          }}
+          onCheckUpdate={handleCheckUpdateManual}
+          onReplayOnboarding={async () => {
+            setSettingsOpen(false);
+            const next = await window.xtuDesktop.updateSettings({ onboardingCompleted: false });
+            setBundle(next);
+          }}
+          onToast={showToast}
+        />
+      </SmoothOverlayDrawer>
+
+      {/* 4 页沉浸式新手引导 */}
+      <OnboardingOverlay
+        visible={onboardingVisible}
+        onFinish={async (jumpToApi) => {
+          const next = await window.xtuDesktop.updateSettings({ onboardingCompleted: true });
+          setBundle(next);
+          if (jumpToApi) {
+            setFocusApiSection(true);
+            setSettingsOpen(true);
+          }
+        }}
+      />
+
+      {/* 可跳过应用内国内镜像极速更新弹窗 */}
+      <AppUpdateModal
+        state={updateState}
+        currentVersion={bundle.versionName}
+        onStartDownload={handleStartUpdateDownload}
+        onCancelDownload={async () => {
+          await window.xtuDesktop.cancelUpdateDownload();
+        }}
+        onInstall={async (installerPath) => {
+          await window.xtuDesktop.launchInstaller(installerPath);
+        }}
+        onDismiss={async (skipThisVersion) => {
+          if (skipThisVersion && updateState.kind !== 'hidden') {
+            const next = await window.xtuDesktop.updateSettings({
+              skippedUpdateVersion: updateState.info.versionName,
+            });
+            setBundle(next);
+          }
+          setUpdateState({ kind: 'hidden' });
+        }}
+      />
+
+      {/* 顶部液态玻璃轻量提示胶囊 */}
+      <FloatingGlassToast toast={toast} />
+    </div>
+  );
+};
