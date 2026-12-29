@@ -1,0 +1,589 @@
+package com.xtulaw.assistant.ui.common
+
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
+import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxScope
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Icon
+import androidx.compose.material3.LocalContentColor
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.ripple
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.composed
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.xtulaw.assistant.ui.theme.MintGreen
+
+/**
+ * 澎湃 OS / iOS / BiliPai 级丝滑物理弹簧点击修饰符：
+ * 按下时柔和缩进 + 轻微透明度呼应 + 细腻水波纹，松手瞬间物理弹簧回弹 + 轻触震动反馈。
+ */
+fun Modifier.bounceClickable(
+    enabled: Boolean = true,
+    pressedScale: Float = 0.94f,
+    haptic: Boolean = false,
+    showRipple: Boolean = true,
+    onClick: () -> Unit
+): Modifier = composed {
+    val interactionSource = remember { MutableInteractionSource() }
+    val pressed by interactionSource.collectIsPressedAsState()
+    val hapticFeedback = LocalHapticFeedback.current
+
+    val scale by animateFloatAsState(
+        targetValue = if (pressed && enabled) pressedScale else 1f,
+        animationSpec = spring(
+            dampingRatio = 0.56f,
+            stiffness = 520f
+        ),
+        label = "bounceScale"
+    )
+    val alpha by animateFloatAsState(
+        targetValue = if (pressed && enabled) 0.90f else 1f,
+        animationSpec = tween(110),
+        label = "bounceAlpha"
+    )
+
+    this
+        .graphicsLayer {
+            scaleX = scale
+            scaleY = scale
+            this.alpha = alpha
+        }
+        .clickable(
+            interactionSource = interactionSource,
+            indication = if (showRipple) ripple(bounded = true) else null,
+            enabled = enabled
+        ) {
+            if (haptic) hapticFeedback.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+            onClick()
+        }
+}
+
+/**
+ * BiliPai 风格液态玻璃胶囊容器：
+ * 注入正确的 LocalContentColor 确保深/浅色模式下文字永不变黑；
+ * 半透明磨砂渐变底层 + 顶部柔光高光描边 + 轻弥散阴影。
+ */
+@Composable
+fun LiquidGlassSurface(
+    modifier: Modifier = Modifier,
+    shape: Shape = RoundedCornerShape(28.dp),
+    shadowElevation: Dp = 14.dp,
+    darkAlpha: Float = 0.88f,
+    lightAlpha: Float = 0.94f,
+    content: @Composable BoxScope.() -> Unit
+) {
+    val isDark = isSystemInDarkTheme()
+    val bgBrush = if (isDark) {
+        Brush.verticalGradient(
+            listOf(
+                Color(0xFF282D3B).copy(alpha = darkAlpha),
+                Color(0xFF161922).copy(alpha = (darkAlpha + 0.06f).coerceAtMost(0.96f))
+            )
+        )
+    } else {
+        Brush.verticalGradient(
+            listOf(
+                Color.White.copy(alpha = lightAlpha),
+                Color(0xFFF3F6FB).copy(alpha = lightAlpha)
+            )
+        )
+    }
+    val borderBrush = if (isDark) {
+        Brush.verticalGradient(
+            listOf(
+                Color.White.copy(alpha = 0.22f),
+                Color.White.copy(alpha = 0.06f)
+            )
+        )
+    } else {
+        Brush.verticalGradient(
+            listOf(
+                Color.White.copy(alpha = 0.98f),
+                Color(0xFFCBD5E1).copy(alpha = 0.55f)
+            )
+        )
+    }
+
+    CompositionLocalProvider(LocalContentColor provides MaterialTheme.colorScheme.onSurface) {
+        Box(
+            modifier = modifier
+                .shadow(
+                    elevation = shadowElevation,
+                    shape = shape,
+                    ambientColor = Color.Black.copy(alpha = if (isDark) 0.55f else 0.14f),
+                    spotColor = Color.Black.copy(alpha = if (isDark) 0.55f else 0.14f)
+                )
+                .clip(shape)
+                .background(bgBrush)
+                .border(width = 0.8.dp, brush = borderBrush, shape = shape),
+            content = content
+        )
+    }
+}
+
+/**
+ * 极简圆润柔和卡片（内置正确深浅色文字继承 + 丝滑弹簧微动效）
+ */
+@Composable
+fun GlassCard(
+    modifier: Modifier = Modifier,
+    cornerRadius: Dp = 20.dp,
+    onClick: (() -> Unit)? = null,
+    content: @Composable BoxScope.() -> Unit
+) {
+    val isDark = isSystemInDarkTheme()
+    val shape = RoundedCornerShape(cornerRadius)
+    val bgColor = MaterialTheme.colorScheme.surface
+    val borderColor = if (isDark) Color.White.copy(alpha = 0.08f) else Color.Black.copy(alpha = 0.045f)
+
+    CompositionLocalProvider(LocalContentColor provides MaterialTheme.colorScheme.onSurface) {
+        Box(
+            modifier = modifier
+                .shadow(
+                    elevation = if (isDark) 0.dp else 4.dp,
+                    shape = shape,
+                    ambientColor = Color.Black.copy(alpha = 0.06f),
+                    spotColor = Color.Black.copy(alpha = 0.06f)
+                )
+                .clip(shape)
+                .background(bgColor)
+                .border(0.75.dp, borderColor, shape)
+                .then(
+                    if (onClick != null) Modifier.bounceClickable(pressedScale = 0.965f, haptic = true, onClick = onClick) else Modifier
+                ),
+            content = content
+        )
+    }
+}
+
+/**
+ * BiliPai 首页同款「真实物理弹簧滑动的液态玻璃分段胶囊」：
+ * 点击任意分段时，选中高亮胶囊会真实地以弹簧物理曲线丝滑滑行到目标槽位！
+ */
+@Composable
+fun <T> LiquidSegmentedTabs(
+    items: List<T>,
+    selected: T,
+    labelOf: (T) -> String,
+    onSelect: (T) -> Unit,
+    modifier: Modifier = Modifier,
+    tabMinWidth: Dp = 68.dp
+) {
+    if (items.isEmpty()) return
+    val isDark = isSystemInDarkTheme()
+    val containerColor = if (isDark) Color(0xFF171A23) else Color(0xFFE8ECF3)
+    val borderColor = if (isDark) Color.White.copy(alpha = 0.09f) else Color.White.copy(alpha = 0.8f)
+    val thumbColor = if (isDark) Color(0xFF2B3142) else Color.White
+    val selectedIndex = items.indexOf(selected).coerceAtLeast(0)
+
+    val totalWidth = tabMinWidth * items.size + 8.dp
+
+    BoxWithConstraints(
+        modifier = modifier
+            .width(totalWidth)
+            .height(40.dp)
+            .clip(CircleShape)
+            .background(containerColor)
+            .border(0.75.dp, borderColor, CircleShape)
+            .padding(4.dp)
+    ) {
+        val segmentWidth = maxWidth / items.size
+        val indicatorOffset by animateDpAsState(
+            targetValue = segmentWidth * selectedIndex,
+            animationSpec = spring(
+                dampingRatio = 0.72f,
+                stiffness = 420f
+            ),
+            label = "liquidSegSlide"
+        )
+
+        // 真实滑行的液态高亮胶囊（lambda offset 仅触发布局阶段，杜绝逐帧重组）
+        Box(
+            modifier = Modifier
+                .offset { IntOffset(indicatorOffset.roundToPx(), 0) }
+                .width(segmentWidth)
+                .fillMaxHeight()
+                .shadow(
+                    elevation = if (isDark) 4.dp else 3.dp,
+                    shape = CircleShape,
+                    ambientColor = Color.Black.copy(alpha = 0.16f),
+                    spotColor = Color.Black.copy(alpha = 0.16f)
+                )
+                .clip(CircleShape)
+                .background(thumbColor)
+        )
+
+        // 文字层
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            modifier = Modifier.fillMaxSize()
+        ) {
+            items.forEach { item ->
+                val isSelected = item == selected
+                val textColor by animateColorAsState(
+                    targetValue = if (isSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                    animationSpec = tween(220),
+                    label = "segText"
+                )
+                val textScale by animateFloatAsState(
+                    targetValue = if (isSelected) 1.03f else 0.98f,
+                    animationSpec = spring(dampingRatio = 0.65f, stiffness = 450f),
+                    label = "segScale"
+                )
+                Box(
+                    contentAlignment = Alignment.Center,
+                    modifier = Modifier
+                        .weight(1f)
+                        .fillMaxHeight()
+                        .clip(CircleShape)
+                        .bounceClickable(pressedScale = 0.93f, haptic = true, showRipple = false) { onSelect(item) }
+                ) {
+                    Text(
+                        text = labelOf(item),
+                        style = MaterialTheme.typography.labelLarge,
+                        fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Medium,
+                        color = textColor,
+                        maxLines = 1,
+                        modifier = Modifier.graphicsLayer(scaleX = textScale, scaleY = textScale)
+                    )
+                }
+            }
+        }
+    }
+}
+
+/**
+ * 圆形液态玻璃图标按钮
+ */
+@Composable
+fun GlassCircleIconButton(
+    icon: ImageVector,
+    contentDescription: String,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    tint: Color = MaterialTheme.colorScheme.onSurface,
+    size: Dp = 40.dp
+) {
+    LiquidGlassSurface(
+        shape = CircleShape,
+        shadowElevation = 6.dp,
+        modifier = modifier
+            .size(size)
+            .bounceClickable(pressedScale = 0.86f, haptic = true, onClick = onClick)
+    ) {
+        Icon(
+            imageVector = icon,
+            contentDescription = contentDescription,
+            tint = tint,
+            modifier = Modifier
+                .size(20.dp)
+                .align(Alignment.Center)
+        )
+    }
+}
+
+/**
+ * BiliPai 详情页同款「圆形快捷动作按钮」—— 选中时带 Q 弹缩放动效
+ */
+@Composable
+fun QuickActionCircle(
+    icon: ImageVector,
+    label: String,
+    active: Boolean = false,
+    accentColor: Color = MaterialTheme.colorScheme.primary,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val isDark = isSystemInDarkTheme()
+    val circleBg by animateColorAsState(
+        targetValue = when {
+            active -> accentColor.copy(alpha = if (isDark) 0.26f else 0.14f)
+            isDark -> Color(0xFF1F2330)
+            else -> Color(0xFFEEF1F7)
+        },
+        animationSpec = tween(220),
+        label = "actionBg"
+    )
+    val iconTint by animateColorAsState(
+        targetValue = if (active) accentColor else MaterialTheme.colorScheme.onSurface,
+        animationSpec = tween(220),
+        label = "actionTint"
+    )
+    val activePop by animateFloatAsState(
+        targetValue = if (active) 1.08f else 1f,
+        animationSpec = spring(dampingRatio = 0.52f, stiffness = 460f),
+        label = "actionPop"
+    )
+
+    Column(
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(6.dp),
+        modifier = modifier.bounceClickable(pressedScale = 0.86f, haptic = true, showRipple = false, onClick = onClick)
+    ) {
+        Box(
+            contentAlignment = Alignment.Center,
+            modifier = Modifier
+                .size(48.dp)
+                .graphicsLayer(scaleX = activePop, scaleY = activePop)
+                .clip(CircleShape)
+                .background(circleBg)
+        ) {
+            Icon(
+                imageVector = icon,
+                contentDescription = label,
+                tint = iconTint,
+                modifier = Modifier.size(22.dp)
+            )
+        }
+        Text(
+            text = label,
+            style = MaterialTheme.typography.labelSmall,
+            color = if (active) accentColor else MaterialTheme.colorScheme.onSurfaceVariant,
+            maxLines = 1
+        )
+    }
+}
+
+/**
+ * BiliPai 外观设置同款 iOS 丝滑绿色弹簧开关
+ */
+@Composable
+fun IosPillSwitch(
+    checked: Boolean,
+    onCheckedChange: (Boolean) -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val isDark = isSystemInDarkTheme()
+    val trackColor by animateColorAsState(
+        targetValue = when {
+            checked -> MintGreen
+            isDark -> Color(0xFF2E3240)
+            else -> Color(0xFFD5D9E2)
+        },
+        animationSpec = tween(220),
+        label = "switchTrack"
+    )
+    val thumbOffset by animateDpAsState(
+        targetValue = if (checked) 22.dp else 2.dp,
+        animationSpec = spring(
+            dampingRatio = 0.62f,
+            stiffness = 460f
+        ),
+        label = "switchThumb"
+    )
+    val haptic = LocalHapticFeedback.current
+
+    Box(
+        contentAlignment = Alignment.CenterStart,
+        modifier = modifier
+            .width(50.dp)
+            .height(30.dp)
+            .clip(CircleShape)
+            .background(trackColor)
+            .clickable(
+                interactionSource = remember { MutableInteractionSource() },
+                indication = null
+            ) {
+                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                onCheckedChange(!checked)
+            }
+    ) {
+        Box(
+            modifier = Modifier
+                .offset { IntOffset(thumbOffset.roundToPx(), 0) }
+                .size(26.dp)
+                .shadow(3.dp, CircleShape)
+                .clip(CircleShape)
+                .background(Color.White)
+        )
+    }
+}
+
+/**
+ * 澎湃 OS / iOS 级沉浸式二级页物理弹簧滑入转场容器
+ */
+@Composable
+fun SmoothOverlayPage(
+    visible: Boolean,
+    content: @Composable () -> Unit
+) {
+    val springSlide = spring<IntOffset>(
+        dampingRatio = 0.88f,
+        stiffness = 380f
+    )
+    AnimatedVisibility(
+        visible = visible,
+        enter = slideInHorizontally(
+            initialOffsetX = { it },
+            animationSpec = springSlide
+        ) + fadeIn(animationSpec = tween(200, easing = FastOutSlowInEasing)),
+        exit = slideOutHorizontally(
+            targetOffsetX = { it },
+            animationSpec = spring(dampingRatio = 0.92f, stiffness = 420f)
+        ) + fadeOut(animationSpec = tween(180))
+    ) {
+        Surface(
+            color = MaterialTheme.colorScheme.background,
+            contentColor = MaterialTheme.colorScheme.onBackground,
+            shadowElevation = 24.dp,
+            modifier = Modifier.fillMaxSize()
+        ) {
+            content()
+        }
+    }
+}
+
+/**
+ * 极简柔软状态胶囊徽章
+ */
+@Composable
+fun SoftPillBadge(
+    text: String,
+    containerColor: Color,
+    contentColor: Color,
+    modifier: Modifier = Modifier
+) {
+    Box(
+        modifier = modifier
+            .clip(CircleShape)
+            .background(containerColor)
+            .padding(horizontal = 9.dp, vertical = 3.5.dp)
+    ) {
+        Text(
+            text = text,
+            color = contentColor,
+            fontSize = 11.sp,
+            fontWeight = FontWeight.SemiBold,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis
+        )
+    }
+}
+
+enum class ToastTone { INFO, SUCCESS, ERROR }
+
+data class FloatingToastData(
+    val id: Long = System.nanoTime(),
+    val message: String,
+    val tone: ToastTone = ToastTone.INFO
+)
+
+/**
+ * 彻底替代丑陋黑方框 Snackbar 的「灵动岛风格顶部液态玻璃胶囊 Toast」：
+ * 物理弹簧从顶部弹落，全圆角毛玻璃 + 语义彩色状态圆标，不挡输入框、不排队卡死。
+ */
+@Composable
+fun FloatingGlassToastHost(
+    toast: FloatingToastData?,
+    modifier: Modifier = Modifier
+) {
+    val isDark = isSystemInDarkTheme()
+    val dotColor = when (toast?.tone) {
+        ToastTone.SUCCESS -> MintGreen
+        ToastTone.ERROR -> Color(0xFFFF453A)
+        else -> MaterialTheme.colorScheme.primary
+    }
+
+    AnimatedVisibility(
+        visible = toast != null,
+        enter = androidx.compose.animation.slideInVertically(
+            initialOffsetY = { -it * 2 },
+            animationSpec = spring(dampingRatio = 0.68f, stiffness = 420f)
+        ) + scaleIn(
+            initialScale = 0.86f,
+            animationSpec = spring(dampingRatio = 0.68f, stiffness = 420f)
+        ) + fadeIn(tween(180)),
+        exit = androidx.compose.animation.slideOutVertically(
+            targetOffsetY = { -it * 2 },
+            animationSpec = tween(220, easing = FastOutSlowInEasing)
+        ) + scaleOut(
+            targetScale = 0.90f,
+            animationSpec = tween(200)
+        ) + fadeOut(tween(160)),
+        modifier = modifier
+    ) {
+        if (toast != null) {
+            LiquidGlassSurface(
+                shape = CircleShape,
+                shadowElevation = 18.dp,
+                darkAlpha = 0.94f,
+                lightAlpha = 0.96f,
+                modifier = Modifier.padding(horizontal = 24.dp)
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 11.dp)
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(9.dp)
+                            .clip(CircleShape)
+                            .background(dotColor)
+                    )
+                    Text(
+                        text = toast.message,
+                        style = MaterialTheme.typography.bodyMedium,
+                        fontWeight = FontWeight.Medium,
+                        color = if (isDark) Color(0xFFF3F4F6) else Color(0xFF151922),
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+            }
+        }
+    }
+}

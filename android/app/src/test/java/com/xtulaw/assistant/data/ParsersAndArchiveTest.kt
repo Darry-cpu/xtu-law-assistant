@@ -1,0 +1,105 @@
+package com.xtulaw.assistant.data
+
+import com.xtulaw.assistant.data.export.CheckinArchiveManager
+import com.xtulaw.assistant.data.remote.JsonSyncClient
+import com.xtulaw.assistant.data.remote.WechatCfpParser
+import com.xtulaw.assistant.data.remote.YuanbaoSearchClient
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class ParsersAndArchiveTest {
+
+    @Test
+    fun offlineWechatCfpRegexExtractsDeadlineEmailAndDisciplines() {
+        val sample = """
+            关于举办2027年中国法学会民法学研究会年会的征文启事
+            主办单位：中国法学会民法学研究会
+            截稿日期：2027年4月30日
+            请将论文发送至投稿邮箱：minfaxue2027@law.org.cn
+            要求：围绕民法典侵权责任编与人工智能数据治理，字数8000-15000字，遵循《法学引注手册》。
+        """.trimIndent()
+
+        assertTrue(WechatCfpParser.looksLikeCfpClipboard(sample))
+        assertFalse(WechatCfpParser.looksLikeCfpClipboard("中午吃什么"))
+
+        val draft = WechatCfpParser.parseOfflineRegex(sample)
+        assertTrue(draft.title.contains("民法学研究会年会"))
+        assertEquals("2027-04-30", draft.deadline)
+        assertEquals("minfaxue2027@law.org.cn", draft.email)
+        assertEquals("中国法学会民法学研究会", draft.organizer)
+        assertTrue(draft.disciplineTags.contains("民商法"))
+        assertTrue(draft.disciplineTags.contains("数字法"))
+    }
+
+    @Test
+    fun sanitizeFileNameRemovesIllegalCharacters() {
+        val clean = CheckinArchiveManager.sanitizeFileName("Ai与仲裁：仲裁参与者的责任/界定*<测试>")
+        assertFalse(clean.contains('/'))
+        assertFalse(clean.contains(':'))
+        assertFalse(clean.contains('*'))
+        assertFalse(clean.contains('<'))
+    }
+
+    @Test
+    fun mirrorUrlsPreserveFreshnessOrder() {
+        val urls = JsonSyncClient.buildMirrorUrls("demo/xtu-law-assistant", "data/lectures.json")
+        assertEquals(4, urls.size)
+        assertTrue(urls[0].contains("github.io"))
+        assertTrue(urls[1].contains("raw.githack.com"))
+        assertTrue(urls[2].contains("cdn.statically.io"))
+        assertTrue(urls[3].contains("cdn.jsdelivr.net"))
+    }
+
+    @Test
+    fun yuanbaoOfficialResponseParsesDoubleEncodedPagesAndErrors() {
+        val pageJson = """{"title":"2027年民法学研究会年会征文启事","url":"https://law.example.cn/1","passage":"截稿2027年4月30日","content":"详细正文内容","date":"2026/12/28 09:00:00","site":"中国法学网"}"""
+        val escaped = pageJson.replace("\\", "\\\\").replace("\"", "\\\"")
+        val okPayload = """{"Response":{"Pages":["$escaped"]}}"""
+
+        val hits = YuanbaoSearchClient.parseOfficialResponse(okPayload, isMcp = false)
+        assertEquals(1, hits.size)
+        assertEquals("2027年民法学研究会年会征文启事", hits[0].title)
+        assertEquals("详细正文内容", hits[0].content)
+        assertEquals("中国法学网", hits[0].site)
+
+        val errPayload = """{"Response":{"Error":{"Code":"AuthFailure","Message":"Invalid API Key"}}}"""
+        var caught = ""
+        try {
+            YuanbaoSearchClient.parseOfficialResponse(errPayload, isMcp = false)
+        } catch (e: Exception) {
+            caught = e.message.orEmpty()
+        }
+        assertTrue(caught.contains("AuthFailure"))
+    }
+
+    @Test
+    fun wechatUrlAndDeadlineAndEndpointNormalizationHandleRealWorldInputs() {
+        // 1. 微信消息末尾常带中文括号/逗号，不应混入 URL
+        assertEquals(
+            "https://mp.weixin.qq.com/s/AbC123_xy",
+            WechatCfpParser.extractFirstUrl("推荐征文（https://mp.weixin.qq.com/s/AbC123_xy），请查收！")
+        )
+
+        // 2. 拒绝非法日历日期（如 2 月 31 日），并支持无年份月日跨年补全
+        assertEquals(
+            "",
+            WechatCfpParser.extractDeadlineIso("截稿日期：2026年2月31日", java.time.LocalDate.of(2026, 12, 29))
+        )
+        assertEquals(
+            "2027-04-30",
+            WechatCfpParser.extractDeadlineIso("本次年会截稿日期：4月30日，欢迎投稿", java.time.LocalDate.of(2026, 12, 29))
+        )
+
+        // 3. 避免重复拼接 /chat/completions
+        assertEquals(
+            "https://api.deepseek.com/v1/chat/completions",
+            JsonSyncClient.resolveChatCompletionsEndpoint("https://api.deepseek.com/v1/chat/completions")
+        )
+        assertEquals(
+            "https://open.bigmodel.cn/api/paas/v4/chat/completions",
+            JsonSyncClient.resolveChatCompletionsEndpoint("open.bigmodel.cn/api/paas/v4/")
+        )
+    }
+}

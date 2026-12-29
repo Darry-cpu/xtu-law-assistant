@@ -1,0 +1,397 @@
+package com.xtulaw.assistant.data.remote
+
+import android.content.Context
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
+import android.graphics.Matrix
+import android.net.Uri
+import android.util.Base64
+import androidx.exifinterface.media.ExifInterface
+import com.xtulaw.assistant.data.local.AppSettings
+import org.json.JSONArray
+import org.json.JSONObject
+import org.jsoup.Jsoup
+import java.io.ByteArrayOutputStream
+import java.time.LocalDate
+
+data class ParsedCfpDraft(
+    val title: String = "",
+    val category: String = "会议",
+    val organizer: String = "",
+    val disciplineTags: String = "法学综合",
+    val deadline: String = "",
+    val email: String = "",
+    val requirements: String = "",
+    val sourceUrl: String = "",
+    val parseMethodNote: String = ""
+)
+
+/**
+ * 微信征文/网页链接/纯文本/征文长图三通道智能解析器：
+ * - 通道 1：复制的链接（尝试抓取标题与正文，遇微信风控自动提示粘贴正文或选截图）；
+ * - 通道 2：直接粘贴的征文正文（支持离线正则即时提取 + BYOK 文本大模型精准增强）；
+ * - 通道 3：征文截图/相册分享图片（压缩转 Base64 调 BYOK 多模态视觉模型提取）。
+ */
+object WechatCfpParser {
+
+    private val URL_REGEX = Regex("https?://[^\\s\"'<>，。；！？、）】》”’]+")
+    private val EMAIL_REGEX = Regex("[a-zA-Z0-9._%+\\-]+@[a-zA-Z0-9.\\-]+\\.[a-zA-Z]{2,}")
+
+    internal fun extractFirstUrl(text: String): String {
+        val raw = URL_REGEX.find(text)?.value.orEmpty()
+        return raw.trimEnd(')', ']', '}', ',', '.', ';', '!', '?', '\'', '"')
+    }
+
+    private val DISCIPLINE_KEYWORDS = mapOf(
+        "民商法" to listOf("民法", "商法", "民商", "合同", "侵权", "公司法", "破产", "婚姻家庭", "物权", "担保"),
+        "刑法" to listOf("刑法", "犯罪", "刑事", "量刑", "认罪认罚", "国家安全"),
+        "诉讼法" to listOf("诉讼", "仲裁", "证据", "执行", "调解", "司法制度", "检察", "枫桥"),
+        "宪法行政法" to listOf("宪法", "行政法", "行政诉讼", "政府", "国家治理", "监察", "人权"),
+        "数字法" to listOf("人工智能", "AI", "数据", "数字法", "算法", "网络法", "大模型", "平台", "隐私", "个人信息"),
+        "经济法" to listOf("经济法", "反垄断", "金融", "财税", "营商环境", "竞争法", "消费者"),
+        "知识产权" to listOf("知识产权", "版权", "著作权", "专利", "商标"),
+        "国际法" to listOf("国际法", "涉外法治", "跨境", "海商", "WTO", "国际商事"),
+        "法理法史" to listOf("法理", "法史", "法律文化", "法哲学", "习近平法治思想", "自主法学知识体系")
+    )
+
+    fun looksLikeCfpClipboard(text: String): Boolean {
+        val clean = text.trim()
+        if (clean.length < 10) return false
+        if (clean.contains("mp.weixin.qq.com")) return true
+        val keywords = listOf("征文", "征稿", "截稿", "投稿邮箱", "选题指南", "论文大赛", "学术年会", "法学")
+        return keywords.count { clean.contains(it) } >= 2
+    }
+
+    /**
+     * 解析文本或链接输入（先尝试抓网页 -> 若配了 BYOK Key 调大模型 -> 始终有离线正则兜底）
+     */
+    fun parseTextOrUrl(rawInput: String, settings: AppSettings): ParsedCfpDraft {
+        val trimmed = rawInput.trim()
+        val foundUrl = extractFirstUrl(trimmed)
+        var fetchedTitle = ""
+        var fetchedBody = ""
+        var fetchHint = ""
+
+        if (foundUrl.isNotEmpty() && trimmed.length < 280) {
+            val html = JsonSyncClient.httpGetText(foundUrl, timeoutMs = 12_000)
+            if (html != null) {
+                val doc = Jsoup.parse(html, foundUrl)
+                val rawTitle = doc.selectFirst("#activity-name, meta[property=og:title], h1, title")
+                    ?.let { if (it.tagName() == "meta") it.attr("content") else it.text() }
+                    ?.trim()
+                    .orEmpty()
+                val contentNode = doc.selectFirst("#js_content, .v_news_content, article, main") ?: doc.body()
+                contentNode.select("script, style, nav, footer").remove()
+                val rawBody = contentNode.text().replace(Regex("\\s+"), " ").trim().take(3600)
+
+                val blockedByWechat = rawBody.contains("环境异常") ||
+                    rawBody.contains("完成验证") ||
+                    rawTitle.contains("微信公众平台") ||
+                    rawBody.length < 40
+                if (blockedByWechat) {
+                    // 微信触发风控页时丢弃无效的“环境异常”文本，保留用户原本复制的标题/文字
+                    fetchHint = "微信网页触发安全验证，建议长按复制征文正文粘贴，或直接传征文截图识别"
+                } else {
+                    fetchedTitle = rawTitle
+                    fetchedBody = rawBody
+                }
+            } else {
+                fetchHint = "网页直连超时，已基于现有文本解析；可粘贴征文正文或截图补充"
+            }
+        }
+
+        val combinedText = buildString {
+            if (fetchedTitle.isNotBlank()) appendLine("标题：$fetchedTitle")
+            if (fetchedBody.isNotBlank()) appendLine("正文：$fetchedBody")
+            if (fetchedBody.isBlank()) appendLine(trimmed)
+        }.trim()
+
+        val offlineDraft = parseOfflineRegex(combinedText, foundUrl, fetchedTitle)
+
+        if (settings.byokApiKey.isNotBlank() && combinedText.length >= 16) {
+            val aiDraft = runCatching {
+                parseWithByokTextModel(combinedText, foundUrl, settings)
+            }.getOrNull()
+            if (aiDraft != null && aiDraft.title.isNotBlank()) {
+                return aiDraft.copy(
+                    sourceUrl = aiDraft.sourceUrl.ifBlank { foundUrl },
+                    parseMethodNote = if (fetchHint.isNotBlank()) "AI 已解析（$fetchHint）" else "已由 BYOK 大模型精准解析"
+                )
+            }
+        }
+
+        val note = when {
+            fetchHint.isNotBlank() -> fetchHint
+            settings.byokApiKey.isBlank() -> "离线规则已初抽（在设置填入 BYOK Key 可启用 AI 深度解析）"
+            else -> "AI 响应超时，已自动降级为离线规则提取"
+        }
+        return offlineDraft.copy(parseMethodNote = note)
+    }
+
+    /**
+     * 供元宝搜索批量结果按需调用的纯文本 AI 提取（不重复发网页抓取请求）
+     */
+    fun parseTextDirectlyWithByok(
+        combinedText: String,
+        sourceUrl: String,
+        settings: AppSettings
+    ): ParsedCfpDraft = parseWithByokTextModel(combinedText, sourceUrl, settings)
+
+    /**
+     * 解析征文截图/长图（需要 BYOK 视觉模型）
+     */
+    fun parseImageWithByok(context: Context, imageUri: Uri, settings: AppSettings): ParsedCfpDraft {
+        require(settings.byokApiKey.isNotBlank()) {
+            "截图识图需要配置 BYOK 视觉模型 Key，请前往「设置」填入（如免费 glm-4v-flash）"
+        }
+        val b64 = encodeImageUriToBase64(context, imageUri, maxSide = 1400)
+            ?: throw IllegalStateException("无法读取所选截图")
+        val dataUri = "data:image/jpeg;base64,$b64"
+
+        val prompt = """
+            你是法学征文截图识别助手。请从图片中提取会议/期刊/比赛征文的关键信息。
+            仅输出一个合法 JSON 对象，不要包含额外解释：
+            {"title":"","category":"会议|期刊|比赛","organizer":"","discipline_tags":["民商法"],"deadline":"YYYY-MM-DD 或空串","email":"","requirements":"100字以内字数/体例/命名要求"}
+            规则：未写明截稿日期必须填空串，禁止编造！
+        """.trimIndent()
+
+        val contentArr = JSONArray().apply {
+            put(JSONObject().put("type", "text").put("text", prompt))
+            put(JSONObject().put("type", "image_url").put("image_url", JSONObject().put("url", dataUri)))
+        }
+        val reqBody = JSONObject()
+            .put("model", settings.byokVisionModel)
+            .put("temperature", 0.1)
+            .put("messages", JSONArray().put(JSONObject().put("role", "user").put("content", contentArr)))
+
+        val resp = JsonSyncClient.httpPostJson(
+            endpoint = JsonSyncClient.resolveChatCompletionsEndpoint(settings.byokBaseUrl),
+            apiKey = settings.byokApiKey,
+            jsonBody = reqBody.toString(),
+            timeoutMs = 45_000
+        )
+        return parseAiResponseJson(resp, sourceUrl = "", methodNote = "已由 BYOK 视觉模型从截图识别")
+    }
+
+    fun testByokConnection(settings: AppSettings): String {
+        require(settings.byokApiKey.isNotBlank()) { "请先填写 API Key" }
+        val reqBody = JSONObject()
+            .put("model", settings.byokTextModel)
+            .put("max_tokens", 16)
+            .put(
+                "messages",
+                JSONArray().put(JSONObject().put("role", "user").put("content", "只回复 OK"))
+            )
+        val resp = JsonSyncClient.httpPostJson(
+            endpoint = JsonSyncClient.resolveChatCompletionsEndpoint(settings.byokBaseUrl),
+            apiKey = settings.byokApiKey,
+            jsonBody = reqBody.toString(),
+            timeoutMs = 20_000
+        )
+        val reply = JSONObject(resp)
+            .optJSONArray("choices")
+            ?.optJSONObject(0)
+            ?.optJSONObject("message")
+            ?.optString("content")
+            .orEmpty()
+            .trim()
+        return "连接成功，模型回复：${reply.take(30)}"
+    }
+
+    /**
+     * 离线纯正则抽取（零网络、零 Key 也能即时工作）
+     */
+    fun parseOfflineRegex(text: String, sourceUrl: String = "", preferredTitle: String = ""): ParsedCfpDraft {
+        val clean = text.replace(Regex("[\\r\\n]+"), "\n").trim()
+        val firstLine = clean.lineSequence()
+            .map { it.trim().removePrefix("标题：") }
+            .firstOrNull { it.length >= 6 && !it.startsWith("http") }
+            .orEmpty()
+        val title = preferredTitle.ifBlank { firstLine }.take(80)
+
+        val category = when {
+            Regex("(?:期刊|学报|编辑部|法学评论|选题指南|常年征稿)").containsMatchIn(clean) -> "期刊"
+            Regex("(?:大赛|比赛|竞赛|杯|征文活动|研究生论坛)").containsMatchIn(clean) -> "比赛"
+            else -> "会议"
+        }
+
+        val deadline = extractDeadlineIso(clean)
+        val email = EMAIL_REGEX.find(clean)?.value.orEmpty()
+        val orgMatch = Regex("(?:主办单位|主办方|主办|承办单位|指导单位)\\s*[:：]\\s*([^\\n。；;]{2,40})").find(clean)
+        val organizer = orgMatch?.groupValues?.get(1)?.trim().orEmpty()
+
+        val matchedTags = DISCIPLINE_KEYWORDS.entries
+            .filter { (_, kws) -> kws.any { clean.contains(it, ignoreCase = true) } }
+            .map { it.key }
+            .take(3)
+            .ifEmpty { listOf("法学综合") }
+
+        val reqMatch = Regex("(?:字数|体例|引注|邮件主题|命名|投稿要求)[^\\n。]{0,90}").find(clean)?.value.orEmpty()
+
+        return ParsedCfpDraft(
+            title = title,
+            category = category,
+            organizer = organizer,
+            disciplineTags = matchedTags.joinToString(","),
+            deadline = deadline,
+            email = email,
+            requirements = reqMatch.ifBlank { clean.replace(URL_REGEX, "").trim().take(120) },
+            sourceUrl = sourceUrl
+        )
+    }
+
+    internal fun extractDeadlineIso(text: String, today: LocalDate = LocalDate.now()): String {
+        fun validIso(y: Int, m: Int, d: Int): String? =
+            runCatching { LocalDate.of(y, m, d).toString() }.getOrNull()
+
+        val labeled = Regex("(?:截稿|截止|投稿截止|征文截止|截止日期|截稿时间)[^0-9]{0,14}(20\\d{2})\\s*[年\\-/.]\\s*(\\d{1,2})\\s*[月\\-/.]\\s*(\\d{1,2})")
+            .find(text)
+        if (labeled != null) {
+            val y = labeled.groupValues[1].toIntOrNull() ?: 0
+            val m = labeled.groupValues[2].toIntOrNull() ?: 0
+            val d = labeled.groupValues[3].toIntOrNull() ?: 0
+            validIso(y, m, d)?.let { return it }
+        }
+
+        // 支持不写年份的常见中文截稿表达（如“截稿日期：5月30日”），按当前日期自动跨年补全
+        val labeledMd = Regex("(?:截稿|截止|投稿截止|征文截止|截止日期|截稿时间)[^0-9]{0,14}(\\d{1,2})\\s*月\\s*(\\d{1,2})\\s*日?")
+            .find(text)
+        if (labeledMd != null) {
+            val m = labeledMd.groupValues[1].toIntOrNull() ?: 0
+            val d = labeledMd.groupValues[2].toIntOrNull() ?: 0
+            var candidate = runCatching { LocalDate.of(today.year, m, d) }.getOrNull()
+            if (candidate != null) {
+                if (candidate.isBefore(today.minusDays(180))) {
+                    candidate = runCatching { LocalDate.of(today.year + 1, m, d) }.getOrNull()
+                }
+                if (candidate != null) return candidate.toString()
+            }
+        }
+
+        val anyDate = Regex("(202[5-9]|203\\d)\\s*[年\\-/.]\\s*(\\d{1,2})\\s*[月\\-/.]\\s*(\\d{1,2})\\s*日?(?:前|止|截稿)?")
+            .findAll(text)
+            .lastOrNull()
+        if (anyDate != null) {
+            val y = anyDate.groupValues[1].toIntOrNull() ?: 0
+            val m = anyDate.groupValues[2].toIntOrNull() ?: 0
+            val d = anyDate.groupValues[3].toIntOrNull() ?: 0
+            validIso(y, m, d)?.let { return it }
+        }
+        return ""
+    }
+
+    private fun parseWithByokTextModel(
+        combinedText: String,
+        sourceUrl: String,
+        settings: AppSettings
+    ): ParsedCfpDraft {
+        val prompt = """
+            请从下面法学征文通知中抽取结构化信息，仅输出一个合法 JSON 对象：
+            {"title":"","category":"会议|期刊|比赛","organizer":"","discipline_tags":["民商法"],"deadline":"YYYY-MM-DD 或空串","email":"","requirements":"100字以内字数/引注/邮件命名要求"}
+            规则：未写明截稿日期必须填空串，严禁猜测！
+            原文：
+            ${combinedText.take(3500)}
+        """.trimIndent()
+
+        val reqBody = JSONObject()
+            .put("model", settings.byokTextModel)
+            .put("temperature", 0.1)
+            .put("messages", JSONArray().put(JSONObject().put("role", "user").put("content", prompt)))
+
+        val resp = JsonSyncClient.httpPostJson(
+            endpoint = JsonSyncClient.resolveChatCompletionsEndpoint(settings.byokBaseUrl),
+            apiKey = settings.byokApiKey,
+            jsonBody = reqBody.toString(),
+            timeoutMs = 30_000
+        )
+        return parseAiResponseJson(resp, sourceUrl = sourceUrl, methodNote = "已由 BYOK 大模型解析")
+    }
+
+    private fun parseAiResponseJson(respText: String, sourceUrl: String, methodNote: String): ParsedCfpDraft {
+        val content = JSONObject(respText)
+            .optJSONArray("choices")
+            ?.optJSONObject(0)
+            ?.optJSONObject("message")
+            ?.optString("content")
+            .orEmpty()
+        val s = content.indexOf('{')
+        val e = content.lastIndexOf('}')
+        if (s == -1 || e <= s) throw IllegalStateException("未提取到有效 JSON")
+        val obj = JSONObject(content.substring(s, e + 1))
+
+        fun opt(k: String) = obj.optString(k, "").takeIf { it.isNotEmpty() && it != "null" }.orEmpty().trim()
+        val cat = opt("category").let { if (it in listOf("会议", "期刊", "比赛")) it else "会议" }
+        val tagsArr = obj.optJSONArray("discipline_tags")
+        val tags = buildList {
+            if (tagsArr != null) {
+                for (i in 0 until tagsArr.length()) {
+                    val t = tagsArr.optString(i).trim()
+                    if (t.isNotEmpty() && t != "null") add(t)
+                }
+            }
+        }.ifEmpty { listOf("法学综合") }.joinToString(",")
+        val rawDl = opt("deadline")
+        val dl = if (rawDl.matches(Regex("\\d{4}-\\d{2}-\\d{2}"))) rawDl else ""
+
+        return ParsedCfpDraft(
+            title = opt("title"),
+            category = cat,
+            organizer = opt("organizer"),
+            disciplineTags = tags,
+            deadline = dl,
+            email = opt("email"),
+            requirements = opt("requirements"),
+            sourceUrl = sourceUrl,
+            parseMethodNote = methodNote
+        )
+    }
+
+    private fun encodeImageUriToBase64(context: Context, uri: Uri, maxSide: Int): String? {
+        val orientation = runCatching {
+            context.contentResolver.openInputStream(uri)?.use { input ->
+                ExifInterface(input).getAttributeInt(
+                    ExifInterface.TAG_ORIENTATION,
+                    ExifInterface.ORIENTATION_NORMAL
+                )
+            }
+        }.getOrDefault(ExifInterface.ORIENTATION_NORMAL)
+
+        val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        context.contentResolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it, null, bounds) }
+        if (bounds.outWidth <= 0 || bounds.outHeight <= 0) return null
+        var sample = 1
+        val longer = maxOf(bounds.outWidth, bounds.outHeight)
+        while (longer / sample > maxSide * 2) sample *= 2
+        var bmp = context.contentResolver.openInputStream(uri)?.use {
+            BitmapFactory.decodeStream(it, null, BitmapFactory.Options().apply { inSampleSize = sample })
+        } ?: return null
+
+        val matrix = Matrix()
+        when (orientation) {
+            ExifInterface.ORIENTATION_ROTATE_90 -> matrix.postRotate(90f)
+            ExifInterface.ORIENTATION_ROTATE_180 -> matrix.postRotate(180f)
+            ExifInterface.ORIENTATION_ROTATE_270 -> matrix.postRotate(270f)
+            ExifInterface.ORIENTATION_FLIP_HORIZONTAL -> matrix.preScale(-1f, 1f)
+            ExifInterface.ORIENTATION_FLIP_VERTICAL -> matrix.preScale(1f, -1f)
+        }
+        if (!matrix.isIdentity) {
+            val rotated = Bitmap.createBitmap(bmp, 0, 0, bmp.width, bmp.height, matrix, true)
+            if (rotated != bmp) bmp.recycle()
+            bmp = rotated
+        }
+
+        val scale = maxSide.toFloat() / maxOf(bmp.width, bmp.height)
+        val finalBmp = if (scale < 1f) {
+            Bitmap.createScaledBitmap(
+                bmp,
+                (bmp.width * scale).toInt().coerceAtLeast(1),
+                (bmp.height * scale).toInt().coerceAtLeast(1),
+                true
+            ).also { if (it != bmp) bmp.recycle() }
+        } else bmp
+        val baos = ByteArrayOutputStream()
+        finalBmp.compress(Bitmap.CompressFormat.JPEG, 82, baos)
+        finalBmp.recycle()
+        return Base64.encodeToString(baos.toByteArray(), Base64.NO_WRAP)
+    }
+}

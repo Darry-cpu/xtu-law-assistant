@@ -1,0 +1,30 @@
+# Node / TypeScript
+node_modules/
+.npm-cache/
+dist/
+*.log
+
+# Secrets & Environment
+.env
+.env.*
+!.env.example
+
+# Android signing & build artifacts (never commit keys or APKs)
+android-signing/
+android/.gradle/
+.gradle-user-home/
+android/app/build/
+android/local.properties
+*.p12
+*.p12.base64
+*.jks
+keystore.txt
+*.apk
+*.aab
+
+# Local reference clones & OS junk
+refs/
+.DS_Store
+Thumbs.db
+__pycache__/
+*.pyc

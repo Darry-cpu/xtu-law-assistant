@@ -1,0 +1,561 @@
+package com.xtulaw.assistant.ui
+
+import android.app.Application
+import android.net.Uri
+import androidx.lifecycle.AndroidViewModel
+import androidx.lifecycle.viewModelScope
+import com.xtulaw.assistant.XtuLawApp
+import com.xtulaw.assistant.data.local.AcademicYearGoalEntity
+import com.xtulaw.assistant.data.local.AppSettings
+import com.xtulaw.assistant.data.local.CachedLectureEntity
+import com.xtulaw.assistant.data.local.CfpWithState
+import com.xtulaw.assistant.data.local.LectureCheckinEntity
+import com.xtulaw.assistant.data.local.LectureWithState
+import com.xtulaw.assistant.data.local.TrackStatus
+import com.xtulaw.assistant.data.remote.ParsedCfpDraft
+import com.xtulaw.assistant.data.remote.WechatCfpParser
+import com.xtulaw.assistant.domain.AcademicYearRule
+import com.xtulaw.assistant.domain.ProcessedPhotoResult
+import com.xtulaw.assistant.ui.common.FloatingToastData
+import com.xtulaw.assistant.ui.common.ToastTone
+import com.xtulaw.assistant.widget.WidgetUpdater
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asSharedFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.launch
+import java.io.File
+
+enum class MainTab(val title: String) {
+    LECTURES("讲座"),
+    CFPS("征文"),
+    CHECKIN("打卡")
+}
+
+data class PendingCheckinPrefill(
+    val lectureId: String? = null,
+    val title: String = "",
+    val speaker: String = "",
+    val eventDate: String = "",
+    val location: String = ""
+)
+
+data class ExportShareEvent(
+    val zipFile: File,
+    val yearCode: String,
+    val count: Int
+)
+
+class XtuAppViewModel(application: Application) : AndroidViewModel(application) {
+    private val repo = (application as XtuLawApp).repository
+
+    val lectures: StateFlow<List<LectureWithState>> = repo.lecturesFlow
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+
+    val cfps: StateFlow<List<CfpWithState>> = repo.cfpsFlow
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+
+    val goals: StateFlow<List<AcademicYearGoalEntity>> = repo.goalsFlow
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+
+    val allCheckins: StateFlow<List<LectureCheckinEntity>> = repo.allCheckinsFlow
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+
+    val settings: StateFlow<AppSettings> = repo.settingsFlow
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), AppSettings())
+
+    private val _selectedYearCode = MutableStateFlow(AcademicYearRule.defaultYearForDate().yearCode)
+    val selectedYearCode: StateFlow<String> = _selectedYearCode.asStateFlow()
+
+    @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
+    val currentYearCheckins: StateFlow<List<LectureCheckinEntity>> = _selectedYearCode
+        .flatMapLatest { yearCode -> repo.observeCheckinsByYear(yearCode) }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+
+    private val _currentTab = MutableStateFlow(MainTab.LECTURES)
+    val currentTab: StateFlow<MainTab> = _currentTab.asStateFlow()
+
+    private val _showSettings = MutableStateFlow(false)
+    val showSettings: StateFlow<Boolean> = _showSettings.asStateFlow()
+
+    private val _openApiConfigDirectly = MutableStateFlow(false)
+    val openApiConfigDirectly: StateFlow<Boolean> = _openApiConfigDirectly.asStateFlow()
+
+    private val _showOnboarding = MutableStateFlow(false)
+    val showOnboarding: StateFlow<Boolean> = _showOnboarding.asStateFlow()
+
+    private val _isSyncing = MutableStateFlow(false)
+    val isSyncing: StateFlow<Boolean> = _isSyncing.asStateFlow()
+
+    private val _busyCount = MutableStateFlow(0)
+    private val _isBusy = MutableStateFlow(false)
+    val isBusy: StateFlow<Boolean> = _isBusy.asStateFlow()
+
+    private val _isTestingYuanbao = MutableStateFlow(false)
+    val isTestingYuanbao: StateFlow<Boolean> = _isTestingYuanbao.asStateFlow()
+
+    private val _isTestingByok = MutableStateFlow(false)
+    val isTestingByok: StateFlow<Boolean> = _isTestingByok.asStateFlow()
+
+    private inline fun <T> withBusyTracking(block: () -> T): T {
+        val next = _busyCount.value + 1
+        _busyCount.value = next
+        _isBusy.value = true
+        return try {
+            block()
+        } finally {
+            val dec = (_busyCount.value - 1).coerceAtLeast(0)
+            _busyCount.value = dec
+            _isBusy.value = dec > 0
+        }
+    }
+
+    private val _pendingCheckinPrefill = MutableStateFlow<PendingCheckinPrefill?>(null)
+    val pendingCheckinPrefill: StateFlow<PendingCheckinPrefill?> = _pendingCheckinPrefill.asStateFlow()
+
+    // 剪贴板自动检测到的疑似微信征文文本（显示 30 秒后自动优雅收起）
+    private val _clipboardSuggestion = MutableStateFlow<String?>(null)
+    val clipboardSuggestion: StateFlow<String?> = _clipboardSuggestion.asStateFlow()
+    private var lastDismissedClipboard: String = ""
+    private var clipboardDismissJob: Job? = null
+
+    // 征文补录弹窗的预设文本（来自剪贴板或外部 ShareReceiver）
+    private val _manualCfpDialogSeed = MutableStateFlow<String?>(null)
+    val manualCfpDialogSeed: StateFlow<String?> = _manualCfpDialogSeed.asStateFlow()
+
+    private val _toastState = MutableStateFlow<FloatingToastData?>(null)
+    val toastState: StateFlow<FloatingToastData?> = _toastState.asStateFlow()
+    private var toastDismissJob: Job? = null
+
+    private val _exportEvents = MutableSharedFlow<ExportShareEvent>(extraBufferCapacity = 2)
+    val exportEvents = _exportEvents.asSharedFlow()
+
+    init {
+        viewModelScope.launch {
+            repo.ensureSeeded()
+            val cur = repo.settingsStore.currentSettings()
+            if (!cur.onboardingCompleted) {
+                _showOnboarding.value = true
+            }
+        }
+    }
+
+    fun replayOnboarding() {
+        _showSettings.value = false
+        _showOnboarding.value = true
+    }
+
+    fun finishOnboarding(jumpToApiConfig: Boolean = false) {
+        _showOnboarding.value = false
+        viewModelScope.launch {
+            repo.settingsStore.setOnboardingCompleted(true)
+        }
+        if (jumpToApiConfig) {
+            openSettings(open = true, jumpToApiConfig = true)
+        }
+    }
+
+    fun selectTab(tab: MainTab) {
+        _showSettings.value = false
+        _currentTab.value = tab
+    }
+
+    fun openSettings(open: Boolean, jumpToApiConfig: Boolean = false) {
+        _openApiConfigDirectly.value = open && jumpToApiConfig
+        _showSettings.value = open
+    }
+
+    fun clearApiConfigJumpFlag() {
+        _openApiConfigDirectly.value = false
+    }
+
+    fun selectAcademicYear(yearCode: String) {
+        _selectedYearCode.value = yearCode
+        viewModelScope.launch { repo.ensureYearGoal(yearCode) }
+    }
+
+    fun toast(msg: String, tone: ToastTone = guessTone(msg)) {
+        toastDismissJob?.cancel()
+        _toastState.value = FloatingToastData(message = msg, tone = tone)
+        toastDismissJob = viewModelScope.launch {
+            delay(if (tone == ToastTone.ERROR) 3400L else 2400L)
+            _toastState.value = null
+        }
+    }
+
+    private fun guessTone(msg: String): ToastTone = when {
+        msg.contains("失败") || msg.contains("错误") || msg.contains("未填写") || msg.contains("报错") -> ToastTone.ERROR
+        msg.contains("成功") || msg.contains("已保存") || msg.contains("已加密保存") || msg.contains("已更新") || msg.contains("已复制") || msg.contains("已打包") || msg.contains("已入库") -> ToastTone.SUCCESS
+        else -> ToastTone.INFO
+    }
+
+    fun syncNow(preferDirectWebsite: Boolean = false) {
+        if (_isSyncing.value) return
+        viewModelScope.launch {
+            _isSyncing.value = true
+            try {
+                val msg = repo.syncData(preferDirectWebsite = preferDirectWebsite)
+                toast(msg)
+            } catch (e: Exception) {
+                toast("同步失败：${e.message ?: "请检查网络"}", ToastTone.ERROR)
+            } finally {
+                _isSyncing.value = false
+            }
+        }
+    }
+
+    fun toggleLectureInterested(lectureId: String) {
+        viewModelScope.launch { repo.toggleLectureInterested(lectureId) }
+    }
+
+    fun markLectureCalendarAdded(lectureId: String) {
+        viewModelScope.launch { repo.markLectureCalendarAdded(lectureId) }
+    }
+
+    fun parsePosterWithByok(lecture: CachedLectureEntity, onFinished: () -> Unit = {}) {
+        viewModelScope.launch {
+            withBusyTracking {
+                try {
+                    val res = repo.parseLecturePosterWithByok(lecture)
+                    val info = listOfNotNull(
+                        res.eventTime.takeIf { it.isNotBlank() }?.let { "时间 $it" },
+                        res.location.takeIf { it.isNotBlank() }?.let { "地点 $it" }
+                    ).joinToString("，")
+                    toast(if (info.isNotBlank()) "海报识别成功：$info" else "已识别海报，未提取到明确时间地点")
+                } catch (e: Exception) {
+                    toast(e.message ?: "海报识别失败", ToastTone.ERROR)
+                } finally {
+                    onFinished()
+                }
+            }
+        }
+    }
+
+    fun startCheckinFromLecture(lecture: CachedLectureEntity) {
+        val dateStr = lecture.eventTime.take(10).ifBlank { lecture.publishDate }
+        val targetYear = AcademicYearRule.yearCodeForEventDate(dateStr)
+        _selectedYearCode.value = targetYear
+        _pendingCheckinPrefill.value = PendingCheckinPrefill(
+            lectureId = lecture.id,
+            title = lecture.title,
+            speaker = lecture.speaker,
+            eventDate = dateStr,
+            location = lecture.location
+        )
+        _showSettings.value = false
+        _currentTab.value = MainTab.CHECKIN
+    }
+
+    fun startCheckinFromLectureEmpty() {
+        _pendingCheckinPrefill.value = PendingCheckinPrefill(
+            eventDate = java.time.LocalDate.now().toString()
+        )
+        _showSettings.value = false
+        _currentTab.value = MainTab.CHECKIN
+    }
+
+    fun clearPendingCheckinPrefill() {
+        _pendingCheckinPrefill.value = null
+    }
+
+    fun updateCfpTrack(cfpId: String, trackStatus: String, personalNote: String) {
+        viewModelScope.launch {
+            repo.updateCfpTrackState(cfpId, trackStatus, personalNote)
+            toast("已更新进度：${TrackStatus.labelOf(trackStatus)}", ToastTone.SUCCESS)
+        }
+    }
+
+    fun markCfpCalendarAdded(cfpId: String) {
+        viewModelScope.launch { repo.markCfpCalendarAdded(cfpId) }
+    }
+
+    fun checkClipboardForCfp(rawClipboard: String) {
+        val clean = rawClipboard.trim()
+        if (clean.isBlank() || clean == lastDismissedClipboard || clean == _clipboardSuggestion.value) return
+        if (!WechatCfpParser.looksLikeCfpClipboard(clean)) return
+        viewModelScope.launch {
+            // 新手引导展示期间不弹出剪贴板提示，避免 30 秒倒计时在遮罩背后白白消耗
+            if (_showOnboarding.value) return@launch
+            // 直接读 DataStore 持久值，彻底避免冷启动 StateFlow 默认值导致的误弹窗竞态
+            val enabled = repo.settingsStore.currentSettings().enableClipboardPrompt
+            if (!enabled) return@launch
+            if (clean == lastDismissedClipboard || clean == _clipboardSuggestion.value) return@launch
+            _clipboardSuggestion.value = clean
+            clipboardDismissJob?.cancel()
+            clipboardDismissJob = viewModelScope.launch {
+                delay(30_000L)
+                if (_clipboardSuggestion.value == clean) {
+                    lastDismissedClipboard = clean
+                    _clipboardSuggestion.value = null
+                }
+            }
+        }
+    }
+
+    fun dismissClipboardSuggestion() {
+        clipboardDismissJob?.cancel()
+        lastDismissedClipboard = _clipboardSuggestion.value.orEmpty()
+        _clipboardSuggestion.value = null
+    }
+
+    fun acceptClipboardSuggestion() {
+        clipboardDismissJob?.cancel()
+        val text = _clipboardSuggestion.value ?: return
+        lastDismissedClipboard = text
+        _clipboardSuggestion.value = null
+        _showSettings.value = false
+        _currentTab.value = MainTab.CFPS
+        _manualCfpDialogSeed.value = text
+    }
+
+    fun openManualCfpDialog(seedText: String = "") {
+        _manualCfpDialogSeed.value = seedText
+    }
+
+    fun closeManualCfpDialog() {
+        _manualCfpDialogSeed.value = null
+    }
+
+    fun parseCfpInputAsync(raw: String, onResult: (ParsedCfpDraft) -> Unit) {
+        viewModelScope.launch {
+            withBusyTracking {
+                try {
+                    val draft = repo.parseCfpInput(raw)
+                    onResult(draft)
+                } catch (e: Exception) {
+                    toast("解析失败：${e.message}", ToastTone.ERROR)
+                }
+            }
+        }
+    }
+
+    fun parseCfpScreenshotAsync(uri: Uri, onResult: (ParsedCfpDraft) -> Unit) {
+        viewModelScope.launch {
+            withBusyTracking {
+                try {
+                    val draft = repo.parseCfpScreenshot(uri)
+                    onResult(draft)
+                } catch (e: Exception) {
+                    toast(e.message ?: "截图识图失败", ToastTone.ERROR)
+                }
+            }
+        }
+    }
+
+    fun saveManualCfp(draft: ParsedCfpDraft, onSaved: () -> Unit = {}) {
+        viewModelScope.launch {
+            repo.saveManualCfp(draft)
+            toast("征文已入库并开启倒计时", ToastTone.SUCCESS)
+            _manualCfpDialogSeed.value = null
+            onSaved()
+        }
+    }
+
+    fun deleteManualCfp(cfpId: String) {
+        viewModelScope.launch {
+            repo.deleteManualCfp(cfpId)
+            toast("已删除该补录征文")
+        }
+    }
+
+    fun preparePhotoForCheckin(
+        uri: Uri,
+        yearCode: String,
+        eventDate: String,
+        onPrepared: (ProcessedPhotoResult) -> Unit,
+        onError: (String) -> Unit
+    ) {
+        viewModelScope.launch {
+            withBusyTracking {
+                try {
+                    val res = repo.prepareCheckinPhoto(uri, yearCode, eventDate)
+                    onPrepared(res)
+                } catch (e: Exception) {
+                    onError(e.message ?: "照片处理失败")
+                }
+            }
+        }
+    }
+
+    fun commitCheckin(
+        yearCode: String,
+        lectureId: String?,
+        title: String,
+        speaker: String,
+        eventDate: String,
+        location: String,
+        reflectionNote: String,
+        processedPhoto: ProcessedPhotoResult,
+        onDone: () -> Unit
+    ) {
+        viewModelScope.launch {
+            repo.commitCheckin(
+                yearCode = yearCode,
+                lectureId = lectureId,
+                title = title,
+                speaker = speaker,
+                eventDate = eventDate,
+                location = location,
+                reflectionNote = reflectionNote,
+                processedPhoto = processedPhoto
+            )
+            toast("打卡成功！已归入 $yearCode 学年", ToastTone.SUCCESS)
+            onDone()
+        }
+    }
+
+    fun updateCheckinMetadata(
+        id: Long,
+        title: String,
+        speaker: String,
+        location: String,
+        eventDate: String,
+        note: String
+    ) {
+        viewModelScope.launch {
+            repo.updateCheckinMetadata(id, title, speaker, location, eventDate, note)
+            toast("打卡记录已更新", ToastTone.SUCCESS)
+        }
+    }
+
+    fun deleteCheckin(entity: LectureCheckinEntity) {
+        viewModelScope.launch {
+            repo.deleteCheckin(entity)
+            toast("已删除打卡记录")
+        }
+    }
+
+    fun exportYearZip(yearCode: String) {
+        viewModelScope.launch {
+            withBusyTracking {
+                try {
+                    val res = repo.exportYearMaterialPackage(yearCode)
+                    if (res == null || res.checkinCount == 0) {
+                        toast("$yearCode 学年暂无打卡记录可导出")
+                    } else {
+                        _exportEvents.emit(ExportShareEvent(res.zipFile, yearCode, res.checkinCount))
+                    }
+                } catch (e: Exception) {
+                    toast("导出失败：${e.message}", ToastTone.ERROR)
+                }
+            }
+        }
+    }
+
+    fun restoreFromZip(uri: Uri) {
+        viewModelScope.launch {
+            withBusyTracking {
+                try {
+                    val res = repo.restoreFromBackupZip(uri)
+                    toast("恢复完成：导入 ${res.importedCheckins} 条打卡", ToastTone.SUCCESS)
+                } catch (e: Exception) {
+                    toast("恢复失败：${e.message}", ToastTone.ERROR)
+                }
+            }
+        }
+    }
+
+    fun syncCfpsNow() {
+        if (_isSyncing.value) return
+        viewModelScope.launch {
+            _isSyncing.value = true
+            try {
+                val msg = repo.syncCfpsWithYuanbaoOrMirror()
+                toast(msg, ToastTone.SUCCESS)
+            } catch (e: Exception) {
+                if (e.message == "NEED_YUANBAO_KEY") {
+                    toast("请先填入免费的腾讯云元宝搜索 Key")
+                    openSettings(open = true, jumpToApiConfig = true)
+                } else {
+                    toast("征文刷新失败：${e.message ?: "请检查网络或 Key"}", ToastTone.ERROR)
+                }
+            } finally {
+                _isSyncing.value = false
+            }
+        }
+    }
+
+    fun saveYuanbaoSettings(apiUrl: String, apiKey: String) {
+        viewModelScope.launch {
+            repo.settingsStore.updateYuanbaoConfig(apiUrl, apiKey)
+            toast("元宝搜索密钥已加密保存", ToastTone.SUCCESS)
+        }
+    }
+
+    /**
+     * 原子化保存并测试元宝搜索：严格先落盘再直接拿当前参数测试，彻底消除并发竞态导致的首次失败！
+     */
+    fun saveAndTestYuanbao(apiUrl: String, apiKey: String) {
+        if (_isTestingYuanbao.value) return
+        viewModelScope.launch {
+            _isTestingYuanbao.value = true
+            try {
+                repo.settingsStore.updateYuanbaoConfig(apiUrl, apiKey)
+                val msg = repo.testYuanbaoConnectionDirect(apiUrl, apiKey)
+                toast(msg, ToastTone.SUCCESS)
+            } catch (e: Exception) {
+                toast("元宝搜索连接失败：${e.message}", ToastTone.ERROR)
+            } finally {
+                _isTestingYuanbao.value = false
+            }
+        }
+    }
+
+    fun setDockIconOnly(iconOnly: Boolean) {
+        viewModelScope.launch {
+            repo.settingsStore.updateDockIconOnly(iconOnly)
+        }
+    }
+
+    fun saveByokSettings(baseUrl: String, apiKey: String, textModel: String, visionModel: String) {
+        viewModelScope.launch {
+            repo.settingsStore.updateByokConfig(baseUrl, apiKey, textModel, visionModel)
+            toast("AI 模型配置已加密保存", ToastTone.SUCCESS)
+        }
+    }
+
+    /**
+     * 原子化保存并测试 AI 模型连通性，零竞态一次成功
+     */
+    fun saveAndTestByok(baseUrl: String, apiKey: String, textModel: String, visionModel: String) {
+        if (_isTestingByok.value) return
+        viewModelScope.launch {
+            _isTestingByok.value = true
+            try {
+                repo.settingsStore.updateByokConfig(baseUrl, apiKey, textModel, visionModel)
+                val msg = repo.testByokConnectionDirect(baseUrl, apiKey, textModel, visionModel)
+                toast(msg, ToastTone.SUCCESS)
+            } catch (e: Exception) {
+                toast("AI 接口测试失败：${e.message}", ToastTone.ERROR)
+            } finally {
+                _isTestingByok.value = false
+            }
+        }
+    }
+
+    fun saveSyncSettings(repoSlug: String, directFallback: Boolean) {
+        viewModelScope.launch {
+            repo.settingsStore.updateSyncConfig(repoSlug, directFallback)
+            toast("数据源配置已更新", ToastTone.SUCCESS)
+        }
+    }
+
+    fun saveCheckinPrefs(targetCount: Int, verifiedOnly: Boolean) {
+        viewModelScope.launch {
+            repo.settingsStore.updateCheckinPrefs(targetCount, verifiedOnly)
+            repo.updateYearGoalTarget(_selectedYearCode.value, targetCount)
+            WidgetUpdater.requestRefreshAsync(getApplication())
+            toast("本学年目标已设为 $targetCount 场", ToastTone.SUCCESS)
+        }
+    }
+
+    fun setClipboardPromptEnabled(enabled: Boolean) {
+        viewModelScope.launch { repo.settingsStore.updateClipboardPrompt(enabled) }
+    }
+}

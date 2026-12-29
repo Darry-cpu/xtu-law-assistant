@@ -1,0 +1,23 @@
+# 湘潭大学法学学部学术预告抓取配置
+school:
+  id: xtu-law
+  name: 湘潭大学法学学部
+  base_url: https://law.xtu.edu.cn
+  fallback_base_url: https://fxxb.xtu.edu.cn
+  list_url: https://law.xtu.edu.cn/s/xsyg.htm
+  max_pages: 2
+  request_delay_ms: 600
+  timeout_ms: 15000
+  user_agent: "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36"
+
+vision:
+  # 优先读取环境变量 VISION_BASE_URL / VISION_API_KEY / VISION_MODEL
+  # 兼容 OpenAI Chat Completions 视觉接口（智谱 glm-4v-flash / Gemini OpenAI 兼容 / 通义千问等）
+  default_base_url: https://open.bigmodel.cn/api/paas/v4
+  default_model: glm-4v-flash
+  max_posters_per_run: 15
+  cache_file: data/ocr-cache.json
+
+output:
+  lectures_file: data/lectures.json
+  android_assets_dir: android/app/src/main/assets/data

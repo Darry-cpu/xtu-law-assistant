@@ -1,0 +1,26 @@
+{
+  "https://law.xtu.edu.cn/__local/4/BC/81/92E8EE3CA41AD3F16768040D702_DC1B1F0A_7DF5B.png": {
+    "event_time": "2026-12-27 19:00",
+    "location": "法学楼主楼202会议室",
+    "meeting_id": "",
+    "speaker": "齐爱民",
+    "parse_confidence": "high",
+    "parsed_at": "2026-12-29T05:00:00.000Z"
+  },
+  "https://law.xtu.edu.cn/__local/B/F4/DD/B9DA07272907430F3CFD99CD34D_3BCE379B_6A6C8.png": {
+    "event_time": "2026-12-25 09:00",
+    "location": "法学楼主楼711会议室",
+    "meeting_id": "",
+    "speaker": "舒洪水",
+    "parse_confidence": "high",
+    "parsed_at": "2026-12-29T05:00:00.000Z"
+  },
+  "https://law.xtu.edu.cn/__local/9/FF/E2/B469CD884DECCD72FB79201239F_9A9E2D93_D2B74.jpg": {
+    "event_time": "2026-12-28 14:30",
+    "location": "湘潭大学法学学部东附一楼会议室",
+    "meeting_id": "",
+    "speaker": "邹杰",
+    "parse_confidence": "high",
+    "parsed_at": "2026-12-29T05:00:00.000Z"
+  }
+}

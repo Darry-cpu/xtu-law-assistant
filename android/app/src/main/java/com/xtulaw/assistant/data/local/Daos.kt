@@ -1,0 +1,121 @@
+package com.xtulaw.assistant.data.local
+
+import androidx.room.Dao
+import androidx.room.Insert
+import androidx.room.OnConflictStrategy
+import androidx.room.Query
+import androidx.room.Transaction
+import androidx.room.Upsert
+import kotlinx.coroutines.flow.Flow
+
+@Dao
+interface LectureDao {
+    @Transaction
+    @Query("SELECT * FROM cached_lectures ORDER BY publishDate DESC, id DESC")
+    fun observeAllWithState(): Flow<List<LectureWithState>>
+
+    @Transaction
+    @Query("SELECT * FROM cached_lectures ORDER BY publishDate DESC, id DESC")
+    suspend fun getAllWithState(): List<LectureWithState>
+
+    @Query("SELECT * FROM cached_lectures WHERE id = :id LIMIT 1")
+    suspend fun getById(id: String): CachedLectureEntity?
+
+    @Query("SELECT COUNT(*) FROM cached_lectures")
+    suspend fun count(): Int
+
+    @Upsert
+    suspend fun upsertAll(items: List<CachedLectureEntity>)
+
+    @Upsert
+    suspend fun upsertUserState(state: LectureUserStateEntity)
+
+    @Query("SELECT * FROM lecture_user_state WHERE lectureId = :lectureId LIMIT 1")
+    suspend fun getUserState(lectureId: String): LectureUserStateEntity?
+
+    @Query("UPDATE cached_lectures SET eventTime = :eventTime, location = :location, meetingId = :meetingId, timeSource = :timeSource, parseConfidence = :confidence WHERE id = :lectureId")
+    suspend fun updateParsedSchedule(
+        lectureId: String,
+        eventTime: String,
+        location: String,
+        meetingId: String,
+        timeSource: String,
+        confidence: String
+    )
+}
+
+@Dao
+interface CfpDao {
+    @Transaction
+    @Query("SELECT * FROM cached_cfps ORDER BY CASE WHEN deadline IS NULL OR deadline = '' THEN 1 ELSE 0 END, deadline ASC, publishDate DESC")
+    fun observeAllWithState(): Flow<List<CfpWithState>>
+
+    @Transaction
+    @Query("SELECT * FROM cached_cfps ORDER BY CASE WHEN deadline IS NULL OR deadline = '' THEN 1 ELSE 0 END, deadline ASC, publishDate DESC")
+    suspend fun getAllWithState(): List<CfpWithState>
+
+    @Query("SELECT COUNT(*) FROM cached_cfps")
+    suspend fun count(): Int
+
+    @Upsert
+    suspend fun upsertAll(items: List<CachedCfpEntity>)
+
+    @Upsert
+    suspend fun upsertOne(item: CachedCfpEntity)
+
+    @Query("DELETE FROM cached_cfps WHERE id = :cfpId")
+    suspend fun deleteCfp(cfpId: String)
+
+    @Query("DELETE FROM cfp_user_state WHERE cfpId = :cfpId")
+    suspend fun deleteUserState(cfpId: String)
+
+    @Upsert
+    suspend fun upsertUserState(state: CfpUserStateEntity)
+
+    @Query("SELECT * FROM cfp_user_state WHERE cfpId = :cfpId LIMIT 1")
+    suspend fun getUserState(cfpId: String): CfpUserStateEntity?
+}
+
+@Dao
+interface CheckinDao {
+    @Query("SELECT * FROM academic_year_goals ORDER BY yearCode DESC")
+    fun observeAllGoals(): Flow<List<AcademicYearGoalEntity>>
+
+    @Query("SELECT * FROM academic_year_goals WHERE yearCode = :yearCode LIMIT 1")
+    suspend fun getGoal(yearCode: String): AcademicYearGoalEntity?
+
+    @Upsert
+    suspend fun upsertGoal(goal: AcademicYearGoalEntity)
+
+    @Query("SELECT * FROM lecture_checkins WHERE yearCode = :yearCode ORDER BY eventDate DESC, createdAt DESC")
+    fun observeByYear(yearCode: String): Flow<List<LectureCheckinEntity>>
+
+    @Query("SELECT * FROM lecture_checkins WHERE yearCode = :yearCode ORDER BY eventDate ASC, createdAt ASC")
+    suspend fun getByYearAsc(yearCode: String): List<LectureCheckinEntity>
+
+    @Query("SELECT * FROM lecture_checkins ORDER BY eventDate DESC, createdAt DESC")
+    fun observeAll(): Flow<List<LectureCheckinEntity>>
+
+    @Query("SELECT * FROM lecture_checkins ORDER BY eventDate ASC, createdAt ASC")
+    suspend fun getAllAsc(): List<LectureCheckinEntity>
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insert(entity: LectureCheckinEntity): Long
+
+    @Upsert
+    suspend fun upsert(entity: LectureCheckinEntity)
+
+    @Query("UPDATE lecture_checkins SET reflectionNote = :note, title = :title, speaker = :speaker, location = :location, eventDate = :eventDate, yearCode = :yearCode WHERE id = :id")
+    suspend fun updateMetadata(
+        id: Long,
+        title: String,
+        speaker: String,
+        location: String,
+        eventDate: String,
+        yearCode: String,
+        note: String
+    )
+
+    @Query("DELETE FROM lecture_checkins WHERE id = :id")
+    suspend fun deleteById(id: Long)
+}

@@ -1,0 +1,44 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <path
+        android:fillColor="#16388A"
+        android:pathData="M0,0h108v108h-108z" />
+    <path
+        android:fillColor="#224CB0"
+        android:pathData="M0,74 Q54,52 108,74 L108,108 L0,108 Z" />
+    <!-- 居中法学天平柱与横梁 -->
+    <path
+        android:fillColor="#F5C563"
+        android:pathData="M52,27h4v44h-4z" />
+    <path
+        android:fillColor="#F5C563"
+        android:pathData="M30,36h48v3.5h-48z" />
+    <path
+        android:fillColor="#F5C563"
+        android:pathData="M40,71h28v4h-28z" />
+    <path
+        android:fillColor="#F5C563"
+        android:pathData="M54,23a3.5,3.5 0 1,0 0,7a3.5,3.5 0 1,0 0,-7z" />
+    <!-- 左秤盘 -->
+    <path
+        android:strokeColor="#FFFFFF"
+        android:strokeWidth="2.2"
+        android:fillColor="@android:color/transparent"
+        android:pathData="M34,39 L26,55 M34,39 L42,55" />
+    <path
+        android:fillColor="#FFFFFF"
+        android:pathData="M24,55 Q34,64 44,55 Z" />
+    <!-- 右秤盘 -->
+    <path
+        android:strokeColor="#FFFFFF"
+        android:strokeWidth="2.2"
+        android:fillColor="@android:color/transparent"
+        android:pathData="M74,39 L66,55 M74,39 L82,55" />
+    <path
+        android:fillColor="#FFFFFF"
+        android:pathData="M64,55 Q74,64 84,55 Z" />
+</vector>

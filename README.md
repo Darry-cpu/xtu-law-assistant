@@ -1,0 +1,209 @@
+<div align="center">
+
+<img src="docs/screenshots/app-icon.png" width="112" height="112" alt="湘大法学助手图标" style="border-radius: 26px;" />
+
+# 湘大法学助手 · XTU Law Assistant
+
+**专为湘潭大学法学学部同学打造的零服务器、离线优先原生 Android 学习助手**
+
+湘大法学学术讲座雷达 · 学年 8 次集章拍照打卡 · 全网法学征文倒计时 · 1×4 / 2×2 / 2×4 桌面小部件
+
+[![Android](https://img.shields.io/badge/Android-8.0%2B%20(API%2026%2B)-3DDC84?style=flat-square&logo=android&logoColor=white)](android/)
+[![Kotlin](https://img.shields.io/badge/Kotlin-Jetpack%20Compose-7F52FF?style=flat-square&logo=kotlin&logoColor=white)](android/app/src/main/java/com/xtulaw/assistant/)
+[![Zero Server](https://img.shields.io/badge/Architecture-Zero%20Server%20%2F%20Offline--First-007AFF?style=flat-square)](#架构设计)
+[![License: MIT](https://img.shields.io/badge/License-MIT-28B463?style=flat-square)](LICENSE)
+
+</div>
+
+---
+
+## ✨ 界面预览（手机浅色 · 平板深色自适应）
+
+<div align="center">
+<table>
+  <tr>
+    <td align="center" width="25%">
+      <img src="docs/screenshots/phone-lectures-light.png" width="210" alt="手机浅色模式-讲座雷达" /><br/>
+      <sub><b>手机 · 讲座雷达（浅色）</b><br/>过期灰阶滤镜 + 微信征文灵动弹窗</sub>
+    </td>
+    <td align="center" width="25%">
+      <img src="docs/screenshots/phone-settings-widgets.png" width="210" alt="手机浅色模式-设置与小部件" /><br/>
+      <sub><b>手机 · 设置与小部件中心</b><br/>一键固定 1×4 / 2×2 / 2×4 小部件</sub>
+    </td>
+    <td align="center" width="25%">
+      <img src="docs/screenshots/tablet-lectures-dark.png" width="210" alt="平板深色模式-讲座雷达" /><br/>
+      <sub><b>平板 · 讲座瀑布流（深色）</b><br/>悬浮玻璃侧边栏 + 无字纯净模式</sub>
+    </td>
+    <td align="center" width="25%">
+      <img src="docs/screenshots/tablet-checkin-dark.png" width="210" alt="平板深色模式-学年集章墙" /><br/>
+      <sub><b>平板 · 学年 8 次集章墙</b><br/>进度环 + 期末一键导出材料包</sub>
+    </td>
+  </tr>
+</table>
+</div>
+
+---
+
+## 🚀 核心功能一览
+
+### 1. 🎓 湘大法学讲座雷达
+- **官网直连 + 云端多级镜像双通道**：直连湘潭大学法学学部学术预告（`law.xtu.edu.cn/s/xsyg.htm` 与备用域名 `fxxb.xtu.edu.cn`），完美适配博达站群倒序分页；也支持 GitHub Actions 每 2 小时自动同步生成静态 JSON，经国内多级 CDN 镜像秒拉。
+- **高清海报画廊 & AI 读海报**：16:9 高清海报卡片，支持手势捏合缩放；针对纯海报讲座，支持按需调用 BYOK 视觉模型（推荐智谱免费 `glm-4v-flash`）自动提取开讲时间、地点与腾讯会议号。
+- **动态状态与过期灰阶滤镜**：按本机时间实时区分 `正在开讲` / `即将开始` / `时间见海报` / `已结束`；已过期讲座自动叠加低饱和度高级灰滤镜，一眼区分新旧，同时保留「补打卡」入口。
+- **免权限写入系统日历**：一键拉起手机原生系统日历新建日程，系统级闹钟提醒绝不畏惧国产 ROM 杀后台。
+
+### 2. 🔍 13 大法学学科模糊与语义检索
+- 内置中国法学学科知识图谱（`LawFuzzySearch`），支持 **上下位概念自动扩展**：
+  - 例如在顶部搜索框输入 **`民商法`**，会自动匹配包含 *民法典、破产法、公司、合同、侵权、担保、商事仲裁、数据财产权、营商环境* 等广义民商事讲座与征文。
+  - 完整覆盖：民商法、民法、商法、刑法、诉讼法、宪法行政法、经济法、知识产权、数字法、国际法、法理法史、环境资源法、劳动法。
+- 支持 **中英文简称互通**（`AI` / `知产` / `IP` / `民诉` / `刑诉` / `涉外`）、**跳字子序列模糊匹配**（如搜 `破产路径` 命中《破产法修法的逻辑与路径》）及 **1 字错别字容错**（如搜 `数据发` 命中《数据法》）。
+
+### 3. 📸 学年 8 次听讲集章打卡与材料包导出
+- **自动学年归属规则**：严格遵循湘大法学学部周期（当年 `9 月 1 日` 至次年 `6 月 30 日`）；7–8 月暑假默认停留在刚结束的学年，方便整理和导出期末听讲证明。
+- **L1 离线照片校验（永不阻塞提交）**：
+  - 压缩前先无损读取原始 EXIF 拍摄时间与方向（兜底 `MediaStore.DATE_TAKEN`），自动旋转校正并压为 `1600px WebP` 存至应用私有目录，极省空间。
+  - 自动计算 **64-bit 感知哈希（aHash）** 与本学年已有记录比对汉明距离，疑似误传重复照片时温和提醒；任何异常仅降级标注 `待复核`，绝不卡死提交。
+- **期末一键导出 ZIP 证明材料包 + 换机恢复**：
+  - `summary.csv`（带 UTF-8 BOM，Excel 双击零乱码）
+  - `report.html`（单文件内嵌 Base64 图文排版，浏览器 `Ctrl+P` 直接打印 PDF）
+  - `photos/01_讲座名.jpg`（自动转通用 JPG 兼容教务系统与 WPS/Word）
+  - `backup.json`（换机/重装后在设置页一键导入完整恢复全部记录与照片）
+
+### 4. 📝 全网法学征文追踪 & 微信三通道秒录
+- **腾讯云元宝搜索直连**：严格对齐腾讯云官方 `SearchPro`（与 `/Mcp` Streamable HTTP）协议，在征文页点刷新即可用官方免费额度（2000 次/月）实时检索最新法学会年会、核心期刊选题指南与研究生征文大赛。
+- **微信征文三通道录入**：
+  1. **剪贴板自动识别**：在微信复制征文文字/链接切回 App，顶部自动滑出灵动玻璃条（30 秒后自动带平滑动画退场），一键自动抽取标题、截稿日期、投稿邮箱与学科标签；
+  2. **系统分享直通**：在微信/浏览器/相册点「分享 → 解析法学征文入库」直接核对入库；
+  3. **长图截图 AI 识图**：遇公众号长图或网页防盗链验证时，直接选截图调用视觉模型自动填表。
+- **全流程追踪与阶梯提醒**：支持 `已关注 → 拟写中 → 已投稿 → 已录用` 一键切换，截稿前 7/3/1 天离线本地通知 + 系统日历全天事件，已截止征文自动施加灰阶弱化滤镜。
+
+### 5. 🧩 三款自适应桌面小部件（速览 + 防杀后台）
+- **`1×4` 极简横条**：单行展示最新讲座或临近征文、`X/8` 打卡徽章、一键拍照与手动刷新。
+- **`2×2` 打卡方卡**：学年 `X/8` 打卡进度条 + 最近讲座/征文倒计时聚焦卡片。
+- **`2×4` 全景看板**：双栏同屏掌握 **左栏近期讲座 + 右栏征文倒计时 + 底部学年进度条**。
+- **防杀后台保活联动**：三款小部件按系统 30 分钟周期唤醒并续活 `ReminderWorker` 提醒队列，大幅降低 ColorOS / 澎湃 OS 杀后台概率；在 App **「设置 → 桌面小组件」** 内支持一键固定到桌面。
+
+### 6. 🎨 极简液态玻璃美学与流畅动效
+- 借鉴 [BiliPai](https://github.com/jay3-yy/BiliPai) 极简液态玻璃视觉体系，手机悬浮玻璃胶囊底栏 + 平板自适应玻璃侧边栏，支持「导航栏仅显示图标」无字纯净模式。
+- 物理弹簧点击回弹、分段胶囊真实物理滑块、二级详情页视差微缩推入、灵动岛风格顶部悬浮胶囊提示，以及 4 页动画式新手引导（随时可在设置重看）。
+
+---
+
+## 🏗 架构设计
+
+本项目采用 **零自建服务器、离线优先、本地加密（BYOK）** 架构，运行成本为 **￥0**：
+
+```mermaid
+flowchart LR
+    subgraph Cloud["云端免费自动化（可选 GitHub Actions）"]
+        A["湘大法学官网<br/>law.xtu.edu.cn"] -->|每2小时抓取| C["Node/TS 同步管道<br/>src/xtu-cli.ts"]
+        B["腾讯云元宝搜索<br/>SearchPro API"] -->|早8/晚8检索| C
+        C --> D["静态 JSON<br/>data/lectures.json & cfps.json"]
+    end
+
+    subgraph App["原生 Android App（Kotlin + Compose + Room）"]
+        D -.->|多级 CDN 镜像 / 离线预置| E["XtuLawRepository"]
+        A -->|直连兜底刷新| E
+        B -->|手机直连实时搜| E
+        E --> F["Room 6表解耦存储<br/>远端缓存表 ⊥ 用户状态表"]
+        F --> G["主界面 3 大频道<br/>讲座 / 征文 / 打卡"]
+        F --> H["1×4 / 2×2 / 2×4<br/>桌面小部件 & 后台提醒"]
+        I["Android Keystore<br/>AES-GCM 加密存储"] --> E
+    end
+```
+
+- **数据表严格解耦**：远端缓存表（`cached_lectures` / `cached_cfps`）与用户交互状态表（`lecture_user_state` / `cfp_user_state`）物理分离，同步刷新绝不覆盖你的收藏、投稿进度、备忘与打卡记录。
+- **隐私与安全**：所有 API 密钥均通过 `DataStore + Android Keystore (AES-256-GCM)` 仅保存在用户本机，不经过任何第三方中转服务器；APK 与仓库中零硬编码密钥。
+
+---
+
+## 🔑 30 秒免费配置 API（选配，不配也能正常用）
+
+> 不填写任何 API Key 也可以正常查看湘大讲座、拍照打卡、导出材料包，以及离线粘贴微信征文文字提取截稿日期与邮箱。填入免费 Key 后可解锁「手机实时搜全网征文」与「AI 识图读海报/截图」：
+
+| 能力 | 推荐服务 | 官方免费额度 | 获取地址 |
+| :--- | :--- | :--- | :--- |
+| **全网实时搜法学征文** | 腾讯云元宝搜索 (`SearchPro`) | **2,000 次 / 月免费** | [腾讯云元宝搜索控制台](https://console.cloud.tencent.com/wsapi/index) |
+| **AI 读讲座海报 & 征文截图识字** | 智谱 BigModel（`glm-4v-flash` / `glm-4-flash-250414`） | **Flash 系列官方免费** | [智谱开放平台 API Keys](https://bigmodel.cn/usercenter/proj-mgmt/apikeys) |
+
+打开 App → 点左上角图标进入 **「设置 → 元宝搜索 & AI 识图接口」** → 粘贴 Key 并点击「测试搜索 / 测试连通」即可（也兼容硅基流动、DeepSeek、通义千问及任意 OpenAI 兼容中转接口）。
+
+---
+
+## 🛠️ 本地开发与构建
+
+### 环境要求
+- **Node.js** `>= 22.18`（原生运行 TypeScript 数据抓取与测试）
+- **JDK 17** + **Android SDK**（`compileSdk 35`，`minSdk 26`）
+
+### 1. 运行数据抓取管道与单元测试
+```bash
+npm install
+
+# 运行 Node/TS 单元测试（标题拆分、跨年日期、倒序分页、增量合并与征文去重）
+npm run xtu:test
+
+# 抓取最新湘大法学学部讲座并预置到 Android assets
+npm run xtu:lectures
+npm run xtu:prepare-assets
+```
+
+### 2. 编译与测试 Android App
+```bash
+cd android
+
+# 运行全量 JVM 单元测试 + Android Lint 静态检查 + 编译 Debug APK
+./gradlew testDebugUnitTest lintDebug assembleDebug
+```
+编译产物位于：`android/app/build/outputs/apk/debug/app-debug.apk`。
+
+### 3. Fork / 自托管 GitHub Actions 自动同步
+仓库已内置两条开箱即用的 GitHub Actions 工作流：
+- [`.github/workflows/sync-data.yml`](.github/workflows/sync-data.yml)：北京时间 `08:00–22:00` 每 2 小时增量同步湘大法学讲座；早 `08:00` / 晚 `20:00` 检索全网法学征文并自动提交 `data/*.json`。
+- [`.github/workflows/xtu-android.yml`](.github/workflows/xtu-android.yml)：代码或数据更新时自动运行单测、Lint 检查并打包 Release APK（可在 Actions Artifacts 下载）。
+
+按需在仓库 `Settings → Secrets and variables → Actions` 配置以下可选 Secret：
+- `YUANBAO_API_KEY`：腾讯云元宝搜索 API Key
+- `VISION_API_KEY` / `LLM_API_KEY`：智谱等 OpenAI 兼容大模型 API Key
+- `ANDROID_KEYSTORE_BASE64` / `ANDROID_KEYSTORE_PASSWORD` / `ANDROID_KEY_ALIAS` / `ANDROID_KEY_PASSWORD`：正式签名证书（未配置时仍会产出未签名 Release APK）
+
+---
+
+## 📁 项目目录结构
+
+```text
+xtu-law-assistant/
+├── android/                          # 原生 Android 应用（Kotlin + Jetpack Compose）
+│   └── app/src/main/
+│       ├── assets/data/              # 预置离线快照（冷启动秒开）
+│       ├── java/com/xtulaw/assistant/
+│       │   ├── data/                 # Room 6表、Keystore加密存储、网络抓取、元宝搜索、ZIP归档
+│       │   ├── domain/               # 学年规则、讲座实时状态、EXIF+aHash校验、13学科模糊检索
+│       │   ├── share/                # 系统分享直通 ShareReceiverActivity
+│       │   ├── ui/                   # 讲座 / 征文 / 打卡 / 设置 / 4页新手引导 / 液态玻璃组件
+│       │   ├── widget/               # 1×4 / 2×2 / 2×4 桌面小部件引擎与 Provider
+│       │   └── worker/               # WorkManager 后台同步与本地截稿/开讲提醒
+│       └── res/                      # 浅色/深色主题资源、小部件 XML 布局与自绘三拱门图标
+├── config/                           # 湘大法学官网与法学征文检索词矩阵配置
+├── data/                             # 增量同步生成的 lectures.json / cfps.json / ocr-cache.json
+├── docs/                             # 设计规范 SPEC.md 与真机展示截图
+├── src/                              # Node/TS 抓取适配器、视觉解析与元宝搜索管道
+├── tests/                            # Node/TS 单元测试
+└── .github/workflows/                # 自动同步数据 & 自动编译 APK 工作流
+```
+
+---
+
+## 🙏 致谢与灵感来源
+
+本项目在设计与实现过程中参考和吸收了以下优秀开源项目的架构思想与视觉美学，特此致谢：
+- [notice-radar](https://github.com/Yang-Yin734/notice-radar) — 零服务器静态 JSON + 多级国内镜像同步范式
+- [zuel-lecture-radar](https://github.com/jayden-woo/zuel-lecture-radar) — 高校讲座跨年日期修正与状态识别思路
+- [multi-checkin-app](https://github.com/xiao130/multi-checkin-app) — 轻量打卡与离线数据导出理念
+- [BiliPai](https://github.com/jay3-yy/BiliPai) — 极简液态玻璃视觉体系与丝滑交互动效灵感
+
+---
+
+## ⚠️ 免责声明
+
+本软件为湘潭大学法学学子个人开发维护的**非官方开源学习辅助工具**，与湘潭大学及湘潭大学法学学部无任何官方隶属关系。讲座信息以湘潭大学法学学部官网原始公告为准，学术听讲认定规则以学院最新培养方案为准。

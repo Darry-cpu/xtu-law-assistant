@@ -1,0 +1,70 @@
+name: sync-xtu-data
+
+on:
+  schedule:
+    # 湘大法学学部讲座：北京时间 08:00~22:00 每 2 小时抓取一次（每天 8 次），当天临时讲座绝不漏掉
+    # 法学征文（元宝搜索）：北京时间 08:00 与 20:00 每天抓取 2 次（12词×2次×30天=720次/月，远低于 2000 免费额度）
+    - cron: '0 0,2,4,6,8,10,12,14 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  sync:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: npm
+
+      - run: npm ci
+
+      - name: 连通性探针（湘潭大学法学学部官网）
+        id: probe
+        continue-on-error: true
+        run: |
+          curl -fsSI --max-time 15 -A "Mozilla/5.0" https://law.xtu.edu.cn/s/xsyg.htm | head -5
+
+      - name: 同步湘大法学学部学术讲座（每 2 小时增量同步）
+        continue-on-error: true
+        env:
+          VISION_BASE_URL: ${{ vars.VISION_BASE_URL }}
+          VISION_MODEL: ${{ vars.VISION_MODEL }}
+          VISION_API_KEY: ${{ secrets.VISION_API_KEY }}
+          LLM_BASE_URL: ${{ vars.LLM_BASE_URL }}
+          LLM_API_KEY: ${{ secrets.LLM_API_KEY }}
+        run: npm run xtu:lectures
+
+      - name: 同步法学会议/期刊/比赛征文（早 08:00 & 晚 20:00 每日 2 次）
+        if: github.event_name == 'workflow_dispatch' || github.event.schedule == '0 0,12 * * *' || startsWith(github.event.schedule, '0 0,')
+        continue-on-error: true
+        env:
+          YUANBAO_API_URL: ${{ vars.YUANBAO_API_URL }}
+          YUANBAO_API_KEY: ${{ secrets.YUANBAO_API_KEY }}
+          LLM_BASE_URL: ${{ vars.LLM_BASE_URL }}
+          LLM_MODEL: ${{ vars.LLM_MODEL }}
+          LLM_API_KEY: ${{ secrets.LLM_API_KEY }}
+        run: |
+          HOUR_UTC=$(date -u +%H)
+          if [ "${{ github.event_name }}" = "workflow_dispatch" ] || [ "$HOUR_UTC" = "00" ] || [ "$HOUR_UTC" = "01" ] || [ "$HOUR_UTC" = "12" ] || [ "$HOUR_UTC" = "13" ]; then
+            npm run xtu:cfps
+          else
+            echo "非征文检索时段（UTC $HOUR_UTC），跳过元宝搜索以节约免费额度"
+          fi
+
+      - name: 提交增量更新后的静态 JSON
+        run: |
+          git config user.name "xtu-law-bot"
+          git config user.email "xtu-law-bot@users.noreply.github.com"
+          git add data/lectures.json data/cfps.json data/ocr-cache.json
+          if git diff --cached --quiet; then
+            echo "数据无变化，跳过提交"
+            exit 0
+          fi
+          git commit -m "chore(data): sync xtu lectures and law cfps $(date -u +%Y-%m-%dT%H:%M:%SZ)"
+          git push

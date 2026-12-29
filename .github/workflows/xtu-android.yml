@@ -1,0 +1,70 @@
+name: xtu-android-apk
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - 'android/**'
+      - 'data/lectures.json'
+      - 'data/cfps.json'
+      - '.github/workflows/xtu-android.yml'
+
+permissions:
+  contents: write
+
+jobs:
+  build-apk:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: npm
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - run: npm ci
+      - name: 运行数据管道单测并预置离线快照至 APK assets
+        run: |
+          npm run xtu:test
+          npm run xtu:prepare-assets
+
+      - name: 运行 Android 单元测试、Lint 检查并构建 Release APK
+        working-directory: android
+        env:
+          XTU_DATA_REPO: ${{ github.repository }}
+        run: |
+          chmod +x gradlew
+          ./gradlew testDebugUnitTest lintDebug assembleRelease --no-daemon --stacktrace
+
+      - name: 签名 APK（配置了 ANDROID_KEYSTORE_BASE64 时使用正式签名）
+        env:
+          KS_B64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          KS_PASS: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          KEY_PASS: ${{ secrets.ANDROID_KEY_PASSWORD }}
+          KS_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+        run: |
+          BT=$(ls -d "$ANDROID_HOME/build-tools"/* | sort -V | tail -1)
+          UNSIGNED=$(find android/app/build/outputs/apk/release -name '*unsigned*.apk' | head -1)
+          if [ -n "$KS_B64" ]; then
+            mkdir -p android-signing
+            printf '%s' "$KS_B64" | base64 -d > android-signing/release.p12
+            "$BT/zipalign" -p -f 4 "$UNSIGNED" aligned.apk
+            "$BT/apksigner" sign --ks android-signing/release.p12 --ks-key-alias "$KS_ALIAS" \
+              --ks-pass env:KS_PASS --key-pass env:KEY_PASS --out xtu-law-assistant.apk aligned.apk
+          else
+            cp "$UNSIGNED" xtu-law-assistant.apk
+          fi
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: xtu-law-assistant-apk
+          path: xtu-law-assistant.apk
+          retention-days: 90

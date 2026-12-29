@@ -1,0 +1,62 @@
+# 腾讯云元宝搜索 HTTP API（法学会议 / 期刊 / 比赛征文关键词矩阵）
+# 月免费额度 2000 次，配置 12 组查询每日跑 1 次约消耗 360 次/月
+yuanbao:
+  # 腾讯云元宝搜索官方接口：https://api.wsa.cloud.tencent.com/SearchPro
+  # 可通过环境变量覆盖：YUANBAO_API_URL / YUANBAO_API_KEY（或 TENCENTCLOUD_WSA_APIKEY）
+  default_endpoint: https://api.wsa.cloud.tencent.com/SearchPro
+  freshness: d3
+  max_results_per_query: 10
+  fetch_detail_max_chars: 3500
+  request_delay_ms: 500
+
+llm:
+  # 优先读取环境变量 LLM_BASE_URL / LLM_API_KEY / LLM_MODEL
+  default_base_url: https://open.bigmodel.cn/api/paas/v4
+  default_model: glm-4-flash-250414
+
+retention:
+  # 超过截稿日 7 天后自动清理出活跃列表
+  expired_grace_days: 7
+  max_items: 200
+
+queries:
+  - category: 会议
+    query: '"法学" "征文启事" 年会'
+    default_tags: ["法学综合"]
+  - category: 会议
+    query: '民商法 年会 征文启事'
+    default_tags: ["民商法"]
+  - category: 会议
+    query: '刑法 年会 征文启事'
+    default_tags: ["刑法"]
+  - category: 会议
+    query: '诉讼法 学术会议 征文启事'
+    default_tags: ["诉讼法"]
+  - category: 会议
+    query: '宪法 行政法 年会 征文'
+    default_tags: ["宪法行政法"]
+  - category: 会议
+    query: '数字法 人工智能法 征文启事'
+    default_tags: ["数字法"]
+  - category: 会议
+    query: '经济法 商法 学术研讨会 征文'
+    default_tags: ["经济法"]
+  - category: 会议
+    query: '涉外法治 国际法 征文启事'
+    default_tags: ["国际法"]
+  - category: 期刊
+    query: '法学期刊 征稿启事 截稿'
+    default_tags: ["法学综合"]
+  - category: 期刊
+    query: '"法学评论" OR "政法论坛" OR "法学家" 选题 征稿'
+    default_tags: ["法学综合"]
+  - category: 比赛
+    query: '法学 论文大赛 征文 截稿'
+    default_tags: ["法学综合"]
+  - category: 比赛
+    query: '全国法学研究生 论坛 征文启事'
+    default_tags: ["法学综合"]
+
+output:
+  cfps_file: data/cfps.json
+  android_assets_dir: android/app/src/main/assets/data

@@ -1,0 +1,10 @@
+<resources>
+    <string name="app_name">湘大法学助手</string>
+    <string name="share_receiver_label">解析法学征文入库</string>
+    <string name="widget_1x4_label">湘大法学 · 1×4 极简条</string>
+    <string name="widget_1x4_desc">单行展示最新讲座或临近征文，附带打卡进度与一键刷新</string>
+    <string name="widget_2x2_label">湘大法学 · 2×2 打卡方卡</string>
+    <string name="widget_2x2_desc">实时查看学年 8 次打卡进度环与最近一场讲座/征文倒计时</string>
+    <string name="widget_2x4_label">湘大法学 · 2×4 全景看板</string>
+    <string name="widget_2x4_desc">双栏同屏掌握湘大近期讲座、法学征文倒计时与学年打卡进度</string>
+</resources>
