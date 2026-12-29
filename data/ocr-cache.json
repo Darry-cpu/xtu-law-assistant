@@ -22,5 +22,125 @@
     "speaker": "邹杰",
     "parse_confidence": "high",
     "parsed_at": "2026-12-29T05:00:00.000Z"
+  },
+  "https://law.xtu.edu.cn/__local/E/80/96/8A1F8846EC6873CB9D94DA67F44_C2537EF4_74CA4.png": {
+    "event_time": "2026-12-21 19:30",
+    "location": "法学楼东附一楼会议室",
+    "meeting_id": "",
+    "speaker": "尹小立，省法院原审判委员会副厅长级专职委员、湖南省首席审判业务专家",
+    "parse_confidence": "high",
+    "parsed_at": "2026-12-29T16:11:28.090Z"
+  },
+  "https://law.xtu.edu.cn/__local/8/88/1C/FAB78F93956D0D3D46057EFDA50_9BC6B037_7D88D.png": {
+    "event_time": "2026-12-20 09:30",
+    "location": "法学楼主楼204会议室",
+    "meeting_id": "",
+    "speaker": "王太平",
+    "parse_confidence": "high",
+    "parsed_at": "2026-12-29T16:11:33.480Z"
+  },
+  "https://law.xtu.edu.cn/__local/2/21/F4/6FA899948CFFEB89A3668C1FDC6_E521B3FE_79F45.png": {
+    "event_time": "2026-12-15 19:30",
+    "location": "法学院东附一楼会议室",
+    "meeting_id": "",
+    "speaker": "邹海林, 中国社会科学院二级研究员、湘潭大学法学部特聘教授",
+    "parse_confidence": "high",
+    "parsed_at": "2026-12-29T16:11:38.007Z"
+  },
+  "https://law.xtu.edu.cn/__local/4/30/39/F51B06B48EECB5F71564DC1AE5E_B01A5E33_7573E.png": {
+    "event_time": "2026-12-19 14:00",
+    "location": "法学院东附楼阶梯教室一",
+    "meeting_id": "",
+    "speaker": "Maud Piers 教授",
+    "parse_confidence": "high",
+    "parsed_at": "2026-12-29T16:11:43.436Z"
+  },
+  "https://law.xtu.edu.cn/__local/7/A4/1C/20933E2940A4A0D9C2831A35710_08B633E7_86E9B.png": {
+    "event_time": "2026-12-10 09:00",
+    "location": "法学楼东附一楼会议室",
+    "meeting_id": "",
+    "speaker": "李占国",
+    "parse_confidence": "high",
+    "parsed_at": "2026-12-29T16:11:50.845Z"
+  },
+  "https://law.xtu.edu.cn/__local/5/A7/75/2622002EE064DF086456EA47EE7_6E1B84EB_8146B.png": {
+    "event_time": "2026-12-02 19:30",
+    "location": "法学楼西附二楼模拟法庭",
+    "meeting_id": "",
+    "speaker": "李晟",
+    "parse_confidence": "high",
+    "parsed_at": "2026-12-29T16:11:56.724Z"
+  },
+  "https://law.xtu.edu.cn/__local/F/A7/DC/847584B4001D13D22E1989A6711_E3132945_90240.png": {
+    "event_time": "2026-12-04 14:30",
+    "location": "法学楼东附一楼会议室",
+    "meeting_id": "",
+    "speaker": "刘志远",
+    "parse_confidence": "high",
+    "parsed_at": "2026-12-29T16:12:03.361Z"
+  },
+  "https://law.xtu.edu.cn/__local/3/2B/9F/CB7CAE3E421A85ADDF3D0E05DB4_7CE145BB_88090.png": {
+    "event_time": "2026-12-08 19:30",
+    "location": "法学楼东附一楼会议室",
+    "meeting_id": "",
+    "speaker": "时延安",
+    "parse_confidence": "high",
+    "parsed_at": "2026-12-29T16:12:08.624Z"
+  },
+  "https://law.xtu.edu.cn/__local/E/1C/08/06C870776E86CD92201D9A6045F_351BC715_83BE3.png": {
+    "event_time": "2026-12-01 19:30",
+    "location": "法学楼九楼阳光房",
+    "meeting_id": "",
+    "speaker": "吴洪淇",
+    "parse_confidence": "high",
+    "parsed_at": "2026-12-29T16:12:13.452Z"
+  },
+  "https://law.xtu.edu.cn/__local/2/13/EA/99DB75642DD0022460F971BA9AC_D6B9C8DB_8A197.png": {
+    "event_time": "2026-11-28 19:30",
+    "location": "法学楼九楼阳光房",
+    "meeting_id": "",
+    "speaker": "施鹏鹏",
+    "parse_confidence": "high",
+    "parsed_at": "2026-12-29T16:12:20.296Z"
+  },
+  "https://law.xtu.edu.cn/__local/F/EE/48/E1A9B8F4D8A24F2BEAF10F600B4_6B939E9B_1277FA.png": {
+    "event_time": "",
+    "location": "",
+    "meeting_id": "",
+    "speaker": "孙长永",
+    "parse_confidence": "high",
+    "parsed_at": "2026-12-29T16:12:28.751Z"
+  },
+  "https://law.xtu.edu.cn/__local/0/48/37/0959C14C30901C4293A3C5BAD1B_4AD53CE1_7F860.png": {
+    "event_time": "2026-11-23 14:30",
+    "location": "法学楼东附一楼会议室",
+    "meeting_id": "",
+    "speaker": "侯利阳",
+    "parse_confidence": "high",
+    "parsed_at": "2026-12-29T16:12:33.650Z"
+  },
+  "https://law.xtu.edu.cn/__local/6/96/69/78056068308EFCA0D2CF3B29490_872B678B_7DE67.png": {
+    "event_time": "2026-11-26 15:30",
+    "location": "法学楼西附一楼报告厅",
+    "meeting_id": "",
+    "speaker": "贺欣",
+    "parse_confidence": "high",
+    "parsed_at": "2026-12-29T16:12:38.583Z"
+  },
+  "https://law.xtu.edu.cn/__local/2/71/9B/BBCA36FACC1BD9F779DE6891DCC_5CDF95BE_83582.png": {
+    "event_time": "2026-11-11 19:30",
+    "location": "法学楼东附一楼会议室",
+    "meeting_id": "",
+    "speaker": "叶必丰",
+    "parse_confidence": "high",
+    "parsed_at": "2026-12-29T16:12:43.798Z"
+  },
+  "https://law.xtu.edu.cn/__local/4/3D/DE/87671875A1C28B6F8F5472BB383_B96B760F_8B5AC.png": {
+    "event_time": "2026-11-14 09:00",
+    "location": "法学楼主楼9楼阳光房",
+    "meeting_id": "",
+    "speaker": "范进学",
+    "parse_confidence": "high",
+    "parsed_at": "2026-12-29T16:12:49.459Z"
   }
 }
