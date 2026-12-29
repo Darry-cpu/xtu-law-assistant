@@ -43,7 +43,7 @@ data class DownloadProgress(
  */
 object AppUpdateManager {
 
-    private const val USER_AGENT = "XTU-Law-Assistant-Updater/1.1"
+    private const val USER_AGENT = "XTU-Law-Assistant-Updater/1.2"
     private const val MIN_VALID_APK_BYTES = 256 * 1024L
     private const val SLOW_SPEED_WARMUP_MS = 4_500L
     private const val SLOW_SPEED_THRESHOLD_BPS = 60 * 1024L // 60 KB/s 低速熔断阈值

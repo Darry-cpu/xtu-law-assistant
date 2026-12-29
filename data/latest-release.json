@@ -1,10 +1,10 @@
 {
-  "tag_name": "v1.1",
-  "version": "1.1",
-  "name": "湘大法学助手 v1.1",
+  "tag_name": "v1.2",
+  "version": "1.2",
+  "name": "湘大法学助手 v1.2",
   "published_at": "2026-12-29",
-  "html_url": "https://github.com/Darry-cpu/xtu-law-assistant/releases/tag/v1.1",
-  "download_url": "https://github.com/Darry-cpu/xtu-law-assistant/releases/download/v1.1/xtu-law-assistant.apk",
+  "html_url": "https://github.com/Darry-cpu/xtu-law-assistant/releases/tag/v1.2",
+  "download_url": "https://github.com/Darry-cpu/xtu-law-assistant/releases/download/v1.2/xtu-law-assistant.apk",
   "size": 19650000,
-  "body": "1. 修复元宝搜索与 AI 识图 API 接入问题，升级文本+视觉双通道实测\n2. API 配置界面新增保姆级 4 步申请与接入说明\n3. 应用内自动更新升级为国内高速镜像优先 + 低速自动切线加速下载"
+  "body": "1. 应用内更新下载升级为 5 条实测中国大陆高速镜像优先直连（gh-proxy.org / hk.gh-proxy.org / gh-proxy.com / wget.la / ghproxy.net），免梯子满速下载\n2. 新增低速自动熔断切线（低于 60 KB/s 秒切下一高速节点）与弹窗实时网速显示\n3. 版本检测接入国内镜像兜底（data/latest-release.json），校园网共享 IP 不受 GitHub API 限流影响"
 }
