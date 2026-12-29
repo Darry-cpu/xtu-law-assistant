@@ -279,9 +279,13 @@ fun MainScreen(viewModel: XtuAppViewModel) {
                             }
                         }
 
-                        // 微信剪贴板检测到征文时的悬浮液态玻璃灵动条（30 秒后自动带丝滑上浮缩放淡出动画消失）
+                        // 微信剪贴板检测到征文时的悬浮液态玻璃灵动条（仅在讲座/征文页展示，绝不遮挡打卡界面；30 秒后带丝滑动画退场）
+                        var lastClipboardPreview by remember { mutableStateOf("") }
+                        if (!clipboardSuggestion.isNullOrBlank()) {
+                            lastClipboardPreview = clipboardSuggestion!!
+                        }
                         androidx.compose.animation.AnimatedVisibility(
-                            visible = clipboardSuggestion != null,
+                            visible = clipboardSuggestion != null && currentTab != MainTab.CHECKIN && !hasOverlayOpen,
                             enter = slideInVertically(
                                 initialOffsetY = { -it * 2 },
                                 animationSpec = spring(dampingRatio = 0.72f, stiffness = 400f)
@@ -301,7 +305,8 @@ fun MainScreen(viewModel: XtuAppViewModel) {
                                 .statusBarsPadding()
                                 .padding(horizontal = 16.dp, vertical = 62.dp)
                         ) {
-                            clipboardSuggestion?.let { clipPreview ->
+                            val clipPreview = clipboardSuggestion ?: lastClipboardPreview
+                            if (clipPreview.isNotBlank()) {
                                 LiquidGlassSurface(
                                     shape = RoundedCornerShape(20.dp),
                                     shadowElevation = 12.dp,
