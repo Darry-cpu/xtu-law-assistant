@@ -101,5 +101,29 @@ class ParsersAndArchiveTest {
             "https://open.bigmodel.cn/api/paas/v4/chat/completions",
             JsonSyncClient.resolveChatCompletionsEndpoint("open.bigmodel.cn/api/paas/v4/")
         )
+
+        // 4. API Key 清洗：去除复制时附带的 Authorization / Bearer / API_KEY= / 引号 / 换行空格
+        assertEquals(
+            "sk-abc123.xyz",
+            com.xtulaw.assistant.data.local.SecureSettingsStore.sanitizeApiKey("  Authorization: Bearer \"sk-abc123.xyz\"\n")
+        )
+        assertEquals(
+            "sk-99887766",
+            com.xtulaw.assistant.data.local.SecureSettingsStore.sanitizeApiKey("API_KEY=sk-9988 7766")
+        )
+
+        // 5. 思考模型带 <think> 和围栏 JSON 的安全抽取
+        val thinkingResp = "<think>先分析一下 {\"draft\":1}</think>\n```json\n{\"event_time\":\"2027-01-10 19:00\",\"location\":\"法学楼202\"}\n```"
+        val extractedJson = JsonSyncClient.extractJsonObjectText(thinkingResp)
+        assertTrue(extractedJson != null && extractedJson.contains("法学楼202") && !extractedJson.contains("draft"))
+
+        // 6. MCP Streamable HTTP SSE 格式响应解析
+        val ssePayload = """
+            event: message
+            data: {"jsonrpc":"2.0","id":1,"result":{"content":[{"type":"text","text":"{\"Response\":{\"Pages\":[{\"title\":\"2027法学征文\",\"url\":\"https://law.cn/1\",\"passage\":\"截稿\"}]}}"}]}}
+        """.trimIndent()
+        val mcpHits = YuanbaoSearchClient.parseOfficialResponse(ssePayload, isMcp = true)
+        assertEquals(1, mcpHits.size)
+        assertEquals("2027法学征文", mcpHits[0].title)
     }
 }

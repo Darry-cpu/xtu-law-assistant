@@ -682,10 +682,15 @@ fun LectureDetailPage(
                             }
                         }
                     )
-                    if ((lecture.eventTime.isBlank() || lecture.location.isBlank()) && lecture.posterUrl.isNotBlank()) {
+                    if (lecture.posterUrl.isNotBlank()) {
+                        val hasSchedule = lecture.eventTime.isNotBlank() && lecture.location.isNotBlank()
                         QuickActionCircle(
                             icon = Icons.Default.AutoAwesome,
-                            label = if (isBusy) "识别中" else "AI读海报",
+                            label = when {
+                                isBusy -> "识别中"
+                                hasSchedule -> "AI重读"
+                                else -> "AI读海报"
+                            },
                             active = hasByokKey,
                             onClick = {
                                 if (!isBusy) onParsePosterAi()

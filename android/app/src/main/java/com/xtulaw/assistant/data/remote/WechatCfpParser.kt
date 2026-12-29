@@ -8,6 +8,7 @@ import android.net.Uri
 import android.util.Base64
 import androidx.exifinterface.media.ExifInterface
 import com.xtulaw.assistant.data.local.AppSettings
+import com.xtulaw.assistant.data.local.SecureSettingsStore
 import org.json.JSONArray
 import org.json.JSONObject
 import org.jsoup.Jsoup
@@ -141,8 +142,12 @@ object WechatCfpParser {
      * 解析征文截图/长图（需要 BYOK 视觉模型）
      */
     fun parseImageWithByok(context: Context, imageUri: Uri, settings: AppSettings): ParsedCfpDraft {
-        require(settings.byokApiKey.isNotBlank()) {
-            "截图识图需要配置 BYOK 视觉模型 Key，请前往「设置」填入（如免费 glm-4v-flash）"
+        val cleanKey = SecureSettingsStore.sanitizeApiKey(settings.byokApiKey)
+        require(cleanKey.isNotBlank()) {
+            "截图识图需要先在「设置 → 搜索与 AI 密钥配置」填入免费 AI Key（推荐智谱 glm-4v-flash）"
+        }
+        require(settings.byokVisionModel.isNotBlank()) {
+            "当前未填写视觉识图模型（若选 DeepSeek 请切换为支持识图的智谱免费 glm-4v-flash 或硅基流动）"
         }
         val b64 = encodeImageUriToBase64(context, imageUri, maxSide = 1400)
             ?: throw IllegalStateException("无法读取所选截图")
@@ -160,42 +165,74 @@ object WechatCfpParser {
             put(JSONObject().put("type", "image_url").put("image_url", JSONObject().put("url", dataUri)))
         }
         val reqBody = JSONObject()
-            .put("model", settings.byokVisionModel)
+            .put("model", settings.byokVisionModel.trim())
             .put("temperature", 0.1)
             .put("messages", JSONArray().put(JSONObject().put("role", "user").put("content", contentArr)))
 
         val resp = JsonSyncClient.httpPostJson(
             endpoint = JsonSyncClient.resolveChatCompletionsEndpoint(settings.byokBaseUrl),
-            apiKey = settings.byokApiKey,
+            apiKey = cleanKey,
             jsonBody = reqBody.toString(),
             timeoutMs = 45_000
         )
-        return parseAiResponseJson(resp, sourceUrl = "", methodNote = "已由 BYOK 视觉模型从截图识别")
+        return parseAiResponseJson(resp, sourceUrl = "", methodNote = "✓ 已由 ${settings.byokVisionModel} 从截图识别完成")
     }
 
+    // 32x32 合法纯白 PNG Base64（满足 Qwen-VL >=28px 与智谱 glm-4v-flash 等所有视觉模型的最小尺寸要求）
+    private const val TINY_PROBE_PNG_DATA_URI =
+        "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAACAAAAAgCAIAAAD8GO2jAAAAN0lEQVR4nO3RwQ0AMAjDwJT9d05HMB9+vgGCZF7bXJrT9XhgwR8gEyETIRMhEyETIRMhEyEThXzH8QM9OMM6fAAAAABJRU5ErkJggg=="
+
+    /**
+     * 同时实测「文本解析模型」与「海报/截图识图模型」双通道，避免文本通过但识图模型填错导致实战失败！
+     */
     fun testByokConnection(settings: AppSettings): String {
-        require(settings.byokApiKey.isNotBlank()) { "请先填写 API Key" }
-        val reqBody = JSONObject()
-            .put("model", settings.byokTextModel)
+        val cleanKey = SecureSettingsStore.sanitizeApiKey(settings.byokApiKey)
+        require(cleanKey.isNotBlank()) { "请先填写 AI API Key" }
+        val endpoint = JsonSyncClient.resolveChatCompletionsEndpoint(settings.byokBaseUrl)
+
+        // 1) 测文本模型
+        val textBody = JSONObject()
+            .put("model", settings.byokTextModel.trim())
             .put("max_tokens", 16)
-            .put(
-                "messages",
-                JSONArray().put(JSONObject().put("role", "user").put("content", "只回复 OK"))
-            )
-        val resp = JsonSyncClient.httpPostJson(
-            endpoint = JsonSyncClient.resolveChatCompletionsEndpoint(settings.byokBaseUrl),
-            apiKey = settings.byokApiKey,
-            jsonBody = reqBody.toString(),
+            .put("messages", JSONArray().put(JSONObject().put("role", "user").put("content", "只回复 OK")))
+        val textResp = JsonSyncClient.httpPostJson(
+            endpoint = endpoint,
+            apiKey = cleanKey,
+            jsonBody = textBody.toString(),
             timeoutMs = 20_000
         )
-        val reply = JSONObject(resp)
-            .optJSONArray("choices")
-            ?.optJSONObject(0)
-            ?.optJSONObject("message")
-            ?.optString("content")
-            .orEmpty()
-            .trim()
-        return "连接成功，模型回复：${reply.take(30)}"
+        JsonSyncClient.extractChatCompletionContent(textResp)
+
+        // 2) 若配置了视觉模型，继续实测视觉识图通道
+        val visionModel = settings.byokVisionModel.trim()
+        if (visionModel.isBlank()) {
+            return "文本模型（${settings.byokTextModel}）连通成功！当前未配置识图模型（如需识图推荐切回「智谱免费」）"
+        }
+
+        val visionResult = runCatching {
+            val contentArr = JSONArray().apply {
+                put(JSONObject().put("type", "text").put("text", "回复 OK"))
+                put(JSONObject().put("type", "image_url").put("image_url", JSONObject().put("url", TINY_PROBE_PNG_DATA_URI)))
+            }
+            val visionBody = JSONObject()
+                .put("model", visionModel)
+                .put("max_tokens", 16)
+                .put("messages", JSONArray().put(JSONObject().put("role", "user").put("content", contentArr)))
+            val visionResp = JsonSyncClient.httpPostJson(
+                endpoint = endpoint,
+                apiKey = cleanKey,
+                jsonBody = visionBody.toString(),
+                timeoutMs = 25_000
+            )
+            JsonSyncClient.extractChatCompletionContent(visionResp)
+        }
+
+        return if (visionResult.isSuccess) {
+            "全部连通成功！文本（${settings.byokTextModel}）✓ · 识图（$visionModel）✓"
+        } else {
+            val reason = visionResult.exceptionOrNull()?.message?.take(80) ?: "不支持图片输入"
+            throw IllegalStateException("文本模型连通 ✓，但识图模型（$visionModel）失败：$reason")
+        }
     }
 
     /**
@@ -308,16 +345,10 @@ object WechatCfpParser {
     }
 
     private fun parseAiResponseJson(respText: String, sourceUrl: String, methodNote: String): ParsedCfpDraft {
-        val content = JSONObject(respText)
-            .optJSONArray("choices")
-            ?.optJSONObject(0)
-            ?.optJSONObject("message")
-            ?.optString("content")
-            .orEmpty()
-        val s = content.indexOf('{')
-        val e = content.lastIndexOf('}')
-        if (s == -1 || e <= s) throw IllegalStateException("未提取到有效 JSON")
-        val obj = JSONObject(content.substring(s, e + 1))
+        val content = JsonSyncClient.extractChatCompletionContent(respText)
+        val jsonStr = JsonSyncClient.extractJsonObjectText(content)
+            ?: throw IllegalStateException("模型未返回有效 JSON：${content.take(100)}")
+        val obj = JSONObject(jsonStr)
 
         fun opt(k: String) = obj.optString(k, "").takeIf { it.isNotEmpty() && it != "null" }.orEmpty().trim()
         val cat = opt("category").let { if (it in listOf("会议", "期刊", "比赛")) it else "会议" }

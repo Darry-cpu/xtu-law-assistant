@@ -113,8 +113,14 @@ class XtuAppViewModel(application: Application) : AndroidViewModel(application) 
     private val _isTestingYuanbao = MutableStateFlow(false)
     val isTestingYuanbao: StateFlow<Boolean> = _isTestingYuanbao.asStateFlow()
 
+    private val _yuanbaoTestFeedback = MutableStateFlow<Pair<Boolean, String>?>(null)
+    val yuanbaoTestFeedback: StateFlow<Pair<Boolean, String>?> = _yuanbaoTestFeedback.asStateFlow()
+
     private val _isTestingByok = MutableStateFlow(false)
     val isTestingByok: StateFlow<Boolean> = _isTestingByok.asStateFlow()
+
+    private val _byokTestFeedback = MutableStateFlow<Pair<Boolean, String>?>(null)
+    val byokTestFeedback: StateFlow<Pair<Boolean, String>?> = _byokTestFeedback.asStateFlow()
 
     private val _isCheckingUpdate = MutableStateFlow(false)
     val isCheckingUpdate: StateFlow<Boolean> = _isCheckingUpdate.asStateFlow()
@@ -447,27 +453,39 @@ class XtuAppViewModel(application: Application) : AndroidViewModel(application) 
         _manualCfpDialogSeed.value = null
     }
 
-    fun parseCfpInputAsync(raw: String, onResult: (ParsedCfpDraft) -> Unit) {
+    fun parseCfpInputAsync(
+        raw: String,
+        onResult: (ParsedCfpDraft) -> Unit,
+        onError: (String) -> Unit = {}
+    ) {
         viewModelScope.launch {
             withBusyTracking {
                 try {
                     val draft = repo.parseCfpInput(raw)
                     onResult(draft)
                 } catch (e: Exception) {
-                    toast("解析失败：${e.message}", ToastTone.ERROR)
+                    val msg = "解析失败：${e.message ?: "请检查网络或配置"}"
+                    onError(msg)
+                    toast(msg, ToastTone.ERROR)
                 }
             }
         }
     }
 
-    fun parseCfpScreenshotAsync(uri: Uri, onResult: (ParsedCfpDraft) -> Unit) {
+    fun parseCfpScreenshotAsync(
+        uri: Uri,
+        onResult: (ParsedCfpDraft) -> Unit,
+        onError: (String) -> Unit = {}
+    ) {
         viewModelScope.launch {
             withBusyTracking {
                 try {
                     val draft = repo.parseCfpScreenshot(uri)
                     onResult(draft)
                 } catch (e: Exception) {
-                    toast(e.message ?: "截图识图失败", ToastTone.ERROR)
+                    val msg = e.message ?: "截图识图失败，请核对 AI 密钥与识图模型"
+                    onError(msg)
+                    toast(msg, ToastTone.ERROR)
                 }
             }
         }
@@ -609,6 +627,7 @@ class XtuAppViewModel(application: Application) : AndroidViewModel(application) 
     fun saveYuanbaoSettings(apiUrl: String, apiKey: String) {
         viewModelScope.launch {
             repo.settingsStore.updateYuanbaoConfig(apiUrl, apiKey)
+            _yuanbaoTestFeedback.value = true to "密钥已加密保存！前往「征文」页点右上角刷新即可实时搜征文"
             toast("元宝搜索密钥已加密保存", ToastTone.SUCCESS)
         }
     }
@@ -620,12 +639,16 @@ class XtuAppViewModel(application: Application) : AndroidViewModel(application) 
         if (_isTestingYuanbao.value) return
         viewModelScope.launch {
             _isTestingYuanbao.value = true
+            _yuanbaoTestFeedback.value = null
             try {
                 repo.settingsStore.updateYuanbaoConfig(apiUrl, apiKey)
                 val msg = repo.testYuanbaoConnectionDirect(apiUrl, apiKey)
+                _yuanbaoTestFeedback.value = true to msg
                 toast(msg, ToastTone.SUCCESS)
             } catch (e: Exception) {
-                toast("元宝搜索连接失败：${e.message}", ToastTone.ERROR)
+                val err = e.message ?: "请检查网络或 Key 是否正确"
+                _yuanbaoTestFeedback.value = false to "连接失败：$err"
+                toast("元宝搜索连接失败：$err", ToastTone.ERROR)
             } finally {
                 _isTestingYuanbao.value = false
             }
@@ -641,23 +664,28 @@ class XtuAppViewModel(application: Application) : AndroidViewModel(application) 
     fun saveByokSettings(baseUrl: String, apiKey: String, textModel: String, visionModel: String) {
         viewModelScope.launch {
             repo.settingsStore.updateByokConfig(baseUrl, apiKey, textModel, visionModel)
+            _byokTestFeedback.value = true to "AI 密钥已加密保存！建议点右侧「保存并测试」确认文本与识图双通道均已连通"
             toast("AI 模型配置已加密保存", ToastTone.SUCCESS)
         }
     }
 
     /**
-     * 原子化保存并测试 AI 模型连通性，零竞态一次成功
+     * 原子化保存并同时实测 AI 文本模型 + 视觉识图模型连通性，零竞态一次成功
      */
     fun saveAndTestByok(baseUrl: String, apiKey: String, textModel: String, visionModel: String) {
         if (_isTestingByok.value) return
         viewModelScope.launch {
             _isTestingByok.value = true
+            _byokTestFeedback.value = null
             try {
                 repo.settingsStore.updateByokConfig(baseUrl, apiKey, textModel, visionModel)
                 val msg = repo.testByokConnectionDirect(baseUrl, apiKey, textModel, visionModel)
+                _byokTestFeedback.value = true to msg
                 toast(msg, ToastTone.SUCCESS)
             } catch (e: Exception) {
-                toast("AI 接口测试失败：${e.message}", ToastTone.ERROR)
+                val err = e.message ?: "请核对 API Key、接口地址和模型名称"
+                _byokTestFeedback.value = false to err
+                toast("AI 接口测试失败：$err", ToastTone.ERROR)
             } finally {
                 _isTestingByok.value = false
             }

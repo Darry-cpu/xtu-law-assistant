@@ -102,7 +102,9 @@ fun MainScreen(viewModel: XtuAppViewModel) {
     val isSyncing by viewModel.isSyncing.collectAsState()
     val isBusy by viewModel.isBusy.collectAsState()
     val isTestingYuanbao by viewModel.isTestingYuanbao.collectAsState()
+    val yuanbaoTestFeedback by viewModel.yuanbaoTestFeedback.collectAsState()
     val isTestingByok by viewModel.isTestingByok.collectAsState()
+    val byokTestFeedback by viewModel.byokTestFeedback.collectAsState()
     val isCheckingUpdate by viewModel.isCheckingUpdate.collectAsState()
     val updateDialogState by viewModel.updateDialogState.collectAsState()
     val pendingPrefill by viewModel.pendingCheckinPrefill.collectAsState()
@@ -439,7 +441,9 @@ fun MainScreen(viewModel: XtuAppViewModel) {
                 SettingsScreen(
                     settings = settings,
                     isTestingYuanbao = isTestingYuanbao,
+                    yuanbaoTestFeedback = yuanbaoTestFeedback,
                     isTestingByok = isTestingByok,
+                    byokTestFeedback = byokTestFeedback,
                     isCheckingUpdate = isCheckingUpdate,
                     openApiConfigOnEnter = openApiConfigDirectly,
                     onConsumedApiConfigJump = viewModel::clearApiConfigJumpFlag,

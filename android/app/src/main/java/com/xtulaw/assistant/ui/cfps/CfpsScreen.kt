@@ -134,8 +134,8 @@ fun CfpsScreen(
     onOpenDetail: (String) -> Unit,
     onOpenManualDialog: (String) -> Unit,
     onCloseManualDialog: () -> Unit,
-    onParseText: (String, (ParsedCfpDraft) -> Unit) -> Unit,
-    onParseScreenshot: (Uri, (ParsedCfpDraft) -> Unit) -> Unit,
+    onParseText: (String, (ParsedCfpDraft) -> Unit, (String) -> Unit) -> Unit,
+    onParseScreenshot: (Uri, (ParsedCfpDraft) -> Unit, (String) -> Unit) -> Unit,
     onSaveManualCfp: (ParsedCfpDraft) -> Unit
 ) {
     var searchQuery by remember { mutableStateOf("") }
@@ -875,8 +875,8 @@ private fun AddCfpBottomSheet(
     initialSeed: String,
     isBusy: Boolean,
     onDismiss: () -> Unit,
-    onParseText: (String, (ParsedCfpDraft) -> Unit) -> Unit,
-    onParseScreenshot: (Uri, (ParsedCfpDraft) -> Unit) -> Unit,
+    onParseText: (String, (ParsedCfpDraft) -> Unit, (String) -> Unit) -> Unit,
+    onParseScreenshot: (Uri, (ParsedCfpDraft) -> Unit, (String) -> Unit) -> Unit,
     onSave: (ParsedCfpDraft) -> Unit
 ) {
     val context = LocalContext.current
@@ -886,24 +886,45 @@ private fun AddCfpBottomSheet(
     var showMoreFields by remember { mutableStateOf(false) }
     var saving by remember { mutableStateOf(false) }
     var tipText by remember { mutableStateOf("在微信复制征文文字/链接贴进来，或直接传征文截图，我帮你自动填好。") }
+    var tipIsError by remember { mutableStateOf(false) }
 
     val imagePicker = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.PickVisualMedia()
     ) { uri ->
         if (uri != null) {
-            onParseScreenshot(uri) { parsed ->
-                draft = parsed
-                tipText = "已从截图自动提取，请确认标题和截稿日期"
-            }
+            tipIsError = false
+            tipText = "正在调用 AI 视觉模型识别截图，请稍候…"
+            onParseScreenshot(
+                uri,
+                { parsed ->
+                    draft = parsed
+                    tipIsError = false
+                    tipText = parsed.parseMethodNote.ifBlank { "✓ 已从截图自动提取，请确认标题和截稿日期" }
+                },
+                { err ->
+                    tipIsError = true
+                    tipText = "✗ $err"
+                }
+            )
         }
     }
 
     LaunchedEffect(initialSeed) {
         if (initialSeed.isNotBlank()) {
-            onParseText(initialSeed) { parsed ->
-                draft = parsed
-                tipText = "已自动整理好关键信息，核对无误点保存即可"
-            }
+            tipIsError = false
+            tipText = "正在自动解析粘贴的征文内容…"
+            onParseText(
+                initialSeed,
+                { parsed ->
+                    draft = parsed
+                    tipIsError = false
+                    tipText = parsed.parseMethodNote.ifBlank { "已自动整理好关键信息，核对无误点保存即可" }
+                },
+                { err ->
+                    tipIsError = true
+                    tipText = "✗ $err"
+                }
+            )
         }
     }
 
@@ -923,7 +944,22 @@ private fun AddCfpBottomSheet(
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
             Text("添加一条法学征文", style = MaterialTheme.typography.titleLarge)
-            Text(tipText, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(12.dp))
+                    .background(
+                        if (tipIsError) SoftCoral.copy(alpha = 0.12f)
+                        else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.65f)
+                    )
+                    .padding(horizontal = 12.dp, vertical = 9.dp)
+            ) {
+                Text(
+                    text = tipText,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = if (tipIsError) SoftCoral else MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
 
             // 三个小白友好快捷按钮
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
@@ -932,11 +968,22 @@ private fun AddCfpBottomSheet(
                         val clip = SystemIntents.readClipboardText(context)
                         if (clip.isNotBlank()) {
                             rawInput = clip
-                            onParseText(clip) { parsed ->
-                                draft = parsed
-                                tipText = "已从剪贴板提取完成"
-                            }
+                            tipIsError = false
+                            tipText = "正在解析剪贴板内容…"
+                            onParseText(
+                                clip,
+                                { parsed ->
+                                    draft = parsed
+                                    tipIsError = false
+                                    tipText = parsed.parseMethodNote.ifBlank { "已从剪贴板提取完成" }
+                                },
+                                { err ->
+                                    tipIsError = true
+                                    tipText = "✗ $err"
+                                }
+                            )
                         } else {
+                            tipIsError = true
                             tipText = "剪贴板里暂时没有文字，请先到微信复制征文链接或正文"
                         }
                     },
@@ -963,10 +1010,20 @@ private fun AddCfpBottomSheet(
                 Button(
                     onClick = {
                         if (rawInput.isNotBlank()) {
-                            onParseText(rawInput) { parsed ->
-                                draft = parsed
-                                tipText = "已智能提取完成"
-                            }
+                            tipIsError = false
+                            tipText = "正在智能提取中…"
+                            onParseText(
+                                rawInput,
+                                { parsed ->
+                                    draft = parsed
+                                    tipIsError = false
+                                    tipText = parsed.parseMethodNote.ifBlank { "已智能提取完成" }
+                                },
+                                { err ->
+                                    tipIsError = true
+                                    tipText = "✗ $err"
+                                }
+                            )
                         }
                     },
                     enabled = !isBusy && rawInput.isNotBlank(),

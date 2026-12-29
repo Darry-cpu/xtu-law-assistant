@@ -6,6 +6,7 @@ import android.graphics.BitmapFactory
 import android.util.Base64
 import com.xtulaw.assistant.data.local.CachedCfpEntity
 import com.xtulaw.assistant.data.local.CachedLectureEntity
+import com.xtulaw.assistant.data.local.SecureSettingsStore
 import org.json.JSONArray
 import org.json.JSONObject
 import org.jsoup.Jsoup
@@ -360,6 +361,38 @@ object JsonSyncClient {
     }
 
     /**
+     * 安全提取模型响应中的 JSON 对象：
+     * 自动剥离思考模型可能输出的 <think>...</think> 推理段与 Markdown 代码块围栏，避免误截取正文前的花括号。
+     */
+    fun extractJsonObjectText(rawContent: String): String? {
+        val withoutThink = rawContent.replace(Regex("<think>[\\s\\S]*?</think>", RegexOption.IGNORE_CASE), "").trim()
+        val fenced = Regex("```(?:json)?\\s*([\\s\\S]*?)```", RegexOption.IGNORE_CASE).find(withoutThink)?.groupValues?.get(1)?.trim()
+        val candidate = fenced?.takeIf { it.contains('{') && it.contains('}') } ?: withoutThink
+        val s = candidate.indexOf('{')
+        val e = candidate.lastIndexOf('}')
+        if (s == -1 || e <= s) return null
+        return candidate.substring(s, e + 1)
+    }
+
+    /**
+     * 解析 OpenAI 兼容响应正文（兼容 HTTP 200 体内返回 {"error": ...} 的中转服务）
+     */
+    fun extractChatCompletionContent(respText: String): String {
+        val root = runCatching { JSONObject(respText) }.getOrElse {
+            throw IllegalStateException("接口返回了非 JSON 内容，请核对 Base URL 是否正确")
+        }
+        val errObj = root.optJSONObject("error")
+        if (errObj != null) {
+            val code = errObj.optString("code")
+            val msg = errObj.optString("message").ifBlank { errObj.toString() }
+            throw IllegalStateException("接口报错${if (code.isNotBlank()) "($code)" else ""}：$msg")
+        }
+        val msgObj = root.optJSONArray("choices")?.optJSONObject(0)?.optJSONObject("message")
+        val content = msgObj?.optString("content").orEmpty()
+        if (content.isNotBlank()) return content
+        return msgObj?.optString("reasoning_content").orEmpty()
+    }
+    /**
      * 使用用户 BYOK 视觉模型按需解析单张讲座海报的开讲时间与地点（先下载并压缩转 Base64 避免防盗链与超限）
      */
     fun parsePosterOnDeviceWithByok(
@@ -369,7 +402,9 @@ object JsonSyncClient {
         apiKey: String,
         visionModel: String
     ): PosterAiExtract {
-        require(apiKey.isNotBlank()) { "请先在「设置」中配置 BYOK API Key" }
+        val cleanKey = SecureSettingsStore.sanitizeApiKey(apiKey)
+        require(cleanKey.isNotBlank()) { "请先在「设置 → 搜索与 AI 密钥配置」填入 AI API Key" }
+        require(visionModel.isNotBlank()) { "请先填写海报/截图识图模型（如智谱免费 glm-4v-flash）" }
         val rawBytes = httpGetBytes(posterUrl) ?: throw IllegalStateException("下载海报图片失败，请检查网络连接")
         val (mime, uploadBytes) = compressPosterBytesForVision(rawBytes, posterUrl)
         val b64 = Base64.encodeToString(uploadBytes, Base64.NO_WRAP)
@@ -387,7 +422,7 @@ object JsonSyncClient {
             put(JSONObject().put("type", "image_url").put("image_url", JSONObject().put("url", dataUri)))
         }
         val body = JSONObject()
-            .put("model", visionModel)
+            .put("model", visionModel.trim())
             .put("temperature", 0.1)
             .put(
                 "messages",
@@ -397,18 +432,11 @@ object JsonSyncClient {
             )
 
         val endpoint = resolveChatCompletionsEndpoint(baseUrl)
-        val respText = httpPostJson(endpoint, apiKey, body.toString(), timeoutMs = 45_000)
-        val content = JSONObject(respText)
-            .optJSONArray("choices")
-            ?.optJSONObject(0)
-            ?.optJSONObject("message")
-            ?.optString("content")
-            .orEmpty()
-
-        val s = content.indexOf('{')
-        val e = content.lastIndexOf('}')
-        if (s == -1 || e <= s) throw IllegalStateException("模型未返回有效 JSON：$content")
-        val obj = JSONObject(content.substring(s, e + 1))
+        val respText = httpPostJson(endpoint, cleanKey, body.toString(), timeoutMs = 45_000)
+        val content = extractChatCompletionContent(respText)
+        val jsonStr = extractJsonObjectText(content)
+            ?: throw IllegalStateException("模型未返回有效 JSON：${content.take(120)}")
+        val obj = JSONObject(jsonStr)
         return PosterAiExtract(
             eventTime = obj.optClean("event_time"),
             location = obj.optClean("location"),
@@ -513,15 +541,21 @@ object JsonSyncClient {
         }.getOrNull()
     }
 
-    fun httpPostJson(endpoint: String, apiKey: String, jsonBody: String, timeoutMs: Int = 35_000): String {
-        val cleanKey = apiKey.trim().removePrefix("Bearer ").removePrefix("bearer ").trim()
+    fun httpPostJson(
+        endpoint: String,
+        apiKey: String,
+        jsonBody: String,
+        timeoutMs: Int = 35_000,
+        acceptHeader: String = "application/json"
+    ): String {
+        val cleanKey = SecureSettingsStore.sanitizeApiKey(apiKey)
         val conn = (URL(endpoint).openConnection() as HttpURLConnection).apply {
             requestMethod = "POST"
             connectTimeout = timeoutMs
             readTimeout = timeoutMs
             doOutput = true
             setRequestProperty("Content-Type", "application/json; charset=utf-8")
-            setRequestProperty("Accept", "application/json")
+            setRequestProperty("Accept", acceptHeader)
             setRequestProperty("Accept-Encoding", "gzip")
             setRequestProperty("Authorization", "Bearer $cleanKey")
         }
@@ -532,7 +566,14 @@ object JsonSyncClient {
             val decodedStream = if (rawStream != null && isGzip) java.util.zip.GZIPInputStream(rawStream) else rawStream
             val text = decodedStream?.bufferedReader(Charsets.UTF_8)?.use { it.readText() }.orEmpty()
             if (conn.responseCode !in 200..299) {
-                throw IllegalStateException("HTTP ${conn.responseCode}：${text.take(200)}")
+                val hint = when (conn.responseCode) {
+                    401 -> "密钥无效或已过期（HTTP 401），请核对是否完整复制且无多余字符"
+                    403 -> "无权限访问（HTTP 403），请确认已在控制台开通该服务"
+                    404 -> "接口地址有误（HTTP 404），请检查接口 URL"
+                    429 -> "请求过于频繁或额度不足（HTTP 429），请稍后重试"
+                    else -> "HTTP ${conn.responseCode}：${text.take(180)}"
+                }
+                throw IllegalStateException(hint)
             }
             return text
         } finally {

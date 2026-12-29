@@ -7,6 +7,7 @@ import android.os.Build
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.horizontalScroll
@@ -34,12 +35,17 @@ import androidx.compose.material.icons.automirrored.filled.HelpOutline
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.BatteryChargingFull
+import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.CloudSync
 import androidx.compose.material.icons.filled.ContentPaste
 import androidx.compose.material.icons.filled.Dock
+import androidx.compose.material.icons.filled.ErrorOutline
+import androidx.compose.material.icons.filled.ExpandLess
+import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material.icons.filled.Flag
 import androidx.compose.material.icons.filled.Key
 import androidx.compose.material.icons.filled.Notifications
+import androidx.compose.material.icons.filled.OpenInBrowser
 import androidx.compose.material.icons.filled.Restore
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.SystemUpdate
@@ -92,6 +98,7 @@ import com.xtulaw.assistant.ui.common.SystemIntents
 import com.xtulaw.assistant.ui.common.bounceClickable
 import com.xtulaw.assistant.ui.theme.MintGreen
 import com.xtulaw.assistant.ui.theme.SoftAmber
+import com.xtulaw.assistant.ui.theme.SoftCoral
 import com.xtulaw.assistant.widget.Widget1x4Provider
 import com.xtulaw.assistant.widget.Widget2x2Provider
 import com.xtulaw.assistant.widget.Widget2x4Provider
@@ -103,7 +110,9 @@ private enum class SettingsSubPage { NONE, API_HUB, ADVANCED_SYNC }
 fun SettingsScreen(
     settings: AppSettings,
     isTestingYuanbao: Boolean,
+    yuanbaoTestFeedback: Pair<Boolean, String>?,
     isTestingByok: Boolean,
+    byokTestFeedback: Pair<Boolean, String>?,
     isCheckingUpdate: Boolean,
     openApiConfigOnEnter: Boolean,
     onConsumedApiConfigJump: () -> Unit,
@@ -477,7 +486,9 @@ fun SettingsScreen(
             ApiConfigHubSubPage(
                 settings = settings,
                 isTestingYuanbao = isTestingYuanbao,
+                yuanbaoTestFeedback = yuanbaoTestFeedback,
                 isTestingByok = isTestingByok,
+                byokTestFeedback = byokTestFeedback,
                 onBack = { subPage = SettingsSubPage.NONE },
                 onSaveYuanbao = onSaveYuanbao,
                 onTestYuanbao = onTestYuanbao,
@@ -623,24 +634,30 @@ private fun WidgetPinChip(
 
 /**
  * 统一且小白零障碍的「元宝搜索 & AI 识图」API 密钥配置中心：
- * - 上半卡片：腾讯云元宝搜索 API Key + 默认地址 + 一键保存/测试搜索；
- * - 下半卡片：AI 识图与征文解析接口，常用供应商一键填充，且全部 4 个接入口始终清晰可见！
+ * - 内置详细保姆级 4 步接入说明与直达官网按钮；
+ * - 实时内联展示测试结果（绿/红诊断条），AI 接口同时实测文本+识图双通道；
+ * - 点「保存并测试」自动先加密保存再连通测试，绝不漏保存。
  */
 @Composable
 private fun ApiConfigHubSubPage(
     settings: AppSettings,
     isTestingYuanbao: Boolean,
+    yuanbaoTestFeedback: Pair<Boolean, String>?,
     isTestingByok: Boolean,
+    byokTestFeedback: Pair<Boolean, String>?,
     onBack: () -> Unit,
     onSaveYuanbao: (String, String) -> Unit,
     onTestYuanbao: (String, String) -> Unit,
     onSaveByok: (String, String, String, String) -> Unit,
     onTestByok: (String, String, String, String) -> Unit
 ) {
+    val context = LocalContext.current
+
     // 1. 腾讯云元宝搜索配置
     var yuanbaoUrl by remember(settings.yuanbaoApiUrl) { mutableStateOf(settings.yuanbaoApiUrl) }
     var yuanbaoKey by remember(settings.yuanbaoApiKey) { mutableStateOf(settings.yuanbaoApiKey) }
     var showYuanbaoKey by remember { mutableStateOf(false) }
+    var showYuanbaoGuide by remember { mutableStateOf(settings.yuanbaoApiKey.isBlank()) }
 
     // 2. AI 大模型配置（根据已保存的 Base URL 自动高亮对应平台预设，避免重进页时总是跳回智谱）
     val inferredPreset = remember(settings.byokBaseUrl) {
@@ -657,6 +674,7 @@ private fun ApiConfigHubSubPage(
     var textModel by remember(settings.byokTextModel) { mutableStateOf(settings.byokTextModel) }
     var visionModel by remember(settings.byokVisionModel) { mutableStateOf(settings.byokVisionModel) }
     var showAiKey by remember { mutableStateOf(false) }
+    var showAiGuide by remember { mutableStateOf(settings.byokApiKey.isBlank()) }
 
     Column(
         modifier = Modifier
@@ -695,21 +713,39 @@ private fun ApiConfigHubSubPage(
                         ) {
                             Icon(Icons.Default.Search, null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(18.dp))
                         }
-                        Column {
+                        Column(modifier = Modifier.weight(1f)) {
                             Text("腾讯云元宝搜索 API（实时搜全网征文）", style = MaterialTheme.typography.titleSmall)
                             Text(
-                                text = "免费 2000 次/月 · 填入后在「征文」页点刷新即可直接搜最新征文",
+                                text = "个人享 2000 次/月免费额度 · 生效后在「征文」页点右上角刷新即可搜全网最新征文",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
                         }
                     }
 
+                    // 详细接入步骤折叠卡（未配置时默认展开）
+                    ApiStepGuideAccordion(
+                        title = "如何免费申请并接入元宝搜索？（4 步教程）",
+                        expanded = showYuanbaoGuide,
+                        onToggle = { showYuanbaoGuide = !showYuanbaoGuide },
+                        steps = listOf(
+                            "点下方按钮打开「腾讯云元宝搜索控制台」，微信扫码登录并点击「开通服务」（免费 2000 次/月，无需充值）。",
+                            "进入控制台左侧「API Key 管理」→ 点击「创建 API Key」，复制完整密钥（切勿漏字）。",
+                            "将密钥粘贴到下方输入框，接口地址保持默认 SearchPro 即可（也兼容官方 /Mcp 地址）。",
+                            "点击「保存并测试」看到绿色成功提示后，切到「征文」页点右上角 ↻ 刷新即可搜出最新法学征文！"
+                        ),
+                        links = listOf(
+                            "打开元宝搜索控制台" to "https://console.cloud.tencent.com/wsapi/index",
+                            "查看官方接入指南" to "https://cloud.tencent.com/document/product/1806/140541"
+                        ),
+                        onOpenUrl = { SystemIntents.openUrl(context, it) }
+                    )
+
                     OutlinedTextField(
                         value = yuanbaoKey,
                         onValueChange = { yuanbaoKey = it },
                         label = { Text("元宝搜索 API Key") },
-                        placeholder = { Text("粘贴在腾讯云元宝搜索控制台创建的 API_KEY") },
+                        placeholder = { Text("直接粘贴密钥（自动过滤多余空格与 Bearer 前缀）") },
                         trailingIcon = {
                             IconButton(onClick = { showYuanbaoKey = !showYuanbaoKey }) {
                                 Icon(if (showYuanbaoKey) Icons.Default.VisibilityOff else Icons.Default.Visibility, null)
@@ -724,27 +760,31 @@ private fun ApiConfigHubSubPage(
                     OutlinedTextField(
                         value = yuanbaoUrl,
                         onValueChange = { yuanbaoUrl = it },
-                        label = { Text("元宝搜索接口地址（默认已填好）") },
+                        label = { Text("元宝搜索接口地址（默认已填好，一般勿改）") },
                         singleLine = true,
                         shape = RoundedCornerShape(14.dp),
                         modifier = Modifier.fillMaxWidth()
                     )
 
                     Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
-                        Button(
+                        OutlinedButton(
                             onClick = { onSaveYuanbao(yuanbaoUrl, yuanbaoKey) },
                             shape = CircleShape,
                             modifier = Modifier.weight(1f).height(44.dp)
-                        ) { Text("保存搜索密钥") }
-                        OutlinedButton(
+                        ) { Text("仅保存") }
+                        Button(
                             onClick = { onTestYuanbao(yuanbaoUrl, yuanbaoKey) },
                             enabled = !isTestingYuanbao && yuanbaoKey.isNotBlank(),
                             shape = CircleShape,
-                            modifier = Modifier.weight(1f).height(44.dp)
+                            modifier = Modifier.weight(1.25f).height(44.dp)
                         ) {
-                            if (isTestingYuanbao) CircularProgressIndicator(Modifier.size(16.dp), strokeWidth = 2.dp)
-                            else Text("测试搜索")
+                            if (isTestingYuanbao) CircularProgressIndicator(Modifier.size(16.dp), strokeWidth = 2.dp, color = MaterialTheme.colorScheme.onPrimary)
+                            else Text("保存并测试搜索")
                         }
+                    }
+
+                    yuanbaoTestFeedback?.let { (ok, msg) ->
+                        ApiInlineFeedbackBanner(success = ok, message = msg)
                     }
                 }
             }
@@ -762,15 +802,33 @@ private fun ApiConfigHubSubPage(
                         ) {
                             Icon(Icons.Default.AutoAwesome, null, tint = MintGreen, modifier = Modifier.size(18.dp))
                         }
-                        Column {
+                        Column(modifier = Modifier.weight(1f)) {
                             Text("AI 识图与征文解析（OpenAI 兼容）", style = MaterialTheme.typography.titleSmall)
                             Text(
-                                text = "点下方常用平台可一键填好接口与模型，也支持任意 OpenAI 兼容中转",
+                                text = "用于「讲座海报读时间地点」与「微信征文长图识字」，推荐下方「智谱免费」",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
                         }
                     }
+
+                    // 详细接入步骤折叠卡（未配置时默认展开）
+                    ApiStepGuideAccordion(
+                        title = "如何免费配置 AI 识图与解析？（4 步教程）",
+                        expanded = showAiGuide,
+                        onToggle = { showAiGuide = !showAiGuide },
+                        steps = listOf(
+                            "保持下方预设为「智谱免费」（官方 glm-4-flash-250414 文本 + glm-4v-flash 识图长期免费，也支持硅基流动/通义千问）。",
+                            "点下方按钮进入「智谱开放平台」，手机号注册登录后打开「API Keys」页面，新建并复制密钥（形如 xxxx.xxxx）。",
+                            "把密钥粘贴到下方「AI API Key」框内，点击「保存并测试双通道」，系统会同时实测文本与识图两个模型！",
+                            "看到两个 ✓ 后即可使用：① 任意讲座详情页点「AI读海报 / AI重读」；② 征文页点右上角「+ → 传截图」识别长图！"
+                        ),
+                        links = listOf(
+                            "获取智谱免费 Key" to "https://bigmodel.cn/usercenter/proj-mgmt/apikeys",
+                            "获取硅基流动 Key" to "https://cloud.siliconflow.cn/account/ak"
+                        ),
+                        onOpenUrl = { SystemIntents.openUrl(context, it) }
+                    )
 
                     Box(modifier = Modifier.horizontalScroll(rememberScrollState())) {
                         LiquidSegmentedTabs(
@@ -794,7 +852,7 @@ private fun ApiConfigHubSubPage(
                                     "DeepSeek" -> {
                                         baseUrl = "https://api.deepseek.com/v1"
                                         textModel = "deepseek-chat"
-                                        visionModel = "glm-4v-flash"
+                                        visionModel = ""
                                     }
                                     "通义千问" -> {
                                         baseUrl = "https://dashscope.aliyuncs.com/compatible-mode/v1"
@@ -806,11 +864,27 @@ private fun ApiConfigHubSubPage(
                         )
                     }
 
+                    if (preset == "DeepSeek") {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(12.dp))
+                                .background(SoftAmber.copy(alpha = 0.14f))
+                                .padding(horizontal = 12.dp, vertical = 8.dp)
+                        ) {
+                            Text(
+                                text = "提示：DeepSeek 官方接口仅支持纯文本解析，不支持图片识别。如需海报/截图识图，请优先选择「智谱免费」或「硅基流动」。",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = SoftAmber
+                            )
+                        }
+                    }
+
                     OutlinedTextField(
                         value = apiKey,
                         onValueChange = { apiKey = it },
                         label = { Text("AI API Key") },
-                        placeholder = { Text("粘贴你的模型 API Key（sk-...）") },
+                        placeholder = { Text("粘贴你的模型 API Key（智谱形如 xxx.xxx）") },
                         trailingIcon = {
                             IconButton(onClick = { showAiKey = !showAiKey }) {
                                 Icon(if (showAiKey) Icons.Default.VisibilityOff else Icons.Default.Visibility, null)
@@ -845,6 +919,7 @@ private fun ApiConfigHubSubPage(
                             value = visionModel,
                             onValueChange = { visionModel = it },
                             label = { Text("海报/截图识图模型") },
+                            placeholder = { Text("如 glm-4v-flash") },
                             singleLine = true,
                             shape = RoundedCornerShape(14.dp),
                             modifier = Modifier.weight(1f)
@@ -852,26 +927,159 @@ private fun ApiConfigHubSubPage(
                     }
 
                     Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
-                        Button(
+                        OutlinedButton(
                             onClick = { onSaveByok(baseUrl, apiKey, textModel, visionModel) },
                             shape = CircleShape,
                             modifier = Modifier.weight(1f).height(44.dp)
-                        ) { Text("保存 AI 密钥") }
-                        OutlinedButton(
+                        ) { Text("仅保存") }
+                        Button(
                             onClick = { onTestByok(baseUrl, apiKey, textModel, visionModel) },
                             enabled = !isTestingByok && apiKey.isNotBlank(),
                             shape = CircleShape,
-                            modifier = Modifier.weight(1f).height(44.dp)
+                            modifier = Modifier.weight(1.25f).height(44.dp)
                         ) {
-                            if (isTestingByok) CircularProgressIndicator(Modifier.size(16.dp), strokeWidth = 2.dp)
-                            else Text("测试连通")
+                            if (isTestingByok) CircularProgressIndicator(Modifier.size(16.dp), strokeWidth = 2.dp, color = MaterialTheme.colorScheme.onPrimary)
+                            else Text("保存并测试双通道")
                         }
+                    }
+
+                    byokTestFeedback?.let { (ok, msg) ->
+                        ApiInlineFeedbackBanner(success = ok, message = msg)
                     }
                 }
             }
 
             Spacer(Modifier.height(16.dp))
         }
+    }
+}
+
+@Composable
+private fun ApiStepGuideAccordion(
+    title: String,
+    expanded: Boolean,
+    onToggle: () -> Unit,
+    steps: List<String>,
+    links: List<Pair<String, String>>,
+    onOpenUrl: (String) -> Unit
+) {
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(14.dp))
+            .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f))
+            .padding(horizontal = 12.dp, vertical = 10.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp)
+    ) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            modifier = Modifier
+                .fillMaxWidth()
+                .bounceClickable(pressedScale = 0.98f, onClick = onToggle)
+        ) {
+            Text(
+                text = title,
+                style = MaterialTheme.typography.labelLarge,
+                color = MaterialTheme.colorScheme.primary,
+                modifier = Modifier.weight(1f)
+            )
+            Icon(
+                imageVector = if (expanded) Icons.Default.ExpandLess else Icons.Default.ExpandMore,
+                contentDescription = if (expanded) "收起步骤" else "展开步骤",
+                tint = MaterialTheme.colorScheme.primary,
+                modifier = Modifier.size(18.dp)
+            )
+        }
+
+        AnimatedVisibility(visible = expanded) {
+            Column(verticalArrangement = Arrangement.spacedBy(7.dp)) {
+                steps.forEachIndexed { idx, stepText ->
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalAlignment = Alignment.Top
+                    ) {
+                        Box(
+                            contentAlignment = Alignment.Center,
+                            modifier = Modifier
+                                .padding(top = 1.dp)
+                                .size(18.dp)
+                                .clip(CircleShape)
+                                .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.16f))
+                        ) {
+                            Text(
+                                text = "${idx + 1}",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.primary,
+                                fontWeight = FontWeight.Bold
+                            )
+                        }
+                        Text(
+                            text = stepText,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurface,
+                            modifier = Modifier.weight(1f)
+                        )
+                    }
+                }
+
+                if (links.isNotEmpty()) {
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        modifier = Modifier
+                            .padding(top = 4.dp)
+                            .horizontalScroll(rememberScrollState())
+                    ) {
+                        links.forEach { (label, url) ->
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(4.dp),
+                                modifier = Modifier
+                                    .clip(CircleShape)
+                                    .background(MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.85f))
+                                    .bounceClickable(haptic = true) { onOpenUrl(url) }
+                                    .padding(horizontal = 11.dp, vertical = 6.dp)
+                            ) {
+                                Icon(Icons.Default.OpenInBrowser, null, Modifier.size(14.dp), tint = MaterialTheme.colorScheme.primary)
+                                Text(label, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun ApiInlineFeedbackBanner(
+    success: Boolean,
+    message: String
+) {
+    val accent = if (success) MintGreen else SoftCoral
+    Row(
+        verticalAlignment = Alignment.Top,
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(14.dp))
+            .background(accent.copy(alpha = 0.14f))
+            .padding(horizontal = 12.dp, vertical = 10.dp)
+    ) {
+        Icon(
+            imageVector = if (success) Icons.Default.CheckCircle else Icons.Default.ErrorOutline,
+            contentDescription = null,
+            tint = accent,
+            modifier = Modifier
+                .padding(top = 1.dp)
+                .size(17.dp)
+        )
+        Text(
+            text = message,
+            style = MaterialTheme.typography.bodySmall,
+            color = accent,
+            fontWeight = FontWeight.Medium,
+            modifier = Modifier.weight(1f)
+        )
     }
 }
 

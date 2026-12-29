@@ -96,7 +96,7 @@ class SecureSettingsStore(private val context: Context) {
         textModel: String,
         visionModel: String
     ) {
-        val cleanKey = apiKey.trim().removePrefix("Bearer ").removePrefix("bearer ").trim()
+        val cleanKey = sanitizeApiKey(apiKey)
         context.settingsDataStore.edit { prefs ->
             prefs[Keys.BYOK_BASE_URL] = baseUrl.trim().ifEmpty { "https://open.bigmodel.cn/api/paas/v4" }
             prefs[Keys.BYOK_API_KEY_ENC] = if (cleanKey.isBlank()) "" else encryptSecret(cleanKey)
@@ -106,7 +106,7 @@ class SecureSettingsStore(private val context: Context) {
     }
 
     suspend fun updateYuanbaoConfig(apiUrl: String, apiKey: String) {
-        val cleanKey = apiKey.trim().removePrefix("Bearer ").removePrefix("bearer ").trim()
+        val cleanKey = sanitizeApiKey(apiKey)
         context.settingsDataStore.edit { prefs ->
             prefs[Keys.YUANBAO_API_URL] = normalizeYuanbaoUrl(apiUrl)
             prefs[Keys.YUANBAO_API_KEY_ENC] = if (cleanKey.isBlank()) "" else encryptSecret(cleanKey)
@@ -233,5 +233,18 @@ class SecureSettingsStore(private val context: Context) {
         private const val ANDROID_KEYSTORE = "AndroidKeyStore"
         private const val KEY_ALIAS = "xtu_law_byok_aes_key"
         const val DEFAULT_YUANBAO_URL = "https://api.wsa.cloud.tencent.com/SearchPro"
+
+        /**
+         * 清洗用户从网页/控制台/微信复制 API Key 时常带的多余前缀、引号与换行空格
+         */
+        fun sanitizeApiKey(raw: String): String {
+            var s = raw.trim()
+            s = s.replace(Regex("^(?:Authorization\\s*[:：]\\s*)", RegexOption.IGNORE_CASE), "")
+            s = s.replace(Regex("^(?:Bearer\\s+)", RegexOption.IGNORE_CASE), "")
+            s = s.replace(Regex("^(?:(?:API[_\\s-]?KEY|TENCENTCLOUD_WSA_APIKEY)\\s*[:=：]\\s*)", RegexOption.IGNORE_CASE), "")
+            s = s.trim('"', '\'', '`', '“', '”', '‘', '’', ' ', '\t', '\r', '\n')
+            s = s.replace(Regex("\\s+"), "")
+            return s
+        }
     }
 }

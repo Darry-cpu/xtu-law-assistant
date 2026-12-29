@@ -13,9 +13,11 @@ class AppUpdateManagerTest {
     @Test
     fun semverComparisonHandlesPrefixAndMultiDigitVersions() {
         assertTrue(AppUpdateManager.isNewerVersion("v1.0.1", "1.0.0"))
+        assertTrue(AppUpdateManager.isNewerVersion("v1.1", "1.0.0"))
         assertTrue(AppUpdateManager.isNewerVersion("1.10.0", "1.2.9"))
         assertTrue(AppUpdateManager.isNewerVersion("v2.0.0-beta.1", "1.9.9"))
         assertFalse(AppUpdateManager.isNewerVersion("v1.0.0", "1.0.0"))
+        assertFalse(AppUpdateManager.isNewerVersion("v1.1", "1.1"))
         assertFalse(AppUpdateManager.isNewerVersion("0.9.9", "1.0.0"))
     }
 

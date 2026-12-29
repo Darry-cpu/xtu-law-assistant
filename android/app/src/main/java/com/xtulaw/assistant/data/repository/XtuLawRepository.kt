@@ -404,7 +404,7 @@ class XtuLawRepository(
                 WidgetUpdater.requestRefreshAsync(context)
                 return@withContext "已通过元宝搜索更新 ${items.size} 条最新法学征文"
             }
-            return@withContext "元宝搜索已连接，近 7 天暂无新增有效法学征文"
+            return@withContext "元宝搜索已连接，近 30 天暂无新增有效法学征文"
         }
         if (settings.dataRepoSlug.isNotBlank()) {
             JsonSyncClient.fetchCfpsFromMirrors(settings.dataRepoSlug)?.let { res ->
@@ -429,9 +429,9 @@ class XtuLawRepository(
     ): String = withContext(Dispatchers.IO) {
         val current = settingsStore.currentSettings().copy(
             byokBaseUrl = baseUrl.trim().ifBlank { "https://open.bigmodel.cn/api/paas/v4" },
-            byokApiKey = apiKey.trim(),
+            byokApiKey = SecureSettingsStore.sanitizeApiKey(apiKey),
             byokTextModel = textModel.trim().ifBlank { "glm-4-flash-250414" },
-            byokVisionModel = visionModel.trim().ifBlank { "glm-4v-flash" }
+            byokVisionModel = visionModel.trim()
         )
         WechatCfpParser.testByokConnection(current)
     }

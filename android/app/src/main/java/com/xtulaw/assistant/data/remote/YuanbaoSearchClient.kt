@@ -26,22 +26,22 @@ object YuanbaoSearchClient {
     )
 
     private val MOBILE_QUERIES = listOf(
-        QueryPreset("会议", "\"法学\" \"征文启事\" 年会", "法学综合"),
-        QueryPreset("会议", "民商法 刑法 诉讼法 学术会议 征文启事", "民商法,刑法"),
+        QueryPreset("会议", "法学 征文启事 学术年会", "法学综合"),
+        QueryPreset("会议", "民商法 刑法 诉讼法 学术会议 征文", "民商法,刑法"),
         QueryPreset("会议", "数字法 人工智能法 涉外法治 征文启事", "数字法,国际法"),
         QueryPreset("期刊", "法学期刊 征稿启事 选题指南", "法学综合"),
         QueryPreset("比赛", "法学 论文大赛 研究生论坛 征文", "法学综合")
     )
 
     fun testConnection(endpoint: String, apiKey: String): String {
-        val cleanKey = apiKey.trim().removePrefix("Bearer ").removePrefix("bearer ").trim()
-        require(cleanKey.isNotBlank()) { "请先填写元宝搜索 API Key（形如 sk-xxxx）" }
+        val cleanKey = SecureSettingsStore.sanitizeApiKey(apiKey)
+        require(cleanKey.isNotBlank()) { "请先填写元宝搜索 API Key（从腾讯云元宝搜索控制台复制）" }
         val url = endpoint.trim().ifBlank { SecureSettingsStore.DEFAULT_YUANBAO_URL }
         val hits = executeSearch(
             endpoint = url,
             apiKey = cleanKey,
             query = "法学 征文启事",
-            freshness = "d7",
+            freshness = "d30",
             cnt = 10,
             needContent = false
         )
@@ -49,7 +49,7 @@ object YuanbaoSearchClient {
     }
 
     fun fetchLatestLawCfps(settings: AppSettings): List<CachedCfpEntity> {
-        val cleanKey = settings.yuanbaoApiKey.trim().removePrefix("Bearer ").removePrefix("bearer ").trim()
+        val cleanKey = SecureSettingsStore.sanitizeApiKey(settings.yuanbaoApiKey)
         require(cleanKey.isNotBlank()) {
             "请先在「设置 → 搜索与 AI 密钥配置」填入腾讯云元宝搜索 API Key"
         }
@@ -70,7 +70,7 @@ object YuanbaoSearchClient {
                     endpoint = endpoint,
                     apiKey = cleanKey,
                     query = preset.query,
-                    freshness = "d7",
+                    freshness = "d30",
                     cnt = 10,
                     needContent = true
                 )
@@ -196,13 +196,31 @@ object YuanbaoSearchClient {
                 .put("NeedContent", needContent)
         }
 
-        val respText = JsonSyncClient.httpPostJson(endpoint, apiKey, reqBody.toString(), timeoutMs = 25_000)
+        val acceptHeader = if (isMcp) "application/json, text/event-stream" else "application/json"
+        val respText = JsonSyncClient.httpPostJson(
+            endpoint = endpoint,
+            apiKey = apiKey,
+            jsonBody = reqBody.toString(),
+            timeoutMs = 25_000,
+            acceptHeader = acceptHeader
+        )
         return parseOfficialResponse(respText, isMcp = isMcp)
     }
 
     internal fun parseOfficialResponse(respText: String, isMcp: Boolean = false): List<RawHit> {
-        val root = runCatching { JSONObject(respText) }.getOrElse {
-            throw IllegalStateException("元宝接口返回了非 JSON 内容，请检查接口地址是否为官方 SearchPro")
+        // 兼容 MCP Streamable HTTP 返回 SSE (`event: message\ndata: {...}`) 的格式
+        val payloadText = if (isMcp && !respText.trimStart().startsWith("{")) {
+            respText.lineSequence()
+                .map { it.trim() }
+                .filter { it.startsWith("data:") }
+                .map { it.removePrefix("data:").trim() }
+                .lastOrNull { it.startsWith("{") }
+                ?: respText
+        } else {
+            respText
+        }
+        val root = runCatching { JSONObject(payloadText) }.getOrElse {
+            throw IllegalStateException("元宝接口返回了非 JSON 内容，请确认接口地址为 https://api.wsa.cloud.tencent.com/SearchPro")
         }
 
         if (isMcp) {
