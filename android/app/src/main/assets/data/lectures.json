@@ -1,5 +1,5 @@
 {
-  "updated_at": "2026-12-29T12:59:38+08:00",
+  "updated_at": "2026-12-30T07:09:04+08:00",
   "source_base": "https://law.xtu.edu.cn",
   "items": [
     {
@@ -66,8 +66,8 @@
       "series": "韶风法学名家讲坛 2026年第92期",
       "speaker": "尹小立",
       "publish_date": "2026-12-21",
-      "event_time": "",
-      "location": "",
+      "event_time": "2026-12-21 19:30",
+      "location": "法学楼东附一楼会议室",
       "meeting_id": "",
       "poster_url": "https://law.xtu.edu.cn/__local/E/80/96/8A1F8846EC6873CB9D94DA67F44_C2537EF4_74CA4.png",
       "poster_urls": [
@@ -75,8 +75,8 @@
       ],
       "source_url": "https://law.xtu.edu.cn/info/1094/8305.htm",
       "is_review": false,
-      "time_source": "UNKNOWN",
-      "parse_confidence": "low"
+      "time_source": "POSTER_VISION",
+      "parse_confidence": "high"
     },
     {
       "id": "xtu_law_8284",
@@ -85,8 +85,8 @@
       "series": "韶风法学名家讲坛 2026年第91期",
       "speaker": "王太平",
       "publish_date": "2026-12-15",
-      "event_time": "",
-      "location": "",
+      "event_time": "2026-12-20 09:30",
+      "location": "法学楼主楼204会议室",
       "meeting_id": "",
       "poster_url": "https://law.xtu.edu.cn/__local/8/88/1C/FAB78F93956D0D3D46057EFDA50_9BC6B037_7D88D.png",
       "poster_urls": [
@@ -94,8 +94,8 @@
       ],
       "source_url": "https://law.xtu.edu.cn/info/1094/8284.htm",
       "is_review": false,
-      "time_source": "UNKNOWN",
-      "parse_confidence": "low"
+      "time_source": "POSTER_VISION",
+      "parse_confidence": "high"
     },
     {
       "id": "xtu_law_8277",
@@ -104,8 +104,8 @@
       "series": "韶风法学名家讲坛 2026年第89期",
       "speaker": "邹海林",
       "publish_date": "2026-12-14",
-      "event_time": "",
-      "location": "",
+      "event_time": "2026-12-15 19:30",
+      "location": "法学院东附一楼会议室",
       "meeting_id": "",
       "poster_url": "https://law.xtu.edu.cn/__local/2/21/F4/6FA899948CFFEB89A3668C1FDC6_E521B3FE_79F45.png",
       "poster_urls": [
@@ -113,8 +113,8 @@
       ],
       "source_url": "https://law.xtu.edu.cn/info/1094/8277.htm",
       "is_review": false,
-      "time_source": "UNKNOWN",
-      "parse_confidence": "low"
+      "time_source": "POSTER_VISION",
+      "parse_confidence": "high"
     },
     {
       "id": "xtu_law_8265",
@@ -123,8 +123,8 @@
       "series": "韶风法学名家讲坛 2026年第90期",
       "speaker": "Maud Piers",
       "publish_date": "2026-12-14",
-      "event_time": "",
-      "location": "",
+      "event_time": "2026-12-19 14:00",
+      "location": "法学院东附楼阶梯教室一",
       "meeting_id": "",
       "poster_url": "https://law.xtu.edu.cn/__local/4/30/39/F51B06B48EECB5F71564DC1AE5E_B01A5E33_7573E.png",
       "poster_urls": [
@@ -132,8 +132,8 @@
       ],
       "source_url": "https://law.xtu.edu.cn/info/1094/8265.htm",
       "is_review": false,
-      "time_source": "UNKNOWN",
-      "parse_confidence": "low"
+      "time_source": "POSTER_VISION",
+      "parse_confidence": "high"
     },
     {
       "id": "xtu_law_8249",
@@ -142,8 +142,8 @@
       "series": "韶风法学名家讲坛 2026年第88期",
       "speaker": "李占国",
       "publish_date": "2026-12-08",
-      "event_time": "",
-      "location": "",
+      "event_time": "2026-12-10 09:00",
+      "location": "法学楼东附一楼会议室",
       "meeting_id": "",
       "poster_url": "https://law.xtu.edu.cn/__local/7/A4/1C/20933E2940A4A0D9C2831A35710_08B633E7_86E9B.png",
       "poster_urls": [
@@ -151,8 +151,8 @@
       ],
       "source_url": "https://law.xtu.edu.cn/info/1094/8249.htm",
       "is_review": false,
-      "time_source": "UNKNOWN",
-      "parse_confidence": "low"
+      "time_source": "POSTER_VISION",
+      "parse_confidence": "high"
     },
     {
       "id": "xtu_law_8206",
@@ -161,8 +161,8 @@
       "series": "韶风法学名家讲坛 2026年第81期",
       "speaker": "李晟",
       "publish_date": "2026-11-30",
-      "event_time": "",
-      "location": "",
+      "event_time": "2026-12-02 19:30",
+      "location": "法学楼西附二楼模拟法庭",
       "meeting_id": "",
       "poster_url": "https://law.xtu.edu.cn/__local/5/A7/75/2622002EE064DF086456EA47EE7_6E1B84EB_8146B.png",
       "poster_urls": [
@@ -170,8 +170,8 @@
       ],
       "source_url": "https://law.xtu.edu.cn/info/1094/8206.htm",
       "is_review": false,
-      "time_source": "UNKNOWN",
-      "parse_confidence": "low"
+      "time_source": "POSTER_VISION",
+      "parse_confidence": "high"
     },
     {
       "id": "xtu_law_8205",
@@ -180,8 +180,8 @@
       "series": "韶风法学名家讲坛 2026年第82期",
       "speaker": "刘志远",
       "publish_date": "2026-11-30",
-      "event_time": "",
-      "location": "",
+      "event_time": "2026-12-04 14:30",
+      "location": "法学楼东附一楼会议室",
       "meeting_id": "",
       "poster_url": "https://law.xtu.edu.cn/__local/F/A7/DC/847584B4001D13D22E1989A6711_E3132945_90240.png",
       "poster_urls": [
@@ -189,8 +189,8 @@
       ],
       "source_url": "https://law.xtu.edu.cn/info/1094/8205.htm",
       "is_review": false,
-      "time_source": "UNKNOWN",
-      "parse_confidence": "low"
+      "time_source": "POSTER_VISION",
+      "parse_confidence": "high"
     },
     {
       "id": "xtu_law_8193",
@@ -199,8 +199,8 @@
       "series": "韶风法学名家讲坛 2026年第83期",
       "speaker": "时延安",
       "publish_date": "2026-11-26",
-      "event_time": "",
-      "location": "",
+      "event_time": "2026-12-08 19:30",
+      "location": "法学楼东附一楼会议室",
       "meeting_id": "",
       "poster_url": "https://law.xtu.edu.cn/__local/3/2B/9F/CB7CAE3E421A85ADDF3D0E05DB4_7CE145BB_88090.png",
       "poster_urls": [
@@ -208,8 +208,8 @@
       ],
       "source_url": "https://law.xtu.edu.cn/info/1094/8193.htm",
       "is_review": false,
-      "time_source": "UNKNOWN",
-      "parse_confidence": "low"
+      "time_source": "POSTER_VISION",
+      "parse_confidence": "high"
     },
     {
       "id": "xtu_law_8192",
@@ -218,8 +218,8 @@
       "series": "韶风法学名家讲坛 2026年第80期",
       "speaker": "吴洪淇",
       "publish_date": "2026-11-26",
-      "event_time": "",
-      "location": "",
+      "event_time": "2026-12-01 19:30",
+      "location": "法学楼九楼阳光房",
       "meeting_id": "",
       "poster_url": "https://law.xtu.edu.cn/__local/E/1C/08/06C870776E86CD92201D9A6045F_351BC715_83BE3.png",
       "poster_urls": [
@@ -227,8 +227,8 @@
       ],
       "source_url": "https://law.xtu.edu.cn/info/1094/8192.htm",
       "is_review": false,
-      "time_source": "UNKNOWN",
-      "parse_confidence": "low"
+      "time_source": "POSTER_VISION",
+      "parse_confidence": "high"
     },
     {
       "id": "xtu_law_8191",
@@ -237,8 +237,8 @@
       "series": "韶风法学名家讲坛 2026年第79期",
       "speaker": "施鹏鹏",
       "publish_date": "2026-11-26",
-      "event_time": "",
-      "location": "",
+      "event_time": "2026-11-28 19:30",
+      "location": "法学楼九楼阳光房",
       "meeting_id": "",
       "poster_url": "https://law.xtu.edu.cn/__local/2/13/EA/99DB75642DD0022460F971BA9AC_D6B9C8DB_8A197.png",
       "poster_urls": [
@@ -246,15 +246,15 @@
       ],
       "source_url": "https://law.xtu.edu.cn/info/1094/8191.htm",
       "is_review": false,
-      "time_source": "UNKNOWN",
-      "parse_confidence": "low"
+      "time_source": "POSTER_VISION",
+      "parse_confidence": "high"
     },
     {
       "id": "xtu_law_8178",
       "title": "2026年第76-78期 孙长永",
       "raw_title": "【韶风法学名家讲坛】2026年第76-78期 孙长永",
       "series": "韶风法学名家讲坛",
-      "speaker": "",
+      "speaker": "孙长永",
       "publish_date": "2026-11-23",
       "event_time": "",
       "location": "",
@@ -276,8 +276,8 @@
       "series": "韶风法学名家讲坛 2026年第74期",
       "speaker": "侯利阳",
       "publish_date": "2026-11-20",
-      "event_time": "",
-      "location": "",
+      "event_time": "2026-11-23 14:30",
+      "location": "法学楼东附一楼会议室",
       "meeting_id": "",
       "poster_url": "https://law.xtu.edu.cn/__local/0/48/37/0959C14C30901C4293A3C5BAD1B_4AD53CE1_7F860.png",
       "poster_urls": [
@@ -285,8 +285,8 @@
       ],
       "source_url": "https://law.xtu.edu.cn/info/1094/8165.htm",
       "is_review": false,
-      "time_source": "UNKNOWN",
-      "parse_confidence": "low"
+      "time_source": "POSTER_VISION",
+      "parse_confidence": "high"
     },
     {
       "id": "xtu_law_8154",
@@ -295,8 +295,8 @@
       "series": "韶风法学名家讲坛 2026年第75期",
       "speaker": "贺欣",
       "publish_date": "2026-11-17",
-      "event_time": "",
-      "location": "",
+      "event_time": "2026-11-26 15:30",
+      "location": "法学楼西附一楼报告厅",
       "meeting_id": "",
       "poster_url": "https://law.xtu.edu.cn/__local/6/96/69/78056068308EFCA0D2CF3B29490_872B678B_7DE67.png",
       "poster_urls": [
@@ -304,18 +304,18 @@
       ],
       "source_url": "https://law.xtu.edu.cn/info/1094/8154.htm",
       "is_review": false,
-      "time_source": "UNKNOWN",
-      "parse_confidence": "low"
+      "time_source": "POSTER_VISION",
+      "parse_confidence": "high"
     },
     {
       "id": "xtu_law_8130",
       "title": "2026年第70-71期 叶必丰",
       "raw_title": "【韶风法学名家讲坛】2026年第70-71期 叶必丰",
       "series": "韶风法学名家讲坛",
-      "speaker": "",
+      "speaker": "叶必丰",
       "publish_date": "2026-11-11",
-      "event_time": "",
-      "location": "",
+      "event_time": "2026-11-11 19:30",
+      "location": "法学楼东附一楼会议室",
       "meeting_id": "",
       "poster_url": "https://law.xtu.edu.cn/__local/2/71/9B/BBCA36FACC1BD9F779DE6891DCC_5CDF95BE_83582.png",
       "poster_urls": [
@@ -324,8 +324,8 @@
       ],
       "source_url": "https://law.xtu.edu.cn/info/1094/8130.htm",
       "is_review": false,
-      "time_source": "UNKNOWN",
-      "parse_confidence": "low"
+      "time_source": "POSTER_VISION",
+      "parse_confidence": "high"
     },
     {
       "id": "xtu_law_8129",
@@ -334,8 +334,8 @@
       "series": "韶风法学名家讲坛 2026年第73期",
       "speaker": "范进学",
       "publish_date": "2026-11-11",
-      "event_time": "",
-      "location": "",
+      "event_time": "2026-11-14 09:00",
+      "location": "法学楼主楼9楼阳光房",
       "meeting_id": "",
       "poster_url": "https://law.xtu.edu.cn/__local/4/3D/DE/87671875A1C28B6F8F5472BB383_B96B760F_8B5AC.png",
       "poster_urls": [
@@ -343,8 +343,8 @@
       ],
       "source_url": "https://law.xtu.edu.cn/info/1094/8129.htm",
       "is_review": false,
-      "time_source": "UNKNOWN",
-      "parse_confidence": "low"
+      "time_source": "POSTER_VISION",
+      "parse_confidence": "high"
     },
     {
       "id": "xtu_law_8092",
@@ -353,8 +353,8 @@
       "series": "韶风法学名家讲坛 2026年第72期",
       "speaker": "方新军",
       "publish_date": "2026-11-04",
-      "event_time": "",
-      "location": "",
+      "event_time": "2026-11-12 19:30",
+      "location": "法学楼东附一楼会议室",
       "meeting_id": "",
       "poster_url": "https://law.xtu.edu.cn/__local/C/62/07/5CCB08AA0CCBA5A4483D5EB7F05_86985DB9_967E9.png",
       "poster_urls": [
@@ -362,8 +362,8 @@
       ],
       "source_url": "https://law.xtu.edu.cn/info/1094/8092.htm",
       "is_review": false,
-      "time_source": "UNKNOWN",
-      "parse_confidence": "low"
+      "time_source": "POSTER_VISION",
+      "parse_confidence": "high"
     },
     {
       "id": "xtu_law_8090",
@@ -372,8 +372,8 @@
       "series": "韶风法学名家讲坛 2026年第69期",
       "speaker": "江必新",
       "publish_date": "2026-11-04",
-      "event_time": "",
-      "location": "",
+      "event_time": "2026-11-08 14:30",
+      "location": "法学楼西附二楼模拟法庭",
       "meeting_id": "",
       "poster_url": "https://law.xtu.edu.cn/__local/0/FE/87/212202AB159FD10F0797B3DCEC2_9245F80D_7D906.png",
       "poster_urls": [
@@ -381,8 +381,8 @@
       ],
       "source_url": "https://law.xtu.edu.cn/info/1094/8090.htm",
       "is_review": false,
-      "time_source": "UNKNOWN",
-      "parse_confidence": "low"
+      "time_source": "POSTER_VISION",
+      "parse_confidence": "high"
     }
   ]
 }

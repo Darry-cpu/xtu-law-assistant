@@ -52,7 +52,7 @@ if (typeof net.setDefaultAutoSelectFamilyAttemptTimeout === 'function') {
   net.setDefaultAutoSelectFamilyAttemptTimeout(5000);
 }
 
-const APP_VERSION = app.getVersion() || '1.3.0';
+const APP_VERSION = app.getVersion() || '1.4.0';
 const IS_DEV = Boolean(process.env.VITE_DEV_SERVER_URL);
 
 let mainWindow: BrowserWindow | null = null;

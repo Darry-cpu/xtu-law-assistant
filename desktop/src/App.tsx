@@ -25,7 +25,7 @@ import { SettingsPage } from './pages/SettingsPage';
 
 export const App: React.FC = () => {
   const [bundle, setBundle] = useState<AppStateBundle>({
-    versionName: '1.3.0',
+    versionName: '1.4.0',
     lectures: [],
     cfps: [],
     goals: [],
