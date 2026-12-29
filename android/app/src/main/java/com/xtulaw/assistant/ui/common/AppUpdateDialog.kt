@@ -287,10 +287,14 @@ fun AppUpdateModalDialog(
                                     )
                                 }
 
-                                val detailBytes = if (prog.totalBytes > 0L) {
-                                    "${AppUpdateManager.formatBytes(prog.downloadedBytes)} / ${AppUpdateManager.formatBytes(prog.totalBytes)}"
-                                } else {
-                                    "已下载 ${AppUpdateManager.formatBytes(prog.downloadedBytes)}"
+                                val speedStr = AppUpdateManager.formatSpeed(prog.speedBytesPerSec)
+                                val detailBytes = buildString {
+                                    if (prog.totalBytes > 0L) {
+                                        append("${AppUpdateManager.formatBytes(prog.downloadedBytes)} / ${AppUpdateManager.formatBytes(prog.totalBytes)}")
+                                    } else {
+                                        append("已下载 ${AppUpdateManager.formatBytes(prog.downloadedBytes)}")
+                                    }
+                                    if (speedStr.isNotEmpty()) append(" · $speedStr")
                                 }
                                 Text(
                                     text = detailBytes,
@@ -390,9 +394,10 @@ fun AppUpdateModalDialog(
                                     Spacer(Modifier.width(6.dp))
                                     Text("重试下载")
                                 }
-                                if (info.releasePageUrl.isNotBlank()) {
+                                val browserUrl = AppUpdateManager.preferredBrowserDownloadUrl(info)
+                                if (browserUrl.isNotBlank()) {
                                     OutlinedButton(
-                                        onClick = { SystemIntents.openUrl(context, info.releasePageUrl) },
+                                        onClick = { SystemIntents.openUrl(context, browserUrl) },
                                         shape = CircleShape,
                                         modifier = Modifier
                                             .weight(1f)
@@ -400,7 +405,7 @@ fun AppUpdateModalDialog(
                                     ) {
                                         Icon(Icons.Default.OpenInBrowser, null, Modifier.size(16.dp))
                                         Spacer(Modifier.width(4.dp))
-                                        Text("浏览器下载")
+                                        Text("浏览器加速下")
                                     }
                                 }
                             }

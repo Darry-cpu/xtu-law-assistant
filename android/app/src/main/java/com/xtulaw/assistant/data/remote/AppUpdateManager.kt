@@ -24,7 +24,8 @@ data class AppUpdateInfo(
 data class DownloadProgress(
     val downloadedBytes: Long,
     val totalBytes: Long,
-    val sourceLabel: String = ""
+    val sourceLabel: String = "",
+    val speedBytesPerSec: Long = 0L
 ) {
     val fraction: Float
         get() = if (totalBytes > 0L) (downloadedBytes.toFloat() / totalBytes.toFloat()).coerceIn(0f, 1f) else -1f
@@ -34,16 +35,18 @@ data class DownloadProgress(
 }
 
 /**
- * 应用内自动检查更新与 APK 下载引擎：
- * 1. 优先查询 GitHub Releases Latest API，国内受限时自动回退到多级 CDN 镜像的 data/latest-release.json；
- * 2. 语义化版本比对（支持 v1.0.1 vs 1.0.0 / 1.10.0 vs 1.2.0）；
- * 3. 自动下载 APK 并内置国内加速镜像回退链，写入前强制校验 APK (ZIP) 魔数 `PK\x03\x04` 防止误存报错网页；
- * 4. 实时回调下载进度，支持中途随时取消并清理临时文件。
+ * 应用内自动检查更新与 APK 高速下载引擎（专为中国大陆网络深度优化）：
+ * 1. 版本检测优先查 GitHub Releases API，校园网 NAT 限流或直连超时时自动切国内镜像拉取 data/latest-release.json；
+ * 2. 下载链路优先走实测通畅的国内高速镜像（gh-proxy.org → hk.gh-proxy.org → gh-proxy.com → wget.la → ghproxy.net → GitHub 官方兜底）；
+ * 3. 内置低速自动熔断切线（预热 4.5 秒后若连续低于 60 KB/s 自动无缝切换下一高速节点）；
+ * 4. 落盘前强制校验 APK (ZIP) 魔数 `PK\x03\x04`，杜绝镜像返回异常网页导致解析包失败。
  */
 object AppUpdateManager {
 
-    private const val USER_AGENT = "XTU-Law-Assistant-Updater/1.0"
+    private const val USER_AGENT = "XTU-Law-Assistant-Updater/1.1"
     private const val MIN_VALID_APK_BYTES = 256 * 1024L
+    private const val SLOW_SPEED_WARMUP_MS = 4_500L
+    private const val SLOW_SPEED_THRESHOLD_BPS = 60 * 1024L // 60 KB/s 低速熔断阈值
 
     fun normalizeVersion(raw: String): String =
         raw.trim().removePrefix("v").removePrefix("V").substringBefore('-').substringBefore('+').trim()
@@ -116,32 +119,56 @@ object AppUpdateManager {
         val cleanSlug = repoSlug.trim().removePrefix("https://github.com/").trim('/')
         if (!cleanSlug.contains('/')) return null
 
-        // 1. 优先查 GitHub Releases API
+        // 1. 优先查 GitHub Releases API（超时缩短至 7 秒，避免国内校园网久等）
         val apiUrl = "https://api.github.com/repos/$cleanSlug/releases/latest"
-        val apiText = httpGetGitHubJson(apiUrl, timeoutMs = 10_000)
+        val apiText = httpGetGitHubJson(apiUrl, timeoutMs = 7_000)
         if (!apiText.isNullOrBlank()) {
             return parseReleaseJson(apiText, currentVersion)
         }
 
-        // 2. 兜底查国内多级 CDN 镜像的 data/latest-release.json
-        val mirrors = JsonSyncClient.buildMirrorUrls(cleanSlug, "data/latest-release.json")
-        for (mirrorUrl in mirrors) {
-            val text = JsonSyncClient.httpGetText(JsonSyncClient.bustUrl(mirrorUrl), timeoutMs = 8_000) ?: continue
+        // 2. 兜底查国内高速代理与多级 CDN 镜像的 data/latest-release.json（免受校园网共享 IP 的 GitHub API 60次/小时限流）
+        val mirrorUrls = buildList {
+            add("https://gh-proxy.org/https://raw.githubusercontent.com/$cleanSlug/main/data/latest-release.json")
+            add("https://hk.gh-proxy.org/https://raw.githubusercontent.com/$cleanSlug/main/data/latest-release.json")
+            addAll(JsonSyncClient.buildMirrorUrls(cleanSlug, "data/latest-release.json"))
+        }
+        for (mirrorUrl in mirrorUrls) {
+            val text = JsonSyncClient.httpGetText(JsonSyncClient.bustUrl(mirrorUrl), timeoutMs = 6_000) ?: continue
             val parsed = parseReleaseJson(text, currentVersion)
             if (parsed != null) return parsed
         }
         return null
     }
 
+    /**
+     * 中国大陆优先的 APK 下载加速路由链：
+     * 对 GitHub Release 直链自动优先走实测毫秒级响应的国内加速镜像，最后保留 GitHub 官方源兜底。
+     */
     fun buildDownloadCandidates(downloadUrl: String): List<Pair<String, String>> {
         val clean = downloadUrl.trim()
         if (clean.isBlank()) return emptyList()
-        val list = mutableListOf("官方直连" to clean)
         if (clean.startsWith("https://github.com/", ignoreCase = true)) {
-            list.add("国内镜像 1" to "https://gh-proxy.com/$clean")
-            list.add("国内镜像 2" to "https://ghfast.top/$clean")
+            return listOf(
+                "国内高速镜像 1" to "https://gh-proxy.org/$clean",
+                "国内高速镜像 2" to "https://hk.gh-proxy.org/$clean",
+                "国内高速镜像 3" to "https://gh-proxy.com/$clean",
+                "国内高速镜像 4" to "https://wget.la/$clean",
+                "国内高速镜像 5" to "https://ghproxy.net/$clean",
+                "GitHub 官方源" to clean
+            )
         }
-        return list
+        return listOf("高速直连" to clean)
+    }
+
+    /**
+     * 供「浏览器下载」按钮使用：若为 GitHub 链接自动拼上首选国内高速镜像，避免浏览器点开卡慢
+     */
+    fun preferredBrowserDownloadUrl(info: AppUpdateInfo): String {
+        val raw = info.downloadUrl.trim()
+        if (raw.startsWith("https://github.com/", ignoreCase = true)) {
+            return "https://gh-proxy.org/$raw"
+        }
+        return raw.ifBlank { info.releasePageUrl }
     }
 
     /**
@@ -159,7 +186,7 @@ object AppUpdateManager {
         // 若本地已有同版本且校验通过的缓存包，直接复用秒装
         if (isValidApkFile(targetFile, updateInfo.apkSizeBytes)) {
             val sz = targetFile.length()
-            onProgress(DownloadProgress(sz, sz, "本地已缓存"))
+            onProgress(DownloadProgress(sz, sz, "本地已缓存", 0L))
             return targetFile
         }
 
@@ -171,8 +198,9 @@ object AppUpdateManager {
         val candidates = buildDownloadCandidates(updateInfo.downloadUrl)
         var lastError: String? = null
 
-        for ((label, candidateUrl) in candidates) {
+        candidates.forEachIndexed { idx, (label, candidateUrl) ->
             currentCoroutineContext().ensureActive()
+            val hasMoreMirrors = idx < candidates.lastIndex
             val tmpFile = File(updateDir, "${targetFile.name}.part")
             runCatching { tmpFile.delete() }
 
@@ -182,12 +210,13 @@ object AppUpdateManager {
                     sourceLabel = label,
                     expectedSize = updateInfo.apkSizeBytes,
                     destFile = tmpFile,
+                    enforceSpeedGuard = hasMoreMirrors,
                     onProgress = onProgress
                 )
                 if (!isValidApkFile(tmpFile, expectedMinSize = MIN_VALID_APK_BYTES)) {
                     tmpFile.delete()
                     lastError = "$label 返回的文件不是有效 APK 安装包"
-                    continue
+                    return@forEachIndexed
                 }
                 if (targetFile.exists()) targetFile.delete()
                 if (!tmpFile.renameTo(targetFile)) {
@@ -204,7 +233,7 @@ object AppUpdateManager {
             }
         }
 
-        throw IllegalStateException(lastError ?: "安装包下载失败，请检查网络或前往 GitHub 手动下载")
+        throw IllegalStateException(lastError ?: "安装包下载失败，请检查网络或点「浏览器加速下载」")
     }
 
     private suspend fun streamDownloadSingle(
@@ -212,12 +241,13 @@ object AppUpdateManager {
         sourceLabel: String,
         expectedSize: Long,
         destFile: File,
+        enforceSpeedGuard: Boolean,
         onProgress: (DownloadProgress) -> Unit
     ) {
         val conn = (URL(urlStr).openConnection() as HttpURLConnection).apply {
             requestMethod = "GET"
-            connectTimeout = 10_000
-            readTimeout = 20_000
+            connectTimeout = if (enforceSpeedGuard) 7_000 else 12_000
+            readTimeout = if (enforceSpeedGuard) 10_000 else 20_000
             instanceFollowRedirects = true
             setRequestProperty("User-Agent", USER_AGENT)
             setRequestProperty("Accept", "application/vnd.android.package-archive, application/octet-stream, */*")
@@ -230,13 +260,17 @@ object AppUpdateManager {
             val headerLen = conn.contentLengthLong
             val totalBytes = if (headerLen > 0L) headerLen else expectedSize
             var downloaded = 0L
-            var lastEmitMs = 0L
+            val startMs = System.currentTimeMillis()
+            var lastEmitMs = startMs
+            var windowStartMs = startMs
+            var windowStartBytes = 0L
+            var currentSpeedBps = 0L
 
-            onProgress(DownloadProgress(0L, totalBytes, sourceLabel))
+            onProgress(DownloadProgress(0L, totalBytes, sourceLabel, 0L))
 
-            conn.inputStream.buffered(16 * 1024).use { input ->
-                FileOutputStream(destFile).buffered(16 * 1024).use { output ->
-                    val buffer = ByteArray(16 * 1024)
+            conn.inputStream.buffered(32 * 1024).use { input ->
+                FileOutputStream(destFile).buffered(32 * 1024).use { output ->
+                    val buffer = ByteArray(32 * 1024)
                     while (true) {
                         currentCoroutineContext().ensureActive()
                         val read = input.read(buffer)
@@ -244,15 +278,34 @@ object AppUpdateManager {
                         output.write(buffer, 0, read)
                         downloaded += read
                         val now = System.currentTimeMillis()
-                        if (now - lastEmitMs >= 100L) {
+
+                        // 每 1 秒滚动测算瞬时下载速率
+                        val windowElapsed = now - windowStartMs
+                        if (windowElapsed >= 1_000L) {
+                            currentSpeedBps = ((downloaded - windowStartBytes) * 1000L) / windowElapsed
+                            windowStartMs = now
+                            windowStartBytes = downloaded
+
+                            // 低速自动熔断：若还有其他备用高速镜像，预热 4.5 秒后仍低于 60 KB/s 自动秒切下一线路
+                            if (enforceSpeedGuard && (now - startMs) >= SLOW_SPEED_WARMUP_MS) {
+                                val avgSpeedBps = (downloaded * 1000L) / (now - startMs).coerceAtLeast(1L)
+                                if (currentSpeedBps < SLOW_SPEED_THRESHOLD_BPS && avgSpeedBps < SLOW_SPEED_THRESHOLD_BPS) {
+                                    throw IllegalStateException("当前节点速率较慢（${formatSpeed(currentSpeedBps)}），自动切换下一高速镜像")
+                                }
+                            }
+                        }
+
+                        if (now - lastEmitMs >= 120L) {
                             lastEmitMs = now
-                            onProgress(DownloadProgress(downloaded, totalBytes, sourceLabel))
+                            onProgress(DownloadProgress(downloaded, totalBytes, sourceLabel, currentSpeedBps))
                         }
                     }
                     output.flush()
                 }
             }
-            onProgress(DownloadProgress(downloaded, if (totalBytes > 0) totalBytes else downloaded, sourceLabel))
+            val totalElapsed = (System.currentTimeMillis() - startMs).coerceAtLeast(1L)
+            val finalSpeed = (downloaded * 1000L) / totalElapsed
+            onProgress(DownloadProgress(downloaded, if (totalBytes > 0) totalBytes else downloaded, sourceLabel, finalSpeed))
         } finally {
             conn.disconnect()
         }
@@ -309,5 +362,12 @@ object AppUpdateManager {
         val mb = bytes / (1024.0 * 1024.0)
         return if (mb >= 1.0) String.format(java.util.Locale.US, "%.1f MB", mb)
         else String.format(java.util.Locale.US, "%.0f KB", bytes / 1024.0)
+    }
+
+    fun formatSpeed(bytesPerSec: Long): String {
+        if (bytesPerSec <= 0L) return ""
+        val mb = bytesPerSec / (1024.0 * 1024.0)
+        return if (mb >= 1.0) String.format(java.util.Locale.US, "%.1f MB/s", mb)
+        else String.format(java.util.Locale.US, "%.0f KB/s", bytesPerSec / 1024.0)
     }
 }

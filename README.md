@@ -17,6 +17,16 @@
 
 ---
 
+## 📥 立即下载安装（中国大陆高速直连）
+
+- **国内高速镜像 1（推荐，免梯子秒下）**：[点击下载 v1.1 APK](https://gh-proxy.org/https://github.com/Darry-cpu/xtu-law-assistant/releases/download/v1.1/xtu-law-assistant.apk)
+- **国内高速镜像 2（香港节点备用）**：[点击下载 v1.1 APK](https://hk.gh-proxy.org/https://github.com/Darry-cpu/xtu-law-assistant/releases/download/v1.1/xtu-law-assistant.apk)
+- **GitHub Releases 官方发布页**：[查看全部历史版本](https://github.com/Darry-cpu/xtu-law-assistant/releases)
+
+> App 内置自动更新弹窗同样默认**优先走中国大陆高速镜像**（并内置 5 条实测镜像低速自动熔断切线 + APK 文件头校验），装好后后续升级一键秒下！
+
+---
+
 ## ✨ 界面预览（手机浅色 · 平板深色自适应）
 
 <div align="center">

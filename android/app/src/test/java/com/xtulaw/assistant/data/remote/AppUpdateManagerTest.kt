@@ -64,14 +64,23 @@ class AppUpdateManagerTest {
     }
 
     @Test
-    fun downloadCandidatesIncludeChinaMirrorsForGithubUrls() {
-        val candidates = AppUpdateManager.buildDownloadCandidates(
-            "https://github.com/Darry-cpu/xtu-law-assistant/releases/download/v1.1.0/xtu-law-assistant.apk"
-        )
-        assertEquals(3, candidates.size)
-        assertEquals("官方直连", candidates[0].first)
-        assertTrue(candidates[1].second.contains("gh-proxy.com"))
-        assertTrue(candidates[2].second.contains("ghfast.top"))
+    fun downloadCandidatesPrioritizeChinaMirrorsBeforeGithubDirect() {
+        val rawUrl = "https://github.com/Darry-cpu/xtu-law-assistant/releases/download/v1.1/xtu-law-assistant.apk"
+        val candidates = AppUpdateManager.buildDownloadCandidates(rawUrl)
+        assertEquals(6, candidates.size)
+        assertEquals("国内高速镜像 1", candidates[0].first)
+        assertTrue(candidates[0].second.startsWith("https://gh-proxy.org/"))
+        assertTrue(candidates[1].second.startsWith("https://hk.gh-proxy.org/"))
+        assertTrue(candidates[2].second.startsWith("https://gh-proxy.com/"))
+        assertTrue(candidates[3].second.startsWith("https://wget.la/"))
+        assertTrue(candidates[4].second.startsWith("https://ghproxy.net/"))
+        assertEquals("GitHub 官方源", candidates[5].first)
+        assertEquals(rawUrl, candidates[5].second)
+
+        val info = AppUpdateInfo("1.1", "v1.1", "v1.1", "", rawUrl, "")
+        assertTrue(AppUpdateManager.preferredBrowserDownloadUrl(info).startsWith("https://gh-proxy.org/"))
+        assertEquals("2.5 MB/s", AppUpdateManager.formatSpeed((2.5 * 1024 * 1024).toLong()))
+        assertEquals("512 KB/s", AppUpdateManager.formatSpeed(512 * 1024L))
     }
 
     @Test
