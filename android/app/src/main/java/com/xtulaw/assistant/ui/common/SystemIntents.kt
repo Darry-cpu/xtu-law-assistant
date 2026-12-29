@@ -1,6 +1,7 @@
 package com.xtulaw.assistant.ui.common
 
 import android.content.ClipData
+import android.content.ClipDescription
 import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
@@ -27,8 +28,22 @@ object SystemIntents {
         cm.setPrimaryClip(ClipData.newPlainText(label, text))
     }
 
+    /**
+     * 轻量探测剪贴板是否含文本（Android 12+ 仅读 MIME 描述，不触发系统「已读取剪贴板」弹窗）
+     */
+    fun hasClipboardText(context: Context): Boolean {
+        return runCatching {
+            val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+            if (!cm.hasPrimaryClip()) return false
+            val desc = cm.primaryClipDescription ?: return false
+            desc.hasMimeType(ClipDescription.MIMETYPE_TEXT_PLAIN) ||
+                desc.hasMimeType(ClipDescription.MIMETYPE_TEXT_HTML)
+        }.getOrDefault(false)
+    }
+
     fun readClipboardText(context: Context): String {
         return runCatching {
+            if (!hasClipboardText(context)) return ""
             val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
             val clip = cm.primaryClip ?: return ""
             if (clip.itemCount <= 0) return ""

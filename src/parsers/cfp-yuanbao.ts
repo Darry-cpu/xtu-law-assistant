@@ -262,9 +262,9 @@ async function extractCfpWithLlm(
     return fallbackExtractCfp(hit, detailText);
   }
   const prompt = [
-    '你是法学征文信息清洗助手。请判断下面网页是否为真实有效的法学学术会议、期刊或比赛征文通知。',
-    '若为商业广告、无关新闻、培训班招生或旧闻总结，输出 {"valid": false}。',
-    '若有效，只输出合法 JSON：',
+    '你是法学学术征文信息严格清洗助手。请判断下面网页是否为【正在征稿的法学学术论文征文、法学期刊征稿、高校法学论文大赛或法学学术年会/论坛征文通知】。',
+    '严格剔除以下非学术征文内容，命中任意一项必须输出 {"valid": false}：获奖名单/评审结果公示、政府“法治为民办实事/金点子/普法意见”公开征集、招标采购、招聘、商业广告、培训招生、会议新闻回顾或旧闻总结。',
+    '若确为有效学术征文，只输出合法 JSON：',
     '{"valid":true,"title":"","category":"会议|期刊|比赛","organizer":"","discipline_tags":["民商法"],"deadline":"YYYY-MM-DD 或 null","email":"","requirements":"简要字数/格式/投稿要求（100字内）"}',
     '强制要求：截稿日期若原文未明确写明必须填 null，严禁编造！',
     `标题：${hit.title}`,
@@ -365,13 +365,29 @@ export async function syncLawCfps(
     await sleep(config.request_delay_ms);
   }
 
+  // 增量跳过已入库 URL 与明显非学术噪声（如获奖公示、政府民意/金点子征集），仅对新发现的学术征文抓正文与大模型清洗，并启用 4 并发大幅缩短 GitHub Actions 耗时
+  const noiseTitleRe = /(?:获奖名单|获奖公示|评审结果|入围名单|金点子|为民办实事|民意征集|立法意见|普法工作建议|中标公告|招标公告)/;
+  const existingUrls = new Set(existing.items.map((item) => normalizeUrl(item.source_url)));
+  const newHits = [...hitsByUrl.values()].filter(
+    (hit) => !existingUrls.has(normalizeUrl(hit.url)) && !noiseTitleRe.test(hit.title)
+  );
   const incoming: CfpItem[] = [];
-  for (const hit of hitsByUrl.values()) {
-    const detailText = hit.content.slice(0, config.fetch_detail_max_chars) || await fetchDetailText(hit.url, config.fetch_detail_max_chars);
-    const item = await extractCfpWithLlm(hit, detailText, config);
-    if (item) incoming.push(item);
-    await sleep(200);
+  const concurrency = 4;
+  let cursor = 0;
+
+  async function worker(): Promise<void> {
+    while (cursor < newHits.length) {
+      const hit = newHits[cursor++];
+      const detailText =
+        hit.content.slice(0, config.fetch_detail_max_chars) ||
+        (await fetchDetailText(hit.url, config.fetch_detail_max_chars));
+      const item = await extractCfpWithLlm(hit, detailText, config);
+      if (item) incoming.push(item);
+      await sleep(150);
+    }
   }
+
+  await Promise.all(Array.from({ length: Math.min(concurrency, newHits.length) }, () => worker()));
 
   const merged = mergeAndPruneCfps(
     existing.items,

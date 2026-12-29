@@ -98,6 +98,9 @@ class AppUpdateManagerTest {
             zipBytes[3] = 0x04
             realZip.writeBytes(zipBytes)
             assertTrue(AppUpdateManager.isValidApkFile(realZip))
+            // 校验中途断流导致的不完整安装包必须被拦截拒绝
+            assertFalse(AppUpdateManager.isValidApkFile(realZip, expectedSize = 1_000_000L))
+            assertTrue(AppUpdateManager.isValidApkFile(realZip, expectedSize = 310_000L))
         } finally {
             fakeHtml.delete()
             realZip.delete()

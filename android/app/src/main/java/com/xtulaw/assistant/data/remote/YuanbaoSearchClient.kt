@@ -83,8 +83,11 @@ object YuanbaoSearchClient {
                 val cleanUrl = page.url.trim().substringBefore('#').trimEnd('/')
                 if (cleanUrl.isBlank() || !seenUrls.add(cleanUrl)) continue
 
-                // 先快速过滤非征文噪声，避免无谓的网页抓取与 AI 调用
+                // 先快速过滤非征文噪声（含获奖公示、政府民意/金点子征集等非学术内容），避免无谓网页抓取与 AI 调用
                 if (!Regex("(?:征文|征稿|约稿|选题|论文|年会|论坛|大赛)").containsMatchIn(page.title + page.snippet)) {
+                    continue
+                }
+                if (Regex("(?:获奖名单|获奖公示|评审结果|入围名单|金点子|为民办实事|民意征集|立法意见|普法工作建议|中标公告|招标公告)").containsMatchIn(page.title)) {
                     continue
                 }
 

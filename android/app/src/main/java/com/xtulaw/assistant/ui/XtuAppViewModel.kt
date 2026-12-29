@@ -12,6 +12,7 @@ import com.xtulaw.assistant.data.local.CachedLectureEntity
 import com.xtulaw.assistant.data.local.CfpWithState
 import com.xtulaw.assistant.data.local.LectureCheckinEntity
 import com.xtulaw.assistant.data.local.LectureWithState
+import com.xtulaw.assistant.data.local.SharedApiConfig
 import com.xtulaw.assistant.data.local.TrackStatus
 import com.xtulaw.assistant.data.remote.AppUpdateInfo
 import com.xtulaw.assistant.data.remote.DownloadProgress
@@ -103,8 +104,17 @@ class XtuAppViewModel(application: Application) : AndroidViewModel(application) 
     private val _showOnboarding = MutableStateFlow(false)
     val showOnboarding: StateFlow<Boolean> = _showOnboarding.asStateFlow()
 
-    private val _isSyncing = MutableStateFlow(false)
-    val isSyncing: StateFlow<Boolean> = _isSyncing.asStateFlow()
+    private val _isSyncingLectures = MutableStateFlow(false)
+    val isSyncingLectures: StateFlow<Boolean> = _isSyncingLectures.asStateFlow()
+
+    private val _lastLecturesRefreshOk = MutableStateFlow(true)
+    val lastLecturesRefreshOk: StateFlow<Boolean> = _lastLecturesRefreshOk.asStateFlow()
+
+    private val _isSyncingCfps = MutableStateFlow(false)
+    val isSyncingCfps: StateFlow<Boolean> = _isSyncingCfps.asStateFlow()
+
+    private val _lastCfpsRefreshOk = MutableStateFlow(true)
+    val lastCfpsRefreshOk: StateFlow<Boolean> = _lastCfpsRefreshOk.asStateFlow()
 
     private val _busyCount = MutableStateFlow(0)
     private val _isBusy = MutableStateFlow(false)
@@ -169,9 +179,38 @@ class XtuAppViewModel(application: Application) : AndroidViewModel(application) 
             if (!cur.onboardingCompleted) {
                 _showOnboarding.value = true
             } else {
+                // 打开应用后自动静默刷新一次最新讲座与云端征文，保证每次打开都是最新内容
+                launch { autoRefreshOnLaunch() }
                 delay(1_200L)
                 checkForAppUpdate(manual = false)
             }
+        }
+    }
+
+    /**
+     * 打开应用后的自动静默刷新：
+     * - 同步最新湘大法学讲座与云端征文，不打扰离线用户；
+     * - 若用户配置了元宝搜索且距上次同步已超过 2 小时，也顺带轻刷新一次征文（避免频繁冷启动浪费免费额度）。
+     */
+    private suspend fun autoRefreshOnLaunch() {
+        if (_isSyncingLectures.value) return
+        val startedAt = System.currentTimeMillis()
+        _isSyncingLectures.value = true
+        try {
+            val prevSyncMs = repo.settingsStore.currentSettings().lastSyncTimeMs
+            val msg = repo.syncData(preferDirectWebsite = false)
+            val curSettings = repo.settingsStore.currentSettings()
+            if (curSettings.yuanbaoApiKey.isNotBlank() && System.currentTimeMillis() - prevSyncMs >= 2 * 3600_000L) {
+                runCatching { repo.syncCfpsWithYuanbaoOrMirror() }
+            }
+            val elapsed = System.currentTimeMillis() - startedAt
+            if (elapsed < 420L) delay(420L - elapsed)
+            _lastLecturesRefreshOk.value = msg.startsWith("同步成功")
+        } catch (_: Exception) {
+            // 启动自动刷新遇离线静默忽略，展示本地 Room 离线快照，且不显示伪完成提示
+            _lastLecturesRefreshOk.value = false
+        } finally {
+            _isSyncingLectures.value = false
         }
     }
 
@@ -286,6 +325,7 @@ class XtuAppViewModel(application: Application) : AndroidViewModel(application) 
         _showOnboarding.value = false
         viewModelScope.launch {
             repo.settingsStore.setOnboardingCompleted(true)
+            launch { autoRefreshOnLaunch() }
         }
         if (jumpToApiConfig) {
             openSettings(open = true, jumpToApiConfig = true)
@@ -326,17 +366,22 @@ class XtuAppViewModel(application: Application) : AndroidViewModel(application) 
         else -> ToastTone.INFO
     }
 
-    fun syncNow(preferDirectWebsite: Boolean = false) {
-        if (_isSyncing.value) return
+    fun syncNow(preferDirectWebsite: Boolean = true) {
+        if (_isSyncingLectures.value) return
         viewModelScope.launch {
-            _isSyncing.value = true
+            val startedAt = System.currentTimeMillis()
+            _isSyncingLectures.value = true
             try {
                 val msg = repo.syncData(preferDirectWebsite = preferDirectWebsite)
+                val elapsed = System.currentTimeMillis() - startedAt
+                if (elapsed < 380L) delay(380L - elapsed)
+                _lastLecturesRefreshOk.value = msg.startsWith("同步成功")
                 toast(msg)
             } catch (e: Exception) {
+                _lastLecturesRefreshOk.value = false
                 toast("同步失败：${e.message ?: "请检查网络"}", ToastTone.ERROR)
             } finally {
-                _isSyncing.value = false
+                _isSyncingLectures.value = false
             }
         }
     }
@@ -605,13 +650,18 @@ class XtuAppViewModel(application: Application) : AndroidViewModel(application) 
     }
 
     fun syncCfpsNow() {
-        if (_isSyncing.value) return
+        if (_isSyncingCfps.value) return
         viewModelScope.launch {
-            _isSyncing.value = true
+            val startedAt = System.currentTimeMillis()
+            _isSyncingCfps.value = true
             try {
                 val msg = repo.syncCfpsWithYuanbaoOrMirror()
+                val elapsed = System.currentTimeMillis() - startedAt
+                if (elapsed < 380L) delay(380L - elapsed)
+                _lastCfpsRefreshOk.value = true
                 toast(msg, ToastTone.SUCCESS)
             } catch (e: Exception) {
+                _lastCfpsRefreshOk.value = false
                 if (e.message == "NEED_YUANBAO_KEY") {
                     toast("请先填入免费的腾讯云元宝搜索 Key")
                     openSettings(open = true, jumpToApiConfig = true)
@@ -619,7 +669,7 @@ class XtuAppViewModel(application: Application) : AndroidViewModel(application) 
                     toast("征文刷新失败：${e.message ?: "请检查网络或 Key"}", ToastTone.ERROR)
                 }
             } finally {
-                _isSyncing.value = false
+                _isSyncingCfps.value = false
             }
         }
     }
@@ -627,7 +677,7 @@ class XtuAppViewModel(application: Application) : AndroidViewModel(application) 
     fun saveYuanbaoSettings(apiUrl: String, apiKey: String) {
         viewModelScope.launch {
             repo.settingsStore.updateYuanbaoConfig(apiUrl, apiKey)
-            _yuanbaoTestFeedback.value = true to "密钥已加密保存！前往「征文」页点右上角刷新即可实时搜征文"
+            _yuanbaoTestFeedback.value = true to "密钥已加密保存！前往「征文」页下拉即可实时搜征文"
             toast("元宝搜索密钥已加密保存", ToastTone.SUCCESS)
         }
     }
@@ -689,6 +739,25 @@ class XtuAppViewModel(application: Application) : AndroidViewModel(application) 
             } finally {
                 _isTestingByok.value = false
             }
+        }
+    }
+
+    /**
+     * 一键导入同学/课题组分享的配置口令（自动保存并逐项测通）
+     */
+    fun importSharedApiConfig(config: SharedApiConfig) {
+        val current = settings.value
+        val summary = config.summaryLabel()
+        toast("已导入配置口令（$summary），正在验证连通性…", ToastTone.SUCCESS)
+        if (config.hasYuanbao) {
+            val url = config.yuanbaoApiUrl.ifBlank { current.yuanbaoApiUrl }
+            saveAndTestYuanbao(url, config.yuanbaoApiKey)
+        }
+        if (config.hasByok) {
+            val baseUrl = config.byokBaseUrl.ifBlank { current.byokBaseUrl }
+            val textModel = config.byokTextModel.ifBlank { current.byokTextModel }
+            val visionModel = config.byokVisionModel
+            saveAndTestByok(baseUrl, config.byokApiKey, textModel, visionModel)
         }
     }
 

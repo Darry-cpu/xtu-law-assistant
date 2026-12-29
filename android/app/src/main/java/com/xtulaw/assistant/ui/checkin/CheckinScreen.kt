@@ -11,7 +11,6 @@ import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
-import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.isSystemInDarkTheme
@@ -50,6 +49,7 @@ import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material.icons.filled.FileDownload
 import androidx.compose.material.icons.filled.PhotoLibrary
 import androidx.compose.material.icons.filled.Warning
+import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
@@ -80,14 +80,12 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
 import coil.compose.AsyncImage
-import com.xtulaw.assistant.R
 import com.xtulaw.assistant.data.local.AcademicYearGoalEntity
 import com.xtulaw.assistant.data.local.AppSettings
 import com.xtulaw.assistant.data.local.LectureCheckinEntity
@@ -169,7 +167,7 @@ fun CheckinScreen(
             .fillMaxSize()
             .statusBarsPadding()
     ) {
-        // 顶部极简 BiliPai 栏：蓝雪头像 + 学年胶囊 + 导出按钮
+        // 顶部极简 BiliPai 栏：液态玻璃设置按钮 + 学年胶囊 + 新增打卡按钮
         Row(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(10.dp),
@@ -177,14 +175,11 @@ fun CheckinScreen(
                 .fillMaxWidth()
                 .padding(horizontal = 16.dp, vertical = 10.dp)
         ) {
-            Image(
-                painter = painterResource(id = R.drawable.brand_avatar),
+            GlassCircleIconButton(
+                icon = Icons.Outlined.Settings,
                 contentDescription = "设置",
-                contentScale = ContentScale.Crop,
-                modifier = Modifier
-                    .size(38.dp)
-                    .clip(CircleShape)
-                    .bounceClickable(pressedScale = 0.90f, haptic = true, onClick = onOpenSettings)
+                onClick = onOpenSettings,
+                size = 40.dp
             )
 
             Box(modifier = Modifier.weight(1f), contentAlignment = Alignment.Center) {

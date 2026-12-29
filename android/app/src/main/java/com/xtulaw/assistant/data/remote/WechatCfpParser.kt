@@ -139,7 +139,56 @@ object WechatCfpParser {
     ): ParsedCfpDraft = parseWithByokTextModel(combinedText, sourceUrl, settings)
 
     /**
-     * 解析征文截图/长图（需要 BYOK 视觉模型）
+     * 智能解析征文截图/长图（零配置可用！）：
+     * 1. 若用户配了 AI 视觉模型，优先调用 AI 视觉精准识别；失败自动无缝降级到本地离线中文 OCR；
+     * 2. 若未配 AI 或仅配纯文本模型（如 DeepSeek），直接用端侧免费离线中文 OCR 抽字，再走规则（或文本模型）结构化填表！
+     */
+    suspend fun parseImageSmart(context: Context, imageUri: Uri, settings: AppSettings): ParsedCfpDraft {
+        val cleanKey = SecureSettingsStore.sanitizeApiKey(settings.byokApiKey)
+        val hasVisionAi = cleanKey.isNotBlank() && settings.byokVisionModel.isNotBlank()
+        var aiFailureHint = ""
+
+        if (hasVisionAi) {
+            val aiResult = runCatching { parseImageWithByok(context, imageUri, settings) }
+            val draft = aiResult.getOrNull()
+            if (draft != null && draft.title.isNotBlank()) {
+                return draft
+            }
+            aiFailureHint = aiResult.exceptionOrNull()?.message?.take(40).orEmpty()
+        }
+
+        // 零配置端侧免费离线中文 OCR（无需任何 API Key、无需联网）
+        val ocrText = OnDeviceOcrEngine.recognizeFromUri(context, imageUri)
+        if (ocrText.length < 6) {
+            throw IllegalStateException(
+                if (aiFailureHint.isNotBlank()) "AI 识图失败（$aiFailureHint），且图片中未识别出清晰中文文字"
+                else "未从图片中识别出清晰文字，请换一张更清晰的征文截图"
+            )
+        }
+
+        // 若用户配了纯文本 AI（例如 DeepSeek），把离线 OCR 抽出的文字交给文本模型高精度整理
+        if (cleanKey.isNotBlank() && settings.byokTextModel.isNotBlank()) {
+            val textAiDraft = runCatching {
+                parseWithByokTextModel(ocrText, "", settings)
+            }.getOrNull()
+            if (textAiDraft != null && textAiDraft.title.isNotBlank()) {
+                return textAiDraft.copy(
+                    parseMethodNote = "✓ 本地离线识字 + ${settings.byokTextModel} 整理完成"
+                )
+            }
+        }
+
+        val offlineDraft = parseOfflineRegex(ocrText)
+        val methodNote = if (aiFailureHint.isNotBlank()) {
+            "AI 接口暂不可用，已自动切换为本地离线识图提取（免 Key 免费）"
+        } else {
+            "✓ 本地离线中文识图已提取完成（免配置免费，请核对标题与截稿日）"
+        }
+        return offlineDraft.copy(parseMethodNote = methodNote)
+    }
+
+    /**
+     * 解析征文截图/长图（BYOK 视觉模型通道）
      */
     fun parseImageWithByok(context: Context, imageUri: Uri, settings: AppSettings): ParsedCfpDraft {
         val cleanKey = SecureSettingsStore.sanitizeApiKey(settings.byokApiKey)
@@ -240,11 +289,23 @@ object WechatCfpParser {
      */
     fun parseOfflineRegex(text: String, sourceUrl: String = "", preferredTitle: String = ""): ParsedCfpDraft {
         val clean = text.replace(Regex("[\\r\\n]+"), "\n").trim()
-        val firstLine = clean.lineSequence()
+        val candidateLines = clean.lineSequence()
             .map { it.trim().removePrefix("标题：") }
-            .firstOrNull { it.length >= 6 && !it.startsWith("http") }
-            .orEmpty()
-        val title = preferredTitle.ifBlank { firstLine }.take(80)
+            .filter { line ->
+                line.length >= 6 &&
+                    !line.startsWith("http", ignoreCase = true) &&
+                    // 跳过微信长图顶部的手机状态栏时间、运营商与纯日期行
+                    !Regex("^\\d{1,2}:\\d{2}\\b").containsMatchIn(line) &&
+                    !Regex("^(?:20\\d{2}[年\\-/.]\\d{1,2}[月\\-/.]\\d{1,2}|\\d{1,2}月\\d{1,2}日)\\s*(?:\\d{1,2}:\\d{2})?$").matches(line) &&
+                    !Regex("^(?:微信|公众号|原创|点击蓝字关注|阅读原文|在看|赞|分享|收藏)").containsMatchIn(line)
+            }
+            .toList()
+        val cfpTitleHintRe = Regex("(?:征文|征稿|约稿|启事|通知|公告|大赛|论坛|年会|研讨会|选题指南)")
+        val bestTitleLine = candidateLines.firstOrNull { it.length in 8..72 && cfpTitleHintRe.containsMatchIn(it) }
+            ?: candidateLines.firstOrNull { it.length >= 8 }
+            ?: candidateLines.firstOrNull()
+            ?: ""
+        val title = preferredTitle.ifBlank { bestTitleLine }.take(80)
 
         val category = when {
             Regex("(?:期刊|学报|编辑部|法学评论|选题指南|常年征稿)").containsMatchIn(clean) -> "期刊"

@@ -101,7 +101,8 @@ class SecureSettingsStore(private val context: Context) {
             prefs[Keys.BYOK_BASE_URL] = baseUrl.trim().ifEmpty { "https://open.bigmodel.cn/api/paas/v4" }
             prefs[Keys.BYOK_API_KEY_ENC] = if (cleanKey.isBlank()) "" else encryptSecret(cleanKey)
             prefs[Keys.BYOK_TEXT_MODEL] = textModel.trim().ifEmpty { "glm-4-flash-250414" }
-            prefs[Keys.BYOK_VISION_MODEL] = visionModel.trim().ifEmpty { "glm-4v-flash" }
+            // 显式允许保存空串（如 DeepSeek 等纯文本平台无识图模型），避免误写回 glm-4v-flash 导致后续报错
+            prefs[Keys.BYOK_VISION_MODEL] = visionModel.trim()
         }
     }
 

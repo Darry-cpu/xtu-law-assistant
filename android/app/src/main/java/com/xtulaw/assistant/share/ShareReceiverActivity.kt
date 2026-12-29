@@ -64,12 +64,14 @@ class ShareReceiverActivity : ComponentActivity() {
         val sharedText = intent?.getStringExtra(Intent.EXTRA_TEXT).orEmpty()
         val sharedSubject = intent?.getStringExtra(Intent.EXTRA_SUBJECT).orEmpty()
         val combinedText = listOf(sharedSubject, sharedText).filter { it.isNotBlank() }.joinToString("\n")
-        val sharedImageUri: Uri? = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+        val streamUri: Uri? = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
             intent?.getParcelableExtra(Intent.EXTRA_STREAM, Uri::class.java)
         } else {
             @Suppress("DEPRECATION")
             intent?.getParcelableExtra(Intent.EXTRA_STREAM)
         }
+        val sharedImageUri: Uri? = streamUri
+            ?: intent?.clipData?.takeIf { it.itemCount > 0 }?.getItemAt(0)?.uri
 
         val repo = (application as XtuLawApp).repository
 
@@ -92,7 +94,7 @@ class ShareReceiverActivity : ComponentActivity() {
                     }.onSuccess { parsed ->
                         val safeCat = if (parsed.category in listOf("会议", "期刊", "比赛")) parsed.category else "会议"
                         draft = parsed.copy(category = safeCat)
-                        statusMsg = "提取完成，确认无误后点保存即可"
+                        statusMsg = parsed.parseMethodNote.ifBlank { "提取完成，确认无误后点保存即可" }
                     }.onFailure { err ->
                         statusMsg = err.message ?: "自动提取失败，可手动补填标题与截稿日"
                     }

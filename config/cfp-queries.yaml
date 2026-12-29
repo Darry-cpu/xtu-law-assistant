@@ -4,7 +4,7 @@ yuanbao:
   # 腾讯云元宝搜索官方接口：https://api.wsa.cloud.tencent.com/SearchPro
   # 可通过环境变量覆盖：YUANBAO_API_URL / YUANBAO_API_KEY（或 TENCENTCLOUD_WSA_APIKEY）
   default_endpoint: https://api.wsa.cloud.tencent.com/SearchPro
-  freshness: d3
+  freshness: d7
   max_results_per_query: 10
   fetch_detail_max_chars: 3500
   request_delay_ms: 500

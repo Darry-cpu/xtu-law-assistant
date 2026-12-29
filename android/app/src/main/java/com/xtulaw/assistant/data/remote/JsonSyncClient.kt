@@ -53,19 +53,19 @@ object JsonSyncClient {
     }
 
     /**
-     * 按新鲜度排序的国内多级镜像回退链（借鉴 notice-radar）
+     * 国内直连高速 GitHub 代理与多级镜像回退链（与 AppUpdateManager 同源，实测大陆 0.6-1.2s 直达）
      */
     fun buildMirrorUrls(repoSlug: String, relativeFilePath: String): List<String> {
         val cleanSlug = repoSlug.trim().removePrefix("https://github.com/").trim('/')
         if (!cleanSlug.contains('/')) return emptyList()
-        val owner = cleanSlug.substringBefore('/').lowercase()
-        val repo = cleanSlug.substringAfter('/')
         val cleanPath = relativeFilePath.trimStart('/')
+        val rawGithub = "https://raw.githubusercontent.com/$cleanSlug/main/$cleanPath"
         return listOf(
-            "https://$owner.github.io/$repo/$cleanPath",
-            "https://raw.githack.com/$cleanSlug/main/$cleanPath",
-            "https://cdn.statically.io/gh/$cleanSlug@main/$cleanPath",
-            "https://cdn.jsdelivr.net/gh/$cleanSlug@main/$cleanPath"
+            "https://gh-proxy.org/$rawGithub",
+            "https://hk.gh-proxy.org/$rawGithub",
+            "https://cdn.jsdelivr.net/gh/$cleanSlug@main/$cleanPath",
+            "https://gh-proxy.com/$rawGithub",
+            rawGithub
         )
     }
 
@@ -160,41 +160,36 @@ object JsonSyncClient {
 
     fun fetchLecturesFromMirrors(repoSlug: String): ParsedLecturesResult? {
         val urls = buildMirrorUrls(repoSlug, "data/lectures.json")
-        var best: ParsedLecturesResult? = null
         for (url in urls) {
-            val text = httpGetText(bustUrl(url), timeoutMs = 10_000) ?: continue
+            val text = httpGetText(bustUrl(url), timeoutMs = 5_000) ?: continue
             val parsed = runCatching { parseLecturesJson(text, "云端镜像 (${URL(url).host})") }.getOrNull() ?: continue
             if (parsed.items.isNotEmpty()) {
-                if (best == null || parsed.updatedAt > best.updatedAt) {
-                    best = parsed
-                }
-                // 第一优先源命中即可提前返回，降低等待时间
-                if (url == urls.first()) return best
+                return parsed
             }
         }
-        return best
+        return null
     }
 
     fun fetchCfpsFromMirrors(repoSlug: String): ParsedCfpsResult? {
         val urls = buildMirrorUrls(repoSlug, "data/cfps.json")
-        var best: ParsedCfpsResult? = null
         for (url in urls) {
-            val text = httpGetText(bustUrl(url), timeoutMs = 10_000) ?: continue
+            val text = httpGetText(bustUrl(url), timeoutMs = 5_000) ?: continue
             val parsed = runCatching { parseCfpsJson(text, "云端镜像 (${URL(url).host})") }.getOrNull() ?: continue
             if (parsed.items.isNotEmpty()) {
-                if (best == null || parsed.updatedAt > best.updatedAt) {
-                    best = parsed
-                }
-                if (url == urls.first()) return best
+                return parsed
             }
         }
-        return best
+        return null
     }
 
     /**
-     * App 端本地直连湘潭大学法学学部官网（仅在手动刷新或未配云端镜像时使用，礼貌抓取前 2 页）
+     * App 端本地直连湘潭大学法学学部官网（增量抓取模式：已缓存海报的旧讲座跳过重复拉详情页，刷新仅需 1~3 秒）
      */
-    fun crawlXtuLawDirectly(maxPages: Int = 2): ParsedLecturesResult {
+    fun crawlXtuLawDirectly(
+        maxPages: Int = 2,
+        cachedIdsWithPoster: Set<String> = emptySet(),
+        maxDetailFetches: Int = 10
+    ): ParsedLecturesResult {
         val collected = mutableListOf<CachedLectureEntity>()
         val seenUrls = mutableSetOf<String>()
         var currentUrl: String? = XTU_LIST_URL
@@ -202,11 +197,12 @@ object JsonSyncClient {
         val idRegex = Regex("/info/\\d+/(\\d+)\\.htm", RegexOption.IGNORE_CASE)
         val dateRegex = Regex("(20\\d{2})[-/.](\\d{1,2})[-/.](\\d{1,2})")
         val badImgRegex = Regex("(?:/tpl/|/template/|logo|icon|banner|nav|head|footer|bg|btn|arrow|close|share|weixin|qrcode)", RegexOption.IGNORE_CASE)
+        var detailFetchCount = 0
 
         for (page in 1..maxPages) {
             val targetUrl = currentUrl ?: break
-            val html = (httpGetText(targetUrl, timeoutMs = 15_000)
-                ?: if (page == 1) httpGetText(XTU_FALLBACK_LIST_URL, timeoutMs = 15_000) else null)
+            val html = (httpGetText(targetUrl, timeoutMs = 8_000)
+                ?: if (page == 1) httpGetText(XTU_FALLBACK_LIST_URL, timeoutMs = 8_000) else null)
                 ?: break
 
             val doc = Jsoup.parse(html, targetUrl)
@@ -224,18 +220,27 @@ object JsonSyncClient {
                 listEntries.add(Triple(absUrl, rawTitle, pubDate))
             }
 
-            // 抓取详情页海报与正文
-            for ((detailUrl, listTitle, pubDate) in listEntries) {
-                val detailHtml = httpGetText(detailUrl, timeoutMs = 12_000)
+            // 增量抓取详情页海报与正文：已完整缓存的旧讲座直接复用本地海报与时间，仅拉新发布的讲座详情
+            for ((index, entry) in listEntries.withIndex()) {
+                val (detailUrl, listTitle, pubDate) = entry
                 val idMatch = idRegex.find(detailUrl)
                 val id = if (idMatch != null) "xtu_law_${idMatch.groupValues[1]}" else "xtu_law_${detailUrl.hashCode().toUInt()}"
+                val alreadyCached = id in cachedIdsWithPoster
+                val shouldFetchDetail = (!alreadyCached || (page == 1 && index < 2)) && detailFetchCount < maxDetailFetches
+
+                val detailHtml = if (shouldFetchDetail) {
+                    detailFetchCount++
+                    httpGetText(detailUrl, timeoutMs = 6_000)
+                } else {
+                    null
+                }
 
                 var bestRawTitle = listTitle
                 val posters = mutableListOf<String>()
                 var eventTime = ""
                 var location = ""
                 var meetingId = ""
-                var isReview = false
+                var isReview = listOf("成功举办", "顺利举行", "圆满结束", "通讯员").any { listTitle.contains(it) }
 
                 if (detailHtml != null) {
                     val dDoc = Jsoup.parse(detailHtml, detailUrl)
@@ -284,7 +289,7 @@ object JsonSyncClient {
                         syncedAt = now
                     )
                 )
-                Thread.sleep(150)
+                if (shouldFetchDetail) Thread.sleep(60)
             }
 
             // 找博达倒序“下页”

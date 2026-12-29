@@ -11,7 +11,6 @@ import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.togetherWith
-import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.isSystemInDarkTheme
@@ -54,8 +53,8 @@ import androidx.compose.material.icons.filled.ExpandLess
 import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material.icons.filled.ImageSearch
 import androidx.compose.material.icons.filled.OpenInBrowser
-import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
@@ -82,19 +81,17 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
-import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.xtulaw.assistant.R
 import com.xtulaw.assistant.data.local.CfpWithState
 import com.xtulaw.assistant.data.local.TrackStatus
 import com.xtulaw.assistant.data.remote.ParsedCfpDraft
 import com.xtulaw.assistant.domain.LawFuzzySearch
 import com.xtulaw.assistant.domain.LectureStatusResolver
+import com.xtulaw.assistant.ui.common.BiliPaiPullToRefreshBox
 import com.xtulaw.assistant.ui.common.GlassCard
 import com.xtulaw.assistant.ui.common.GlassCircleIconButton
 import com.xtulaw.assistant.ui.common.LiquidGlassSurface
@@ -121,11 +118,11 @@ private enum class CfpSegment(val label: String) {
     MINE("我的")
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun CfpsScreen(
     cfps: List<CfpWithState>,
     isSyncing: Boolean,
+    lastRefreshSucceeded: Boolean = true,
     isBusy: Boolean,
     manualDialogSeed: String?,
     isWideScreen: Boolean,
@@ -195,7 +192,7 @@ fun CfpsScreen(
             .fillMaxSize()
             .statusBarsPadding()
     ) {
-        // 顶部 BiliPai 风格：蓝雪头像 + 搜索胶囊 + 添加征文按钮
+        // 顶部 BiliPai 风格：液态玻璃设置按钮 + 搜索胶囊 + 添加征文按钮
         Row(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(10.dp),
@@ -203,14 +200,11 @@ fun CfpsScreen(
                 .fillMaxWidth()
                 .padding(horizontal = 16.dp, vertical = 10.dp)
         ) {
-            Image(
-                painter = painterResource(id = R.drawable.brand_avatar),
+            GlassCircleIconButton(
+                icon = Icons.Outlined.Settings,
                 contentDescription = "设置",
-                contentScale = ContentScale.Crop,
-                modifier = Modifier
-                    .size(38.dp)
-                    .clip(CircleShape)
-                    .bounceClickable(pressedScale = 0.90f, haptic = true, onClick = onOpenSettings)
+                onClick = onOpenSettings,
+                size = 40.dp
             )
 
             LiquidGlassSurface(
@@ -239,7 +233,8 @@ fun CfpsScreen(
                                 text = "搜征文、期刊或学科（如民商法）…",
                                 style = MaterialTheme.typography.bodyMedium,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                maxLines = 1
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
                             )
                         }
                         BasicTextField(
@@ -266,24 +261,7 @@ fun CfpsScreen(
                 }
             }
 
-            // 刷新征文（直连元宝搜索 / 云端镜像）
-            LiquidGlassSurface(
-                shape = CircleShape,
-                shadowElevation = 4.dp,
-                modifier = Modifier
-                    .size(40.dp)
-                    .bounceClickable(enabled = !isSyncing, pressedScale = 0.88f, haptic = true, onClick = onRefreshCfps)
-            ) {
-                Box(contentAlignment = Alignment.Center, modifier = Modifier.fillMaxSize()) {
-                    if (isSyncing) {
-                        CircularProgressIndicator(Modifier.size(17.dp), strokeWidth = 2.dp, color = MaterialTheme.colorScheme.primary)
-                    } else {
-                        Icon(Icons.Default.Refresh, contentDescription = "元宝搜索刷新征文", tint = MaterialTheme.colorScheme.onSurface, modifier = Modifier.size(19.dp))
-                    }
-                }
-            }
-
-            // 醒目清爽的添加征文圆形按钮
+            // 醒目清爽的添加征文圆形按钮（下拉列表即可直接触发元宝搜索刷新）
             Box(
                 contentAlignment = Alignment.Center,
                 modifier = Modifier
@@ -328,84 +306,100 @@ fun CfpsScreen(
             }
         }
 
-        AnimatedContent(
-            targetState = Triple(segment, searchQuery, activeList.isEmpty() && expiredList.isEmpty()),
-            transitionSpec = { fadeIn(tween(200)) togetherWith fadeOut(tween(150)) },
-            label = "cfpListAnim",
+        BiliPaiPullToRefreshBox(
+            isRefreshing = isSyncing,
+            lastRefreshSucceeded = lastRefreshSucceeded,
+            onRefresh = onRefreshCfps,
+            pullingText = "下拉检索征文",
+            releaseText = "松手立即检索",
+            refreshingText = "正在检索最新征文…",
+            completedText = "已更新最新征文",
             modifier = Modifier.weight(1f)
-        ) { (_, _, isEmpty) ->
-            if (isEmpty) {
-                Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                    Column(
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.spacedBy(8.dp),
-                        modifier = Modifier.padding(32.dp)
+        ) {
+            AnimatedContent(
+                targetState = Triple(segment, searchQuery, activeList.isEmpty() && expiredList.isEmpty()),
+                transitionSpec = { fadeIn(tween(200)) togetherWith fadeOut(tween(150)) },
+                label = "cfpListAnim",
+                modifier = Modifier.fillMaxSize()
+            ) { (_, _, isEmpty) ->
+                if (isEmpty) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .verticalScroll(rememberScrollState()),
+                        contentAlignment = Alignment.Center
                     ) {
-                        Text(
-                            text = if (segment == CfpSegment.MINE) "还没有追踪任何征文" else "暂时没有匹配的征文",
-                            style = MaterialTheme.typography.titleMedium
-                        )
-                        Text(
-                            text = "点右上角 + 号，可直接粘贴微信推文或选截图录入",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    }
-                }
-            } else {
-                LazyVerticalGrid(
-                    columns = if (isWideScreen) GridCells.Adaptive(minSize = 350.dp) else GridCells.Fixed(1),
-                    contentPadding = PaddingValues(
-                        start = 16.dp,
-                        end = 16.dp,
-                        top = 10.dp,
-                        bottom = if (isWideScreen) 32.dp else 112.dp
-                    ),
-                    horizontalArrangement = Arrangement.spacedBy(12.dp),
-                    verticalArrangement = Arrangement.spacedBy(12.dp),
-                    modifier = Modifier.fillMaxSize()
-                ) {
-                    items(activeList, key = { it.first.cfp.id }) { (item, daysLeft) ->
-                        CleanCfpCard(
-                            item = item,
-                            daysLeft = daysLeft,
-                            onClick = { onOpenDetail(item.cfp.id) },
-                            modifier = Modifier.animateItem()
-                        )
-                    }
-
-                    if (expiredList.isNotEmpty()) {
-                        val effectiveShowExpired = showExpired || searchQuery.isNotBlank()
-                        item(span = { GridItemSpan(maxLineSpan) }) {
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.Center,
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .bounceClickable { showExpired = !effectiveShowExpired }
-                                    .padding(vertical = 8.dp)
-                            ) {
-                                Text(
-                                    text = "已截稿（${expiredList.size}）",
-                                    style = MaterialTheme.typography.labelMedium,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                                )
-                                Icon(
-                                    imageVector = if (effectiveShowExpired) Icons.Default.ExpandLess else Icons.Default.ExpandMore,
-                                    contentDescription = null,
-                                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    modifier = Modifier.size(18.dp)
-                                )
-                            }
+                        Column(
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.spacedBy(8.dp),
+                            modifier = Modifier.padding(32.dp)
+                        ) {
+                            Text(
+                                text = if (segment == CfpSegment.MINE) "还没有追踪任何征文" else "暂时没有匹配的征文",
+                                style = MaterialTheme.typography.titleMedium
+                            )
+                            Text(
+                                text = "下拉页面可立即检索最新征文，或点右上角 + 号粘贴微信推文/传截图录入",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
                         }
-                        if (effectiveShowExpired) {
-                            items(expiredList, key = { "exp_${it.first.cfp.id}" }) { (item, daysLeft) ->
-                                CleanCfpCard(
-                                    item = item,
-                                    daysLeft = daysLeft,
-                                    onClick = { onOpenDetail(item.cfp.id) },
-                                    modifier = Modifier.animateItem()
-                                )
+                    }
+                } else {
+                    LazyVerticalGrid(
+                        columns = if (isWideScreen) GridCells.Adaptive(minSize = 350.dp) else GridCells.Fixed(1),
+                        contentPadding = PaddingValues(
+                            start = 16.dp,
+                            end = 16.dp,
+                            top = 10.dp,
+                            bottom = if (isWideScreen) 32.dp else 112.dp
+                        ),
+                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                        verticalArrangement = Arrangement.spacedBy(12.dp),
+                        modifier = Modifier.fillMaxSize()
+                    ) {
+                        items(activeList, key = { it.first.cfp.id }) { (item, daysLeft) ->
+                            CleanCfpCard(
+                                item = item,
+                                daysLeft = daysLeft,
+                                onClick = { onOpenDetail(item.cfp.id) },
+                                modifier = Modifier.animateItem()
+                            )
+                        }
+
+                        if (expiredList.isNotEmpty()) {
+                            val effectiveShowExpired = showExpired || searchQuery.isNotBlank()
+                            item(span = { GridItemSpan(maxLineSpan) }) {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.Center,
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .bounceClickable { showExpired = !effectiveShowExpired }
+                                        .padding(vertical = 8.dp)
+                                ) {
+                                    Text(
+                                        text = "已截稿（${expiredList.size}）",
+                                        style = MaterialTheme.typography.labelMedium,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                    Icon(
+                                        imageVector = if (effectiveShowExpired) Icons.Default.ExpandLess else Icons.Default.ExpandMore,
+                                        contentDescription = null,
+                                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        modifier = Modifier.size(18.dp)
+                                    )
+                                }
+                            }
+                            if (effectiveShowExpired) {
+                                items(expiredList, key = { "exp_${it.first.cfp.id}" }) { (item, daysLeft) ->
+                                    CleanCfpCard(
+                                        item = item,
+                                        daysLeft = daysLeft,
+                                        onClick = { onOpenDetail(item.cfp.id) },
+                                        modifier = Modifier.animateItem()
+                                    )
+                                }
                             }
                         }
                     }
@@ -885,7 +879,7 @@ private fun AddCfpBottomSheet(
     var draft by remember(initialSeed) { mutableStateOf(ParsedCfpDraft()) }
     var showMoreFields by remember { mutableStateOf(false) }
     var saving by remember { mutableStateOf(false) }
-    var tipText by remember { mutableStateOf("在微信复制征文文字/链接贴进来，或直接传征文截图，我帮你自动填好。") }
+    var tipText by remember { mutableStateOf("粘贴微信征文文字/链接，或直接传截图（无需配 API 也能免费离线识图自动填表）。") }
     var tipIsError by remember { mutableStateOf(false) }
 
     val imagePicker = rememberLauncherForActivityResult(
@@ -893,7 +887,7 @@ private fun AddCfpBottomSheet(
     ) { uri ->
         if (uri != null) {
             tipIsError = false
-            tipText = "正在调用 AI 视觉模型识别截图，请稍候…"
+            tipText = "正在识别截图文字并提取征文信息，请稍候…"
             onParseScreenshot(
                 uri,
                 { parsed ->

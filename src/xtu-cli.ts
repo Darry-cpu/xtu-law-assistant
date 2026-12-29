@@ -1,9 +1,17 @@
+import dns from 'node:dns';
+import net from 'node:net';
 import { copyFileSync, existsSync, mkdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import YAML from 'yaml';
 import { syncXtuLawLectures, type XtuLawConfig } from './adapters/xtu-law.ts';
 import type { VisionConfig } from './parsers/poster-vision.ts';
 import { syncLawCfps, type CfpPipelineConfig, type CfpQuerySpec } from './parsers/cfp-yuanbao.ts';
+
+// 解决 Node.js 24 在海外 GitHub Actions 访问国内高校官网时默认 250ms Happy Eyeballs 触发 ETIMEDOUT 的问题
+dns.setDefaultResultOrder('ipv4first');
+if (typeof net.setDefaultAutoSelectFamilyAttemptTimeout === 'function') {
+  net.setDefaultAutoSelectFamilyAttemptTimeout(5000);
+}
 
 function loadYaml<T>(path: string): T {
   return YAML.parse(readFileSync(path, 'utf-8')) as T;

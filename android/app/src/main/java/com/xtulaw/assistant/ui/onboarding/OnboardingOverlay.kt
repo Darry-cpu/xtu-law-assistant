@@ -24,6 +24,7 @@ import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -228,25 +229,27 @@ fun OnboardingOverlay(
                                     modifier = Modifier.fillMaxWidth()
                                 ) {
                                     Button(
-                                        onClick = { onFinish(true) },
+                                        onClick = { onFinish(false) },
                                         shape = CircleShape,
                                         colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary),
                                         modifier = Modifier
                                             .fillMaxWidth()
                                             .height(50.dp)
                                     ) {
-                                        Icon(Icons.Default.Key, null, Modifier.size(18.dp))
+                                        Icon(Icons.Default.CheckCircle, null, Modifier.size(18.dp))
                                         Spacer(Modifier.width(8.dp))
-                                        Text("现在去填写免费 API Key", style = MaterialTheme.typography.labelLarge)
+                                        Text("免配置直接开始使用（推荐）", style = MaterialTheme.typography.labelLarge)
                                     }
                                     OutlinedButton(
-                                        onClick = { onFinish(false) },
+                                        onClick = { onFinish(true) },
                                         shape = CircleShape,
                                         modifier = Modifier
                                             .fillMaxWidth()
                                             .height(46.dp)
                                     ) {
-                                        Text("先直接体验，稍后再配", style = MaterialTheme.typography.labelLarge)
+                                        Icon(Icons.Default.Key, null, Modifier.size(16.dp))
+                                        Spacer(Modifier.width(6.dp))
+                                        Text("进阶：去配专属密钥 / 导入室友口令", style = MaterialTheme.typography.labelLarge)
                                     }
                                 }
                             } else {
@@ -347,7 +350,7 @@ private fun SlideWelcomeLectures() {
 
         GlassCard(cornerRadius = 20.dp, modifier = Modifier.fillMaxWidth()) {
             Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                GuideFeatureLine(Icons.Default.Search, "直连官网秒刷新", "点讲座页右上角刷新键，2 秒同步最新韶风讲坛")
+                GuideFeatureLine(Icons.Default.Search, "启动自动同步 · 下拉即刷新", "打开软件自动同步最新讲座，列表轻轻下拉即可 2 秒刷新韶风讲坛")
                 GuideFeatureLine(Icons.Default.CalendarMonth, "免权限加系统日历", "开讲前由手机原生系统日历准点闹钟提醒，不怕杀后台")
             }
         }
@@ -567,14 +570,14 @@ private fun SlideWechatCfpMagic() {
         GlassCard(cornerRadius = 20.dp, modifier = Modifier.fillMaxWidth()) {
             Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 GuideFeatureLine(Icons.Default.ContentPaste, "零门槛离线提取", "不配任何 API Key，粘贴微信征文文字也能自动抽截稿日与邮箱")
-                GuideFeatureLine(Icons.Default.AutoAwesome, "长图截图 AI 识图", "配好免费智谱视觉 Key 后，点 + 号「传截图」直接读图填表")
+                GuideFeatureLine(Icons.Default.AutoAwesome, "免 Key 离线长图识字", "内置端侧中文 OCR，点 + 号「传截图」或海报识图均无需配 Key 直接可用")
             }
         }
     }
 }
 
 /**
- * 第 4 页：手把手 30 秒免费配置 API 指南（小白零门槛）
+ * 第 4 页：零配置开箱即用 + 进阶专属密钥/口令说明
  */
 @Composable
 private fun SlideApiSetupGuide() {
@@ -588,101 +591,86 @@ private fun SlideApiSetupGuide() {
             .padding(horizontal = 24.dp, vertical = 6.dp)
     ) {
         Text(
-            text = "30 秒免费解锁两大增强能力",
+            text = "零配置开箱即用 · 进阶可选",
             style = MaterialTheme.typography.headlineSmall,
             textAlign = TextAlign.Center
         )
         Spacer(Modifier.height(6.dp))
         Text(
-            text = "均提供官方免费额度，密钥仅加密存在你本机，随时可在「设置 → 元宝搜索 & AI 识图接口」填写或修改。",
+            text = "普通同学完全不用折腾 API，直接点下方按钮即可开始使用全部核心功能。",
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             textAlign = TextAlign.Center
         )
 
-        Spacer(Modifier.height(16.dp))
+        Spacer(Modifier.height(14.dp))
 
-        // API 1：腾讯云元宝搜索
+        // 零配置自带能力卡
         GlassCard(cornerRadius = 20.dp, modifier = Modifier.fillMaxWidth()) {
-            Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
-                    SoftPillBadge("1", MaterialTheme.colorScheme.primary, Color.White)
+                    SoftPillBadge("默认自带", MintGreen, Color.White)
                     Spacer(Modifier.width(8.dp))
-                    Text("腾讯云元宝搜索 API", style = MaterialTheme.typography.titleSmall, modifier = Modifier.weight(1f))
-                    SoftPillBadge("免费 2000 次/月", MintGreen.copy(alpha = 0.16f), MintGreen)
+                    Text("不注册、不实名、免填密钥直接用", style = MaterialTheme.typography.titleSmall)
                 }
                 Text(
-                    text = "作用：在「征文」页点刷新按钮，手机直接联网检索全网最新法学会议、期刊与比赛征文。",
+                    text = "✓ 自动同步湘大法学官网最新讲座与云端法学征文\n✓ 内置本地离线中文 OCR，免 Key 识别讲座海报与微信征文长图\n✓ 8 次听讲集章拍照打卡、防伪校验与一键导出 ZIP 材料包",
                     style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                    color = MaterialTheme.colorScheme.onSurface
                 )
-                Text(
-                    text = "步骤：① 打开腾讯云元宝搜索控制台开通服务 → ② 新建 API Key（sk-...）→ ③ 贴进本 App 点「测试搜索」。",
-                    style = MaterialTheme.typography.bodySmall,
-                    fontWeight = FontWeight.Medium
-                )
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    modifier = Modifier
-                        .clip(CircleShape)
-                        .background(MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.7f))
-                        .bounceClickable(haptic = true) {
-                            SystemIntents.openUrl(context, "https://console.cloud.tencent.com/wsapi/index")
-                        }
-                        .padding(horizontal = 12.dp, vertical = 6.dp)
-                ) {
-                    Icon(Icons.Default.OpenInBrowser, null, Modifier.size(14.dp), tint = MaterialTheme.colorScheme.primary)
-                    Spacer(Modifier.width(5.dp))
-                    Text("打开腾讯云元宝搜索控制台", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
-                }
             }
         }
 
         Spacer(Modifier.height(12.dp))
 
-        // API 2：智谱免费 AI 识图
+        // 进阶增强卡
         GlassCard(cornerRadius = 20.dp, modifier = Modifier.fillMaxWidth()) {
             Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
-                    SoftPillBadge("2", MintGreen, Color.White)
+                    SoftPillBadge("进阶选配", MaterialTheme.colorScheme.primary.copy(alpha = 0.16f), MaterialTheme.colorScheme.primary)
                     Spacer(Modifier.width(8.dp))
-                    Text("智谱 BigModel（AI 识图）", style = MaterialTheme.typography.titleSmall, modifier = Modifier.weight(1f))
-                    SoftPillBadge("Flash 系列免费", MintGreen.copy(alpha = 0.16f), MintGreen)
+                    Text("专属搜索 / 大模型精读 / 室友口令", style = MaterialTheme.typography.titleSmall, modifier = Modifier.weight(1f))
                 }
                 Text(
-                    text = "作用：点击「AI 读海报」自动从湘大讲座海报提取开讲时间地点，或在「征文」页传长图截图识字入库。",
+                    text = "如需随时直连元宝搜最新征文或启用大模型高精度识图，可随时点主页左上角「设置」填写免费密钥，或直接导入同学分享的一键配置口令（复制密钥切回软件会自动识别填入）。",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
-                Text(
-                    text = "步骤：① 注册登录智谱开放平台 → ② 创建 API Key → ③ 在本 App 选「智谱免费」预设并粘贴 Key（默认使用免费 glm-4v-flash）。",
-                    style = MaterialTheme.typography.bodySmall,
-                    fontWeight = FontWeight.Medium
-                )
                 Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    modifier = Modifier
-                        .clip(CircleShape)
-                        .background(MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.7f))
-                        .bounceClickable(haptic = true) {
-                            SystemIntents.openUrl(context, "https://bigmodel.cn/usercenter/proj-mgmt/apikeys")
-                        }
-                        .padding(horizontal = 12.dp, vertical = 6.dp)
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    modifier = Modifier.horizontalScroll(rememberScrollState())
                 ) {
-                    Icon(Icons.Default.OpenInBrowser, null, Modifier.size(14.dp), tint = MintGreen)
-                    Spacer(Modifier.width(5.dp))
-                    Text("打开智谱开放平台获取免费 Key", style = MaterialTheme.typography.labelSmall, color = MintGreen)
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        modifier = Modifier
+                            .clip(CircleShape)
+                            .background(MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.7f))
+                            .bounceClickable(haptic = true) {
+                                SystemIntents.openUrl(context, "https://console.cloud.tencent.com/wsapi/index")
+                            }
+                            .padding(horizontal = 10.dp, vertical = 6.dp)
+                    ) {
+                        Icon(Icons.Default.OpenInBrowser, null, Modifier.size(13.dp), tint = MaterialTheme.colorScheme.primary)
+                        Spacer(Modifier.width(4.dp))
+                        Text("元宝搜索免费额度", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
+                    }
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        modifier = Modifier
+                            .clip(CircleShape)
+                            .background(MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.7f))
+                            .bounceClickable(haptic = true) {
+                                SystemIntents.openUrl(context, "https://bigmodel.cn/usercenter/proj-mgmt/apikeys")
+                            }
+                            .padding(horizontal = 10.dp, vertical = 6.dp)
+                    ) {
+                        Icon(Icons.Default.OpenInBrowser, null, Modifier.size(13.dp), tint = MintGreen)
+                        Spacer(Modifier.width(4.dp))
+                        Text("智谱 Flash 免费 Key", style = MaterialTheme.typography.labelSmall, color = MintGreen)
+                    }
                 }
             }
         }
-
-        Spacer(Modifier.height(10.dp))
-        Text(
-            text = "提示：不填 API Key 也不影响看讲座、拍照打卡和粘贴微信文字录征文。",
-            style = MaterialTheme.typography.labelSmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            textAlign = TextAlign.Center
-        )
     }
 }
 

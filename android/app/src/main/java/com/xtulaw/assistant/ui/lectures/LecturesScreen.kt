@@ -10,7 +10,6 @@ import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.togetherWith
-import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.rememberTransformableState
@@ -51,13 +50,12 @@ import androidx.compose.material.icons.filled.Event
 import androidx.compose.material.icons.filled.LocationOn
 import androidx.compose.material.icons.filled.OpenInBrowser
 import androidx.compose.material.icons.filled.Person
-import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Videocam
 import androidx.compose.material.icons.outlined.BookmarkBorder
+import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -82,7 +80,6 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -90,11 +87,11 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import coil.compose.AsyncImage
-import com.xtulaw.assistant.R
 import com.xtulaw.assistant.data.local.LectureWithState
 import com.xtulaw.assistant.domain.LawFuzzySearch
 import com.xtulaw.assistant.domain.LectureLiveStatus
 import com.xtulaw.assistant.domain.LectureStatusResolver
+import com.xtulaw.assistant.ui.common.BiliPaiPullToRefreshBox
 import com.xtulaw.assistant.ui.common.GlassCard
 import com.xtulaw.assistant.ui.common.GlassCircleIconButton
 import com.xtulaw.assistant.ui.common.LiquidGlassSurface
@@ -116,6 +113,7 @@ private enum class LectureSegment(val label: String) {
 fun LecturesScreen(
     lectures: List<LectureWithState>,
     isSyncing: Boolean,
+    lastRefreshSucceeded: Boolean = true,
     isWideScreen: Boolean,
     onOpenSettings: () -> Unit,
     onRefresh: (Boolean) -> Unit,
@@ -176,7 +174,7 @@ fun LecturesScreen(
             .fillMaxSize()
             .statusBarsPadding()
     ) {
-        // 顶部 BiliPai 风格：蓝雪头像 + 液态玻璃搜索胶囊 + 圆形刷新按钮
+        // 顶部极简 BiliPai 风格：液态玻璃设置按钮 + 宽裕液态玻璃搜索胶囊（下滑列表即可刷新）
         Row(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(10.dp),
@@ -184,14 +182,11 @@ fun LecturesScreen(
                 .fillMaxWidth()
                 .padding(horizontal = 16.dp, vertical = 10.dp)
         ) {
-            Image(
-                painter = painterResource(id = R.drawable.brand_avatar),
-                contentDescription = "湘大法学助手设置",
-                contentScale = ContentScale.Crop,
-                modifier = Modifier
-                    .size(38.dp)
-                    .clip(CircleShape)
-                    .bounceClickable(pressedScale = 0.90f, haptic = true, onClick = onOpenSettings)
+            GlassCircleIconButton(
+                icon = Icons.Outlined.Settings,
+                contentDescription = "设置",
+                onClick = onOpenSettings,
+                size = 40.dp
             )
 
             LiquidGlassSurface(
@@ -247,33 +242,6 @@ fun LecturesScreen(
                     }
                 }
             }
-
-            LiquidGlassSurface(
-                shape = CircleShape,
-                shadowElevation = 4.dp,
-                modifier = Modifier
-                    .size(42.dp)
-                    .bounceClickable(enabled = !isSyncing, pressedScale = 0.90f, haptic = true) {
-                        onRefresh(true)
-                    }
-            ) {
-                Box(contentAlignment = Alignment.Center, modifier = Modifier.fillMaxSize()) {
-                    if (isSyncing) {
-                        CircularProgressIndicator(
-                            modifier = Modifier.size(18.dp),
-                            strokeWidth = 2.dp,
-                            color = MaterialTheme.colorScheme.primary
-                        )
-                    } else {
-                        Icon(
-                            imageVector = Icons.Default.Refresh,
-                            contentDescription = "刷新讲座",
-                            tint = MaterialTheme.colorScheme.onSurface,
-                            modifier = Modifier.size(20.dp)
-                        )
-                    }
-                }
-            }
         }
 
         // 居中极简分段胶囊（全部 · 近期 · 想听）
@@ -306,52 +274,68 @@ fun LecturesScreen(
             }
         }
 
-        AnimatedContent(
-            targetState = Triple(segment, searchQuery, items.isEmpty()),
-            transitionSpec = { fadeIn(tween(200)) togetherWith fadeOut(tween(150)) },
-            label = "lectureListAnim",
+        BiliPaiPullToRefreshBox(
+            isRefreshing = isSyncing,
+            lastRefreshSucceeded = lastRefreshSucceeded,
+            onRefresh = { onRefresh(true) },
+            pullingText = "下拉同步讲座",
+            releaseText = "松手立即同步",
+            refreshingText = "正在同步官网讲座…",
+            completedText = "已同步最新讲座",
             modifier = Modifier.weight(1f)
-        ) { (_, _, isEmpty) ->
-            if (isEmpty) {
-                Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                    Column(
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.spacedBy(8.dp),
-                        modifier = Modifier.padding(32.dp)
+        ) {
+            AnimatedContent(
+                targetState = Triple(segment, searchQuery, items.isEmpty()),
+                transitionSpec = { fadeIn(tween(200)) togetherWith fadeOut(tween(150)) },
+                label = "lectureListAnim",
+                modifier = Modifier.fillMaxSize()
+            ) { (_, _, isEmpty) ->
+                if (isEmpty) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .verticalScroll(rememberScrollState()),
+                        contentAlignment = Alignment.Center
                     ) {
-                        Text(
-                            text = if (segment == LectureSegment.SAVED) "还没有收藏想听的讲座" else "暂时没有符合条件的讲座",
-                            style = MaterialTheme.typography.titleMedium
-                        )
-                        Text(
-                            text = if (segment == LectureSegment.SAVED) "点卡片上的书签图标即可收藏" else "点右上角刷新按钮可立刻同步湘大法学官网",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
+                        Column(
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.spacedBy(8.dp),
+                            modifier = Modifier.padding(32.dp)
+                        ) {
+                            Text(
+                                text = if (segment == LectureSegment.SAVED) "还没有收藏想听的讲座" else "暂时没有符合条件的讲座",
+                                style = MaterialTheme.typography.titleMedium
+                            )
+                            Text(
+                                text = if (segment == LectureSegment.SAVED) "点卡片上的书签图标即可收藏" else "下拉页面即可立刻同步湘大法学官网",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
                     }
-                }
-            } else {
-                LazyVerticalGrid(
-                    columns = if (isWideScreen) GridCells.Adaptive(minSize = 330.dp) else GridCells.Fixed(1),
-                    contentPadding = PaddingValues(
-                        start = 16.dp,
-                        end = 16.dp,
-                        top = 10.dp,
-                        bottom = if (isWideScreen) 32.dp else 112.dp
-                    ),
-                    horizontalArrangement = Arrangement.spacedBy(14.dp),
-                    verticalArrangement = Arrangement.spacedBy(14.dp),
-                    modifier = Modifier.fillMaxSize()
-                ) {
-                    items(items, key = { it.first.lecture.id }) { (item, status) ->
-                        LecturePosterCard(
-                            item = item,
-                            liveStatus = status,
-                            onClick = { onOpenDetail(item.lecture.id) },
-                            onToggleInterested = { onToggleInterested(item.lecture.id) },
-                            onQuickCheckin = { onQuickCheckin(item) },
-                            modifier = Modifier.animateItem()
-                        )
+                } else {
+                    LazyVerticalGrid(
+                        columns = if (isWideScreen) GridCells.Adaptive(minSize = 330.dp) else GridCells.Fixed(1),
+                        contentPadding = PaddingValues(
+                            start = 16.dp,
+                            end = 16.dp,
+                            top = 10.dp,
+                            bottom = if (isWideScreen) 32.dp else 112.dp
+                        ),
+                        horizontalArrangement = Arrangement.spacedBy(14.dp),
+                        verticalArrangement = Arrangement.spacedBy(14.dp),
+                        modifier = Modifier.fillMaxSize()
+                    ) {
+                        items(items, key = { it.first.lecture.id }) { (item, status) ->
+                            LecturePosterCard(
+                                item = item,
+                                liveStatus = status,
+                                onClick = { onOpenDetail(item.lecture.id) },
+                                onToggleInterested = { onToggleInterested(item.lecture.id) },
+                                onQuickCheckin = { onQuickCheckin(item) },
+                                modifier = Modifier.animateItem()
+                            )
+                        }
                     }
                 }
             }
@@ -687,11 +671,13 @@ fun LectureDetailPage(
                         QuickActionCircle(
                             icon = Icons.Default.AutoAwesome,
                             label = when {
-                                isBusy -> "识别中"
-                                hasSchedule -> "AI重读"
-                                else -> "AI读海报"
+                                isBusy -> "识图中"
+                                hasByokKey && hasSchedule -> "AI重读"
+                                hasByokKey -> "AI精读"
+                                hasSchedule -> "重新识图"
+                                else -> "识图提时间"
                             },
-                            active = hasByokKey,
+                            active = true,
                             onClick = {
                                 if (!isBusy) onParsePosterAi()
                             }

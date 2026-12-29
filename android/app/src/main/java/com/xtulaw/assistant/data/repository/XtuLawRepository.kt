@@ -22,6 +22,7 @@ import com.xtulaw.assistant.data.remote.AppUpdateInfo
 import com.xtulaw.assistant.data.remote.AppUpdateManager
 import com.xtulaw.assistant.data.remote.DownloadProgress
 import com.xtulaw.assistant.data.remote.JsonSyncClient
+import com.xtulaw.assistant.data.remote.OnDeviceOcrEngine
 import com.xtulaw.assistant.data.remote.ParsedCfpDraft
 import com.xtulaw.assistant.data.remote.PosterAiExtract
 import com.xtulaw.assistant.data.remote.WechatCfpParser
@@ -32,8 +33,11 @@ import com.xtulaw.assistant.domain.PhotoVerifier
 import com.xtulaw.assistant.domain.ProcessedPhotoResult
 import com.xtulaw.assistant.widget.WidgetUpdater
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 import java.io.File
 import java.time.LocalDate
 import java.util.UUID
@@ -87,7 +91,9 @@ class XtuLawRepository(
     }
 
     /**
-     * 刷新远端数据：优先走多级 CDN 镜像；若未配置仓库或镜像不可达，且开启了直连兜底，则直接礼貌抓取湘大官网前 2 页。
+     * 刷新远端数据：
+     * - 自动启动刷新（preferDirectWebsite=false）：优先并发拉取国内高速 GitHub 镜像（0.6~1.5s），失败时增量直连官网第 1 页；
+     * - 下拉手动刷新（preferDirectWebsite=true）：优先增量直连湘大官网（跳过已缓存海报的旧讲座，1~3s 完成），官网不可达时自动回落云端高速镜像。
      * 同步过程只更新 cached_* 表，绝不覆写 lecture_user_state 和 cfp_user_state！
      */
     suspend fun syncData(preferDirectWebsite: Boolean = false): String = withContext(Dispatchers.IO) {
@@ -96,24 +102,51 @@ class XtuLawRepository(
         var cfpCount = 0
         val sources = mutableListOf<String>()
 
-        if (!preferDirectWebsite && settings.dataRepoSlug.isNotBlank()) {
-            JsonSyncClient.fetchLecturesFromMirrors(settings.dataRepoSlug)?.let { res ->
-                mergeLecturesProtectingParsedSchedule(res.items)
-                lectureCount = res.items.size
-                sources.add(res.sourceLabel)
-            }
-            JsonSyncClient.fetchCfpsFromMirrors(settings.dataRepoSlug)?.let { res ->
-                cfpDao.upsertAll(res.items)
-                cfpCount = res.items.size
+        suspend fun pullFromMirrors() = withTimeoutOrNull(10_000L) {
+            if (settings.dataRepoSlug.isBlank()) return@withTimeoutOrNull
+            coroutineScope {
+                val lecDeferred = async {
+                    runCatching { JsonSyncClient.fetchLecturesFromMirrors(settings.dataRepoSlug) }.getOrNull()
+                }
+                val cfpDeferred = async {
+                    runCatching { JsonSyncClient.fetchCfpsFromMirrors(settings.dataRepoSlug) }.getOrNull()
+                }
+                lecDeferred.await()?.let { res ->
+                    mergeLecturesProtectingParsedSchedule(res.items)
+                    lectureCount = res.items.size
+                    sources.add(res.sourceLabel)
+                }
+                cfpDeferred.await()?.let { res ->
+                    cfpDao.upsertAll(res.items)
+                    cfpCount = res.items.size
+                }
             }
         }
 
-        if (lectureCount == 0 && (preferDirectWebsite || settings.directCrawlFallback)) {
-            val direct = runCatching { JsonSyncClient.crawlXtuLawDirectly(maxPages = 2) }.getOrNull()
+        suspend fun pullFromDirectWebsite(maxPages: Int) = withTimeoutOrNull(14_000L) {
+            val cachedIds = lectureDao.getIdsWithPoster().toSet()
+            val direct = runCatching {
+                JsonSyncClient.crawlXtuLawDirectly(
+                    maxPages = maxPages,
+                    cachedIdsWithPoster = cachedIds
+                )
+            }.getOrNull()
             if (direct != null && direct.items.isNotEmpty()) {
                 mergeLecturesProtectingParsedSchedule(direct.items)
                 lectureCount = direct.items.size
                 sources.add(direct.sourceLabel)
+            }
+        }
+
+        if (preferDirectWebsite) {
+            pullFromDirectWebsite(maxPages = 2)
+            if (lectureCount == 0) {
+                pullFromMirrors()
+            }
+        } else {
+            pullFromMirrors()
+            if (lectureCount == 0 && settings.directCrawlFallback) {
+                pullFromDirectWebsite(maxPages = 1)
             }
         }
 
@@ -137,11 +170,18 @@ class XtuLawRepository(
             if (prev == null) {
                 item
             } else {
+                // 增量抓官网列表跳过详情页时，item.posterUrl 为空；此时保留原完整标题/系列/主讲人与回顾标记，防止被列表页省略号截断覆盖
+                val skippedDetail = item.posterUrl.isBlank() && prev.posterUrl.isNotBlank()
+                val keepPrevTitle = skippedDetail && prev.rawTitle.length >= item.rawTitle.length
                 item.copy(
+                    title = if (keepPrevTitle) prev.title else item.title.ifBlank { prev.title },
+                    rawTitle = if (keepPrevTitle) prev.rawTitle else item.rawTitle.ifBlank { prev.rawTitle },
+                    series = if (skippedDetail) prev.series.ifBlank { item.series } else item.series.ifBlank { prev.series },
+                    speaker = if (skippedDetail) prev.speaker.ifBlank { item.speaker } else item.speaker.ifBlank { prev.speaker },
+                    isReview = if (skippedDetail) prev.isReview || item.isReview else item.isReview,
                     eventTime = item.eventTime.ifBlank { prev.eventTime },
                     location = item.location.ifBlank { prev.location },
                     meetingId = item.meetingId.ifBlank { prev.meetingId },
-                    speaker = item.speaker.ifBlank { prev.speaker },
                     timeSource = if (item.eventTime.isNotBlank()) item.timeSource else prev.timeSource,
                     parseConfidence = if (item.eventTime.isNotBlank()) item.parseConfidence else prev.parseConfidence,
                     posterUrl = item.posterUrl.ifBlank { prev.posterUrl },
@@ -169,23 +209,59 @@ class XtuLawRepository(
     suspend fun parseLecturePosterWithByok(lecture: CachedLectureEntity): PosterAiExtract = withContext(Dispatchers.IO) {
         val settings = settingsStore.currentSettings()
         require(lecture.posterUrl.isNotBlank()) { "该讲座暂无海报图片" }
-        val extracted = JsonSyncClient.parsePosterOnDeviceWithByok(
-            posterUrl = lecture.posterUrl,
-            publishDate = lecture.publishDate,
-            baseUrl = settings.byokBaseUrl,
-            apiKey = settings.byokApiKey,
-            visionModel = settings.byokVisionModel
-        )
+
+        val cleanKey = SecureSettingsStore.sanitizeApiKey(settings.byokApiKey)
+        val hasVisionAi = cleanKey.isNotBlank() && settings.byokVisionModel.isNotBlank()
+
+        var extracted: PosterAiExtract? = null
+        var usedSource = "POSTER_OCR_OFFLINE"
+
+        if (hasVisionAi) {
+            extracted = runCatching {
+                JsonSyncClient.parsePosterOnDeviceWithByok(
+                    posterUrl = lecture.posterUrl,
+                    publishDate = lecture.publishDate,
+                    baseUrl = settings.byokBaseUrl,
+                    apiKey = cleanKey,
+                    visionModel = settings.byokVisionModel
+                )
+            }.getOrNull()
+            if (extracted != null && (extracted.eventTime.isNotBlank() || extracted.location.isNotBlank() || extracted.meetingId.isNotBlank())) {
+                usedSource = "POSTER_VISION"
+            } else {
+                extracted = null
+            }
+        }
+
+        // 未配置 AI Key 或 AI 接口不可用时，自动启用端侧免费离线中文 OCR 识图（安全缩放防大图 OOM）！
+        if (extracted == null) {
+            val rawBytes = JsonSyncClient.httpGetBytes(lecture.posterUrl)
+                ?: throw IllegalStateException("下载海报图片失败，请检查网络连接")
+            val bmp = OnDeviceOcrEngine.decodeScaledBitmap(rawBytes, maxWidth = 2000)
+                ?: throw IllegalStateException("海报图片解码失败")
+            val ocrText = try {
+                OnDeviceOcrEngine.recognizeBitmap(bmp)
+            } finally {
+                if (!bmp.isRecycled) bmp.recycle()
+            }
+            extracted = OnDeviceOcrEngine.extractLectureScheduleFromOcrText(
+                ocrText = ocrText,
+                publishDate = lecture.publishDate
+            )
+            usedSource = "POSTER_OCR_OFFLINE"
+        }
+
+        val finalExtract = extracted
         lectureDao.updateParsedSchedule(
             lectureId = lecture.id,
-            eventTime = extracted.eventTime.ifBlank { lecture.eventTime },
-            location = extracted.location.ifBlank { lecture.location },
-            meetingId = extracted.meetingId.ifBlank { lecture.meetingId },
-            timeSource = if (extracted.eventTime.isNotBlank()) "POSTER_VISION" else lecture.timeSource,
-            confidence = if (extracted.eventTime.isNotBlank()) "high" else lecture.parseConfidence
+            eventTime = finalExtract.eventTime.ifBlank { lecture.eventTime },
+            location = finalExtract.location.ifBlank { lecture.location },
+            meetingId = finalExtract.meetingId.ifBlank { lecture.meetingId },
+            timeSource = if (finalExtract.eventTime.isNotBlank()) usedSource else lecture.timeSource,
+            confidence = if (finalExtract.eventTime.isNotBlank()) "high" else lecture.parseConfidence
         )
         WidgetUpdater.requestRefreshAsync(context)
-        extracted
+        finalExtract
     }
 
     suspend fun updateCfpTrackState(
@@ -216,7 +292,7 @@ class XtuLawRepository(
 
     suspend fun parseCfpScreenshot(imageUri: Uri): ParsedCfpDraft = withContext(Dispatchers.IO) {
         val settings = settingsStore.currentSettings()
-        WechatCfpParser.parseImageWithByok(context, imageUri, settings)
+        WechatCfpParser.parseImageSmart(context, imageUri, settings)
     }
 
     suspend fun saveManualCfp(draft: ParsedCfpDraft, initialTrackStatus: String = TrackStatus.WATCHING): String =

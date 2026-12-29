@@ -13,8 +13,13 @@ android {
         applicationId "com.xtulaw.assistant"
         minSdk 26
         targetSdk 35
-        versionCode 120
-        versionName "1.2"
+        versionCode 130
+        versionName "1.3"
+
+        ndk {
+            // 仅打包真机 ARM 架构，剔除 x86/x86_64 模拟器原生库，APK 体积直降 ~22 MB
+            abiFilters 'arm64-v8a', 'armeabi-v7a'
+        }
 
         def dataRepoSlug = (System.getenv("XTU_DATA_REPO") ?: "Darry-cpu/xtu-law-assistant").trim()
         buildConfigField "String", "DATA_REPO_SLUG", "\"${dataRepoSlug}\""
@@ -85,6 +90,9 @@ dependencies {
 
     // HTML 解析：支持 App 端本地直连湘大官网手动刷新兜底 + 微信文章正文提取
     implementation 'org.jsoup:jsoup:1.18.3'
+
+    // 端侧免费离线中文 OCR（内置模型、无需 Google 服务、无需 API Key，支持微信征文长图与讲座海报免配置识字）
+    implementation 'com.google.mlkit:text-recognition-chinese:16.0.1'
 
     debugImplementation 'androidx.compose.ui:ui-tooling'
 

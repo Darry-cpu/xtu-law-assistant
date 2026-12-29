@@ -1,6 +1,7 @@
 package com.xtulaw.assistant.data.remote
 
 import android.content.Context
+import com.xtulaw.assistant.BuildConfig
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
@@ -43,7 +44,7 @@ data class DownloadProgress(
  */
 object AppUpdateManager {
 
-    private const val USER_AGENT = "XTU-Law-Assistant-Updater/1.2"
+    private val userAgent: String get() = "XTU-Law-Assistant-Updater/${BuildConfig.VERSION_NAME}"
     private const val MIN_VALID_APK_BYTES = 256 * 1024L
     private const val SLOW_SPEED_WARMUP_MS = 4_500L
     private const val SLOW_SPEED_THRESHOLD_BPS = 60 * 1024L // 60 KB/s 低速熔断阈值
@@ -126,12 +127,8 @@ object AppUpdateManager {
             return parseReleaseJson(apiText, currentVersion)
         }
 
-        // 2. 兜底查国内高速代理与多级 CDN 镜像的 data/latest-release.json（免受校园网共享 IP 的 GitHub API 60次/小时限流）
-        val mirrorUrls = buildList {
-            add("https://gh-proxy.org/https://raw.githubusercontent.com/$cleanSlug/main/data/latest-release.json")
-            add("https://hk.gh-proxy.org/https://raw.githubusercontent.com/$cleanSlug/main/data/latest-release.json")
-            addAll(JsonSyncClient.buildMirrorUrls(cleanSlug, "data/latest-release.json"))
-        }
+        // 2. 兜底查国内高速代理与多级 CDN 镜像的 data/latest-release.json（去重防重复请求同一慢节点）
+        val mirrorUrls = JsonSyncClient.buildMirrorUrls(cleanSlug, "data/latest-release.json").distinct()
         for (mirrorUrl in mirrorUrls) {
             val text = JsonSyncClient.httpGetText(JsonSyncClient.bustUrl(mirrorUrl), timeoutMs = 6_000) ?: continue
             val parsed = parseReleaseJson(text, currentVersion)
@@ -213,9 +210,9 @@ object AppUpdateManager {
                     enforceSpeedGuard = hasMoreMirrors,
                     onProgress = onProgress
                 )
-                if (!isValidApkFile(tmpFile, expectedMinSize = MIN_VALID_APK_BYTES)) {
+                if (!isValidApkFile(tmpFile, expectedSize = updateInfo.apkSizeBytes, expectedMinSize = MIN_VALID_APK_BYTES)) {
                     tmpFile.delete()
-                    lastError = "$label 返回的文件不是有效 APK 安装包"
+                    lastError = "$label 下载的文件不完整或不是有效 APK 安装包"
                     return@forEachIndexed
                 }
                 if (targetFile.exists()) targetFile.delete()
@@ -249,7 +246,7 @@ object AppUpdateManager {
             connectTimeout = if (enforceSpeedGuard) 7_000 else 12_000
             readTimeout = if (enforceSpeedGuard) 10_000 else 20_000
             instanceFollowRedirects = true
-            setRequestProperty("User-Agent", USER_AGENT)
+            setRequestProperty("User-Agent", userAgent)
             setRequestProperty("Accept", "application/vnd.android.package-archive, application/octet-stream, */*")
         }
         try {
@@ -303,6 +300,9 @@ object AppUpdateManager {
                     output.flush()
                 }
             }
+            if (headerLen > 0L && downloaded < headerLen) {
+                throw IllegalStateException("下载中途断开（仅收到 ${formatBytes(downloaded)} / ${formatBytes(headerLen)}）")
+            }
             val totalElapsed = (System.currentTimeMillis() - startMs).coerceAtLeast(1L)
             val finalSpeed = (downloaded * 1000L) / totalElapsed
             onProgress(DownloadProgress(downloaded, if (totalBytes > 0) totalBytes else downloaded, sourceLabel, finalSpeed))
@@ -332,7 +332,7 @@ object AppUpdateManager {
                 connectTimeout = timeoutMs
                 readTimeout = timeoutMs
                 instanceFollowRedirects = true
-                setRequestProperty("User-Agent", USER_AGENT)
+                setRequestProperty("User-Agent", userAgent)
                 setRequestProperty("Accept", "application/vnd.github+json")
             }
             try {

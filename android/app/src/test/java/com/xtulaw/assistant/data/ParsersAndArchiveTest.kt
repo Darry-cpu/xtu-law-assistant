@@ -45,11 +45,12 @@ class ParsersAndArchiveTest {
     @Test
     fun mirrorUrlsPreserveFreshnessOrder() {
         val urls = JsonSyncClient.buildMirrorUrls("demo/xtu-law-assistant", "data/lectures.json")
-        assertEquals(4, urls.size)
-        assertTrue(urls[0].contains("github.io"))
-        assertTrue(urls[1].contains("raw.githack.com"))
-        assertTrue(urls[2].contains("cdn.statically.io"))
-        assertTrue(urls[3].contains("cdn.jsdelivr.net"))
+        assertEquals(5, urls.size)
+        assertTrue(urls[0].contains("gh-proxy.org"))
+        assertTrue(urls[1].contains("hk.gh-proxy.org"))
+        assertTrue(urls[2].contains("cdn.jsdelivr.net"))
+        assertTrue(urls[3].contains("gh-proxy.com"))
+        assertTrue(urls[4].contains("raw.githubusercontent.com"))
     }
 
     @Test
@@ -125,5 +126,22 @@ class ParsersAndArchiveTest {
         val mcpHits = YuanbaoSearchClient.parseOfficialResponse(ssePayload, isMcp = true)
         assertEquals(1, mcpHits.size)
         assertEquals("2027法学征文", mcpHits[0].title)
+    }
+
+    @Test
+    fun offlineRegexSkipsWechatStatusBarAndDateLinesFromOcrScreenshot() {
+        val ocrDump = """
+            21:35 5G 87%
+            微信 公众号
+            2026年12月28日 19:00
+            关于举办2027年数字法学青年学者论坛征文启事
+            主办单位：湘潭大学法学学部
+            截稿日期：2027年5月20日
+            投稿邮箱：digital2027@xtu.edu.cn
+        """.trimIndent()
+        val draft = WechatCfpParser.parseOfflineRegex(ocrDump)
+        assertEquals("关于举办2027年数字法学青年学者论坛征文启事", draft.title)
+        assertEquals("2027-05-20", draft.deadline)
+        assertEquals("digital2027@xtu.edu.cn", draft.email)
     }
 }

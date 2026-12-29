@@ -21,6 +21,9 @@ interface LectureDao {
     @Query("SELECT * FROM cached_lectures WHERE id = :id LIMIT 1")
     suspend fun getById(id: String): CachedLectureEntity?
 
+    @Query("SELECT id FROM cached_lectures WHERE posterUrl != ''")
+    suspend fun getIdsWithPoster(): List<String>
+
     @Query("SELECT COUNT(*) FROM cached_lectures")
     suspend fun count(): Int
 

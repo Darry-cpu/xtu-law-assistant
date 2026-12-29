@@ -99,7 +99,10 @@ fun MainScreen(viewModel: XtuAppViewModel) {
     val yearCheckins by viewModel.currentYearCheckins.collectAsState()
     val allCheckins by viewModel.allCheckins.collectAsState()
     val settings by viewModel.settings.collectAsState()
-    val isSyncing by viewModel.isSyncing.collectAsState()
+    val isSyncingLectures by viewModel.isSyncingLectures.collectAsState()
+    val lastLecturesRefreshOk by viewModel.lastLecturesRefreshOk.collectAsState()
+    val isSyncingCfps by viewModel.isSyncingCfps.collectAsState()
+    val lastCfpsRefreshOk by viewModel.lastCfpsRefreshOk.collectAsState()
     val isBusy by viewModel.isBusy.collectAsState()
     val isTestingYuanbao by viewModel.isTestingYuanbao.collectAsState()
     val yuanbaoTestFeedback by viewModel.yuanbaoTestFeedback.collectAsState()
@@ -235,7 +238,8 @@ fun MainScreen(viewModel: XtuAppViewModel) {
                             when (tab) {
                                 MainTab.LECTURES -> LecturesScreen(
                                     lectures = lectures,
-                                    isSyncing = isSyncing,
+                                    isSyncing = isSyncingLectures,
+                                    lastRefreshSucceeded = lastLecturesRefreshOk,
                                     isWideScreen = isWideScreen,
                                     onOpenSettings = { viewModel.openSettings(true) },
                                     onRefresh = viewModel::syncNow,
@@ -246,7 +250,8 @@ fun MainScreen(viewModel: XtuAppViewModel) {
 
                                 MainTab.CFPS -> CfpsScreen(
                                     cfps = cfps,
-                                    isSyncing = isSyncing,
+                                    isSyncing = isSyncingCfps,
+                                    lastRefreshSucceeded = lastCfpsRefreshOk,
                                     isBusy = isBusy,
                                     manualDialogSeed = manualCfpSeed,
                                     isWideScreen = isWideScreen,
@@ -452,6 +457,7 @@ fun MainScreen(viewModel: XtuAppViewModel) {
                     onTestYuanbao = viewModel::saveAndTestYuanbao,
                     onSaveByok = viewModel::saveByokSettings,
                     onTestByok = viewModel::saveAndTestByok,
+                    onImportSharedConfig = viewModel::importSharedApiConfig,
                     onToggleDockIconOnly = viewModel::setDockIconOnly,
                     onSaveSync = viewModel::saveSyncSettings,
                     onSaveCheckinPrefs = viewModel::saveCheckinPrefs,
