@@ -72,6 +72,7 @@ import com.xtulaw.assistant.ui.cfps.CfpDetailPage
 import com.xtulaw.assistant.ui.cfps.CfpsScreen
 import com.xtulaw.assistant.ui.checkin.CheckinDetailPage
 import com.xtulaw.assistant.ui.checkin.CheckinScreen
+import com.xtulaw.assistant.ui.common.AppUpdateModalDialog
 import com.xtulaw.assistant.ui.common.FloatingGlassToastHost
 import com.xtulaw.assistant.ui.common.LiquidGlassSurface
 import com.xtulaw.assistant.ui.common.SmoothOverlayPage
@@ -102,6 +103,8 @@ fun MainScreen(viewModel: XtuAppViewModel) {
     val isBusy by viewModel.isBusy.collectAsState()
     val isTestingYuanbao by viewModel.isTestingYuanbao.collectAsState()
     val isTestingByok by viewModel.isTestingByok.collectAsState()
+    val isCheckingUpdate by viewModel.isCheckingUpdate.collectAsState()
+    val updateDialogState by viewModel.updateDialogState.collectAsState()
     val pendingPrefill by viewModel.pendingCheckinPrefill.collectAsState()
     val clipboardSuggestion by viewModel.clipboardSuggestion.collectAsState()
     val manualCfpSeed by viewModel.manualCfpDialogSeed.collectAsState()
@@ -432,6 +435,7 @@ fun MainScreen(viewModel: XtuAppViewModel) {
                     settings = settings,
                     isTestingYuanbao = isTestingYuanbao,
                     isTestingByok = isTestingByok,
+                    isCheckingUpdate = isCheckingUpdate,
                     openApiConfigOnEnter = openApiConfigDirectly,
                     onConsumedApiConfigJump = viewModel::clearApiConfigJumpFlag,
                     onBack = { viewModel.openSettings(false) },
@@ -445,6 +449,7 @@ fun MainScreen(viewModel: XtuAppViewModel) {
                     onToggleClipboardPrompt = viewModel::setClipboardPromptEnabled,
                     onRestoreBackupZip = viewModel::restoreFromZip,
                     onReplayOnboarding = viewModel::replayOnboarding,
+                    onCheckUpdate = { viewModel.checkForAppUpdate(manual = true) },
                     onToast = viewModel::toast
                 )
             }
@@ -453,6 +458,15 @@ fun MainScreen(viewModel: XtuAppViewModel) {
             OnboardingOverlay(
                 visible = showOnboarding,
                 onFinish = viewModel::finishOnboarding
+            )
+
+            // 应用版本更新强提醒弹窗（支持一键自动下载安装，也可明确点击跳过）
+            AppUpdateModalDialog(
+                state = updateDialogState,
+                onStartDownload = viewModel::startUpdateDownload,
+                onCancelDownload = viewModel::cancelUpdateDownload,
+                onRetryInstall = viewModel::retryInstallIfPermitted,
+                onDismiss = viewModel::dismissUpdateDialog
             )
 
             // 灵动岛风格顶部悬浮液态玻璃胶囊提示（取代丑陋黑方框 Snackbar）

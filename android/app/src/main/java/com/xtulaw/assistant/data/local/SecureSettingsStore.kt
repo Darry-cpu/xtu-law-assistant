@@ -33,6 +33,7 @@ data class AppSettings(
     val yuanbaoApiKey: String = "",
     val dockIconOnly: Boolean = false,
     val onboardingCompleted: Boolean = false,
+    val skippedUpdateVersion: String = "",
     val dataRepoSlug: String = BuildConfig.DATA_REPO_SLUG,
     val directCrawlFallback: Boolean = true,
     val defaultTargetCount: Int = 8,
@@ -56,6 +57,7 @@ class SecureSettingsStore(private val context: Context) {
         val YUANBAO_API_KEY_ENC = stringPreferencesKey("yuanbao_api_key_enc")
         val DOCK_ICON_ONLY = booleanPreferencesKey("dock_icon_only")
         val ONBOARDING_COMPLETED = booleanPreferencesKey("onboarding_completed")
+        val SKIPPED_UPDATE_VERSION = stringPreferencesKey("skipped_update_version")
         val DATA_REPO_SLUG = stringPreferencesKey("data_repo_slug")
         val DIRECT_CRAWL_FALLBACK = booleanPreferencesKey("direct_crawl_fallback")
         val DEFAULT_TARGET_COUNT = intPreferencesKey("default_target_count")
@@ -75,7 +77,8 @@ class SecureSettingsStore(private val context: Context) {
             yuanbaoApiKey = decryptSecret(prefs[Keys.YUANBAO_API_KEY_ENC].orEmpty()),
             dockIconOnly = prefs[Keys.DOCK_ICON_ONLY] ?: false,
             onboardingCompleted = prefs[Keys.ONBOARDING_COMPLETED] ?: false,
-            dataRepoSlug = prefs[Keys.DATA_REPO_SLUG] ?: BuildConfig.DATA_REPO_SLUG,
+            skippedUpdateVersion = prefs[Keys.SKIPPED_UPDATE_VERSION].orEmpty(),
+            dataRepoSlug = prefs[Keys.DATA_REPO_SLUG]?.ifBlank { BuildConfig.DATA_REPO_SLUG } ?: BuildConfig.DATA_REPO_SLUG,
             directCrawlFallback = prefs[Keys.DIRECT_CRAWL_FALLBACK] ?: true,
             defaultTargetCount = prefs[Keys.DEFAULT_TARGET_COUNT] ?: 8,
             countVerifiedOnly = prefs[Keys.COUNT_VERIFIED_ONLY] ?: false,
@@ -128,6 +131,12 @@ class SecureSettingsStore(private val context: Context) {
     suspend fun setOnboardingCompleted(completed: Boolean) {
         context.settingsDataStore.edit { prefs ->
             prefs[Keys.ONBOARDING_COMPLETED] = completed
+        }
+    }
+
+    suspend fun setSkippedUpdateVersion(versionName: String) {
+        context.settingsDataStore.edit { prefs ->
+            prefs[Keys.SKIPPED_UPDATE_VERSION] = versionName.trim()
         }
     }
 

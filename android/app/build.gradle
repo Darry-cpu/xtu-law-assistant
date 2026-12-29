@@ -16,7 +16,7 @@ android {
         versionCode 100
         versionName "1.0.0"
 
-        def dataRepoSlug = (System.getenv("XTU_DATA_REPO") ?: "").trim()
+        def dataRepoSlug = (System.getenv("XTU_DATA_REPO") ?: "Darry-cpu/xtu-law-assistant").trim()
         buildConfigField "String", "DATA_REPO_SLUG", "\"${dataRepoSlug}\""
     }
 

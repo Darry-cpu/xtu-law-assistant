@@ -42,6 +42,7 @@ import androidx.compose.material.icons.filled.Key
 import androidx.compose.material.icons.filled.Notifications
 import androidx.compose.material.icons.filled.Restore
 import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.filled.SystemUpdate
 import androidx.compose.material.icons.filled.VerifiedUser
 import androidx.compose.material.icons.filled.Visibility
 import androidx.compose.material.icons.filled.VisibilityOff
@@ -78,6 +79,7 @@ import androidx.core.content.ContextCompat
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
+import com.xtulaw.assistant.BuildConfig
 import com.xtulaw.assistant.R
 import com.xtulaw.assistant.data.local.AppSettings
 import com.xtulaw.assistant.ui.common.GlassCard
@@ -102,6 +104,7 @@ fun SettingsScreen(
     settings: AppSettings,
     isTestingYuanbao: Boolean,
     isTestingByok: Boolean,
+    isCheckingUpdate: Boolean,
     openApiConfigOnEnter: Boolean,
     onConsumedApiConfigJump: () -> Unit,
     onBack: () -> Unit,
@@ -115,6 +118,7 @@ fun SettingsScreen(
     onToggleClipboardPrompt: (Boolean) -> Unit,
     onRestoreBackupZip: (Uri) -> Unit,
     onReplayOnboarding: () -> Unit,
+    onCheckUpdate: () -> Unit,
     onToast: (String) -> Unit
 ) {
     var subPage by remember { mutableStateOf(SettingsSubPage.NONE) }
@@ -430,6 +434,14 @@ fun SettingsScreen(
                         subtitle = "换手机时选择之前导出的 ZIP 恢复全部打卡",
                         trailingText = "选择文件",
                         onClick = { zipPickerLauncher.launch(arrayOf("application/zip", "application/octet-stream", "*/*")) }
+                    )
+                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant, modifier = Modifier.padding(start = 52.dp))
+                    SettingsNavItem(
+                        icon = Icons.Default.SystemUpdate,
+                        title = "检查应用更新",
+                        subtitle = "检测 GitHub 新版本并支持应用内一键自动下载安装",
+                        trailingText = if (isCheckingUpdate) "检测中…" else "v${BuildConfig.VERSION_NAME}",
+                        onClick = { if (!isCheckingUpdate) onCheckUpdate() }
                     )
                     HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant, modifier = Modifier.padding(start = 52.dp))
                     SettingsNavItem(

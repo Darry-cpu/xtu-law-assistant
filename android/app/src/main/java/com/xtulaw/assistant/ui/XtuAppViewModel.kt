@@ -4,6 +4,7 @@ import android.app.Application
 import android.net.Uri
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import com.xtulaw.assistant.BuildConfig
 import com.xtulaw.assistant.XtuLawApp
 import com.xtulaw.assistant.data.local.AcademicYearGoalEntity
 import com.xtulaw.assistant.data.local.AppSettings
@@ -12,13 +13,17 @@ import com.xtulaw.assistant.data.local.CfpWithState
 import com.xtulaw.assistant.data.local.LectureCheckinEntity
 import com.xtulaw.assistant.data.local.LectureWithState
 import com.xtulaw.assistant.data.local.TrackStatus
+import com.xtulaw.assistant.data.remote.AppUpdateInfo
+import com.xtulaw.assistant.data.remote.DownloadProgress
 import com.xtulaw.assistant.data.remote.ParsedCfpDraft
 import com.xtulaw.assistant.data.remote.WechatCfpParser
 import com.xtulaw.assistant.domain.AcademicYearRule
 import com.xtulaw.assistant.domain.ProcessedPhotoResult
 import com.xtulaw.assistant.ui.common.FloatingToastData
+import com.xtulaw.assistant.ui.common.SystemIntents
 import com.xtulaw.assistant.ui.common.ToastTone
 import com.xtulaw.assistant.widget.WidgetUpdater
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableSharedFlow
@@ -51,6 +56,14 @@ data class ExportShareEvent(
     val yearCode: String,
     val count: Int
 )
+
+sealed interface AppUpdateDialogState {
+    data object Hidden : AppUpdateDialogState
+    data class Available(val info: AppUpdateInfo) : AppUpdateDialogState
+    data class Downloading(val info: AppUpdateInfo, val progress: DownloadProgress) : AppUpdateDialogState
+    data class ReadyToInstall(val info: AppUpdateInfo, val apkFile: File, val needsPermission: Boolean) : AppUpdateDialogState
+    data class Error(val info: AppUpdateInfo, val message: String) : AppUpdateDialogState
+}
 
 class XtuAppViewModel(application: Application) : AndroidViewModel(application) {
     private val repo = (application as XtuLawApp).repository
@@ -103,6 +116,13 @@ class XtuAppViewModel(application: Application) : AndroidViewModel(application) 
     private val _isTestingByok = MutableStateFlow(false)
     val isTestingByok: StateFlow<Boolean> = _isTestingByok.asStateFlow()
 
+    private val _isCheckingUpdate = MutableStateFlow(false)
+    val isCheckingUpdate: StateFlow<Boolean> = _isCheckingUpdate.asStateFlow()
+
+    private val _updateDialogState = MutableStateFlow<AppUpdateDialogState>(AppUpdateDialogState.Hidden)
+    val updateDialogState: StateFlow<AppUpdateDialogState> = _updateDialogState.asStateFlow()
+    private var updateDownloadJob: Job? = null
+
     private inline fun <T> withBusyTracking(block: () -> T): T {
         val next = _busyCount.value + 1
         _busyCount.value = next
@@ -142,7 +162,112 @@ class XtuAppViewModel(application: Application) : AndroidViewModel(application) 
             val cur = repo.settingsStore.currentSettings()
             if (!cur.onboardingCompleted) {
                 _showOnboarding.value = true
+            } else {
+                delay(1_200L)
+                checkForAppUpdate(manual = false)
             }
+        }
+    }
+
+    fun checkForAppUpdate(manual: Boolean) {
+        if (_isCheckingUpdate.value) return
+        viewModelScope.launch {
+            _isCheckingUpdate.value = true
+            try {
+                val settings = repo.settingsStore.currentSettings()
+                val update = repo.checkAppUpdate()
+                if (update == null) {
+                    if (manual) {
+                        toast("当前已是最新版本 v${BuildConfig.VERSION_NAME}", ToastTone.SUCCESS)
+                    }
+                    return@launch
+                }
+                if (!manual && settings.skippedUpdateVersion == update.versionName) {
+                    return@launch
+                }
+                _updateDialogState.value = AppUpdateDialogState.Available(update)
+            } catch (e: Exception) {
+                if (manual) {
+                    toast("检查更新失败：${e.message ?: "请检查网络"}", ToastTone.ERROR)
+                }
+            } finally {
+                _isCheckingUpdate.value = false
+            }
+        }
+    }
+
+    fun startUpdateDownload(info: AppUpdateInfo) {
+        updateDownloadJob?.cancel()
+        _updateDialogState.value = AppUpdateDialogState.Downloading(
+            info = info,
+            progress = DownloadProgress(0L, info.apkSizeBytes, "准备下载…")
+        )
+        updateDownloadJob = viewModelScope.launch {
+            try {
+                val apkFile = repo.downloadUpdateApk(info) { prog ->
+                    _updateDialogState.value = AppUpdateDialogState.Downloading(info, prog)
+                }
+                val ctx = getApplication<Application>()
+                val canInstall = SystemIntents.canRequestPackageInstalls(ctx)
+                _updateDialogState.value = AppUpdateDialogState.ReadyToInstall(
+                    info = info,
+                    apkFile = apkFile,
+                    needsPermission = !canInstall
+                )
+                if (canInstall) {
+                    SystemIntents.launchApkInstaller(ctx, apkFile)
+                }
+            } catch (_: CancellationException) {
+                _updateDialogState.value = AppUpdateDialogState.Available(info)
+            } catch (e: Exception) {
+                _updateDialogState.value = AppUpdateDialogState.Error(
+                    info = info,
+                    message = e.message ?: "下载失败，请稍后重试"
+                )
+            }
+        }
+    }
+
+    fun cancelUpdateDownload() {
+        val current = _updateDialogState.value
+        updateDownloadJob?.cancel()
+        updateDownloadJob = null
+        if (current is AppUpdateDialogState.Downloading) {
+            _updateDialogState.value = AppUpdateDialogState.Available(current.info)
+        }
+    }
+
+    fun retryInstallIfPermitted() {
+        val current = _updateDialogState.value
+        if (current is AppUpdateDialogState.ReadyToInstall) {
+            val ctx = getApplication<Application>()
+            val canInstall = SystemIntents.canRequestPackageInstalls(ctx)
+            if (canInstall) {
+                _updateDialogState.value = current.copy(needsPermission = false)
+                val ok = SystemIntents.launchApkInstaller(ctx, current.apkFile)
+                if (!ok) {
+                    toast("未能唤起系统安装器，请检查安装权限", ToastTone.ERROR)
+                }
+            }
+        }
+    }
+
+    fun dismissUpdateDialog(skipThisVersion: Boolean = false) {
+        val current = _updateDialogState.value
+        val versionToSkip = when (current) {
+            is AppUpdateDialogState.Available -> current.info.versionName
+            is AppUpdateDialogState.Error -> current.info.versionName
+            is AppUpdateDialogState.ReadyToInstall -> current.info.versionName
+            else -> ""
+        }
+        updateDownloadJob?.cancel()
+        updateDownloadJob = null
+        _updateDialogState.value = AppUpdateDialogState.Hidden
+        if (skipThisVersion && versionToSkip.isNotBlank()) {
+            viewModelScope.launch {
+                repo.settingsStore.setSkippedUpdateVersion(versionToSkip)
+            }
+            toast("已跳过 v$versionToSkip，后续新版本仍会提醒")
         }
     }
 

@@ -158,4 +158,33 @@ object SystemIntents {
         }
         runCatching { context.startActivity(intent) }
     }
+
+    fun canRequestPackageInstalls(context: Context): Boolean {
+        return runCatching { context.packageManager.canRequestPackageInstalls() }.getOrDefault(false)
+    }
+
+    fun openInstallUnknownAppsSettings(context: Context): Boolean {
+        val intent = Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES).apply {
+            data = Uri.parse("package:${context.packageName}")
+            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        }
+        return runCatching { context.startActivity(intent); true }.getOrDefault(false)
+    }
+
+    /**
+     * 通过 FileProvider 唤起系统原生安装包安装器（Android 8.0+ 兼容 OPPO ColorOS / 小米澎湃 OS）
+     */
+    fun launchApkInstaller(context: Context, apkFile: File): Boolean {
+        if (!apkFile.exists()) return false
+        return runCatching {
+            val uri = FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", apkFile)
+            val intent = Intent(Intent.ACTION_VIEW).apply {
+                setDataAndType(uri, "application/vnd.android.package-archive")
+                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            }
+            context.startActivity(intent)
+            true
+        }.getOrDefault(false)
+    }
 }

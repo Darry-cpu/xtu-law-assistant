@@ -2,6 +2,7 @@ package com.xtulaw.assistant.data.repository
 
 import android.content.Context
 import android.net.Uri
+import com.xtulaw.assistant.BuildConfig
 import com.xtulaw.assistant.data.export.BackupRestoreResult
 import com.xtulaw.assistant.data.export.CheckinArchiveManager
 import com.xtulaw.assistant.data.export.ExportResult
@@ -17,6 +18,9 @@ import com.xtulaw.assistant.data.local.LectureUserStateEntity
 import com.xtulaw.assistant.data.local.LectureWithState
 import com.xtulaw.assistant.data.local.SecureSettingsStore
 import com.xtulaw.assistant.data.local.TrackStatus
+import com.xtulaw.assistant.data.remote.AppUpdateInfo
+import com.xtulaw.assistant.data.remote.AppUpdateManager
+import com.xtulaw.assistant.data.remote.DownloadProgress
 import com.xtulaw.assistant.data.remote.JsonSyncClient
 import com.xtulaw.assistant.data.remote.ParsedCfpDraft
 import com.xtulaw.assistant.data.remote.PosterAiExtract
@@ -430,5 +434,18 @@ class XtuLawRepository(
             byokVisionModel = visionModel.trim().ifBlank { "glm-4v-flash" }
         )
         WechatCfpParser.testByokConnection(current)
+    }
+
+    suspend fun checkAppUpdate(): AppUpdateInfo? = withContext(Dispatchers.IO) {
+        val settings = settingsStore.currentSettings()
+        val slug = settings.dataRepoSlug.ifBlank { BuildConfig.DATA_REPO_SLUG }
+        AppUpdateManager.checkForUpdate(slug, BuildConfig.VERSION_NAME)
+    }
+
+    suspend fun downloadUpdateApk(
+        info: AppUpdateInfo,
+        onProgress: (DownloadProgress) -> Unit
+    ): File = withContext(Dispatchers.IO) {
+        AppUpdateManager.downloadApk(context, info, onProgress)
     }
 }

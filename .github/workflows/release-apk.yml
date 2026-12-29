@@ -1,0 +1,65 @@
+name: release-android-apk
+
+on:
+  push:
+    tags:
+      - 'v*'
+
+permissions:
+  contents: write
+
+jobs:
+  release-apk:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: npm
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - run: npm ci
+      - name: 预置离线数据并运行管道测试
+        run: |
+          npm run xtu:test
+          npm run xtu:prepare-assets
+
+      - name: 运行 Android 测试、Lint 与打包
+        working-directory: android
+        env:
+          XTU_DATA_REPO: ${{ github.repository }}
+        run: |
+          chmod +x gradlew
+          ./gradlew testDebugUnitTest lintDebug assembleRelease assembleDebug --no-daemon --stacktrace
+
+      - name: 签名 APK 并发布 GitHub Release（供 App 内自动弹窗下载更新）
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          KS_B64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          KS_PASS: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          KEY_PASS: ${{ secrets.ANDROID_KEY_PASSWORD }}
+          KS_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+        run: |
+          BT=$(ls -d "$ANDROID_HOME/build-tools"/* | sort -V | tail -1)
+          UNSIGNED=$(find android/app/build/outputs/apk/release -name '*unsigned*.apk' | head -1)
+          DEBUG_APK=$(find android/app/build/outputs/apk/debug -name '*.apk' | head -1)
+          if [ -n "$KS_B64" ] && [ -n "$UNSIGNED" ]; then
+            mkdir -p android-signing
+            printf '%s' "$KS_B64" | base64 -d > android-signing/release.p12
+            "$BT/zipalign" -p -f 4 "$UNSIGNED" aligned.apk
+            "$BT/apksigner" sign --ks android-signing/release.p12 --ks-key-alias "$KS_ALIAS" \
+              --ks-pass env:KS_PASS --key-pass env:KEY_PASS --out xtu-law-assistant.apk aligned.apk
+          else
+            cp "$DEBUG_APK" xtu-law-assistant.apk
+          fi
+          TAG="${GITHUB_REF_NAME}"
+          gh release create "$TAG" xtu-law-assistant.apk \
+            --title "湘大法学助手 $TAG" \
+            --generate-notes || gh release upload "$TAG" xtu-law-assistant.apk --clobber
