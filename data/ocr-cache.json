@@ -142,5 +142,21 @@
     "speaker": "范进学",
     "parse_confidence": "high",
     "parsed_at": "2026-12-29T16:12:49.459Z"
+  },
+  "https://law.xtu.edu.cn/__local/C/62/07/5CCB08AA0CCBA5A4483D5EB7F05_86985DB9_967E9.png": {
+    "event_time": "2026-11-12 19:30",
+    "location": "法学楼东附一楼会议室",
+    "meeting_id": "",
+    "speaker": "方新军",
+    "parse_confidence": "high",
+    "parsed_at": "2026-12-29T23:09:00.044Z"
+  },
+  "https://law.xtu.edu.cn/__local/0/FE/87/212202AB159FD10F0797B3DCEC2_9245F80D_7D906.png": {
+    "event_time": "2026-11-08 14:30",
+    "location": "法学楼西附二楼模拟法庭",
+    "meeting_id": "",
+    "speaker": "江必新",
+    "parse_confidence": "high",
+    "parsed_at": "2026-12-29T23:09:04.666Z"
   }
 }
