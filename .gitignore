@@ -12,6 +12,7 @@ dist/
 # Android signing & build artifacts (never commit keys or APKs)
 android-signing/
 android/.gradle/
+android/.kotlin/
 .gradle-user-home/
 android/app/build/
 android/local.properties

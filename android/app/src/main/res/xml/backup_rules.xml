@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<full-backup-content>
+    <!-- 严禁将存放用户 API 密钥的 DataStore 文件上传至系统云备份 -->
+    <exclude domain="file" path="datastore/xtu_law_settings.preferences_pb" />
+</full-backup-content>

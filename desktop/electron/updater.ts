@@ -78,7 +78,7 @@ export function parseWindowsReleaseJson(jsonText: string, currentVersion: string
 
 export function buildDownloadCandidates(downloadUrl: string): Array<{ label: string; url: string }> {
   const clean = downloadUrl.trim();
-  if (!clean) return [];
+  if (!/^https:\/\//i.test(clean)) return [];
   if (/^https:\/\/github\.com\//i.test(clean)) {
     return [
       { label: '国内高速镜像 1', url: `https://gh-proxy.org/${clean}` },

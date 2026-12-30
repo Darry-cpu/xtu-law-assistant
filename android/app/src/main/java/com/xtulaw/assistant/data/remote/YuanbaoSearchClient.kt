@@ -4,6 +4,7 @@ import com.xtulaw.assistant.data.local.AppSettings
 import com.xtulaw.assistant.data.local.CachedCfpEntity
 import com.xtulaw.assistant.data.local.SecureSettingsStore
 import com.xtulaw.assistant.domain.CfpAudienceFilter
+import com.xtulaw.assistant.domain.LawDisciplineClassifier
 import org.json.JSONArray
 import org.json.JSONObject
 import org.jsoup.Jsoup
@@ -27,11 +28,11 @@ object YuanbaoSearchClient {
     )
 
     private val MOBILE_QUERIES = listOf(
-        QueryPreset("会议", "法学研究生论坛 硕博 征文启事 截稿", "法学综合"),
-        QueryPreset("会议", "中国法学会 民商法 刑法 学术年会 征文启事 截稿", "民商法,刑法"),
-        QueryPreset("会议", "数字法 人工智能法 涉外法治 学术会议 征文启事", "数字法,国际法"),
-        QueryPreset("期刊", "法律评论 法学集刊 征稿启事 截稿 投稿邮箱", "法学综合"),
-        QueryPreset("比赛", "全国法学研究生 论文大赛 在校生 征文启事 截稿", "法学综合")
+        QueryPreset("会议", "中国 法学院 法学研究生论坛 硕博 征文启事 截稿", "法学综合"),
+        QueryPreset("会议", "中国法学会 民商法学 刑法学 学术年会 征文启事 截稿", "民商法,刑法"),
+        QueryPreset("会议", "数字法学 人工智能法治 涉外法治 法学院 征文启事", "数字法,国际法"),
+        QueryPreset("期刊", "法律评论 法学集刊 法学核心 征稿启事 截稿", "法学综合"),
+        QueryPreset("比赛", "高校 法学院 香港 澳门 法学 征文大赛 征文启事", "法学综合")
     )
 
     fun testConnection(endpoint: String, apiKey: String): String {
@@ -63,7 +64,7 @@ object YuanbaoSearchClient {
         var fallbackWebFetches = 0
         var aiRefineCalls = 0
         val maxFallbackWebFetches = 8
-        val maxAiRefineCalls = 6
+        val maxAiRefineCalls = 8
 
         for (preset in MOBILE_QUERIES) {
             val pages = try {
@@ -112,27 +113,33 @@ object YuanbaoSearchClient {
                     if (detailBody.isNotBlank()) appendLine("正文：$detailBody")
                 }
 
-                // 先毫秒级离线正则抽取；仅当缺失截稿日期且有较完整正文时，限量调用 BYOK 精抽（最多 6 条/次刷新），防止 50 次串行卡死与额度消耗
+                // 先毫秒级离线正则抽取；若配置了 BYOK AI 且正文较完整，限量调用六维准入裁判（最多 8 条/次刷新）进行语义精审与字段净化
                 val regexDraft = WechatCfpParser.parseOfflineRegex(combined, cleanUrl, page.title)
                 val draft = if (
                     settings.byokApiKey.isNotBlank() &&
-                    regexDraft.deadline.isBlank() &&
-                    detailBody.length >= 80 &&
+                    detailBody.length >= 60 &&
                     aiRefineCalls < maxAiRefineCalls
                 ) {
                     aiRefineCalls++
-                    runCatching { WechatCfpParser.parseTextDirectlyWithByok(combined, cleanUrl, settings) }
-                        .getOrElse { regexDraft }
+                    val judged = runCatching {
+                        WechatCfpParser.judgeYuanbaoCfpWithByok(combined, cleanUrl, settings)
+                    }.getOrNull()
+                    if (judged != null && !judged.eligible) {
+                        continue
+                    }
+                    judged?.draft?.takeIf { it.title.isNotBlank() } ?: regexDraft
                 } else {
                     regexDraft
                 }
 
-                val finalTitle = draft.title.ifBlank { page.title }.trim()
+                val finalTitle = CfpAudienceFilter.sanitizeDisplayText(draft.title.ifBlank { page.title })
                 if (finalTitle.length < 5) continue
 
                 val validDeadline = draft.deadline.takeIf { it.matches(Regex("\\d{4}-\\d{2}-\\d{2}")) }
-                val finalReq = draft.requirements.ifBlank { page.snippet.take(160) }
-                val finalOrg = draft.organizer.ifBlank { page.site }
+                val finalReq = CfpAudienceFilter.sanitizeRequirements(draft.requirements)
+                    .ifBlank { CfpAudienceFilter.sanitizeDisplayText(page.snippet).take(160) }
+                val finalOrg = CfpAudienceFilter.sanitizeDisplayText(draft.organizer.ifBlank { page.site }).take(50)
+                val cleanEmail = CfpAudienceFilter.sanitizeEmail(draft.email)
                 val postEval = CfpAudienceFilter.evaluate(
                     title = finalTitle,
                     organizer = finalOrg,
@@ -140,9 +147,18 @@ object YuanbaoSearchClient {
                     fullText = detailBody,
                     sourceUrl = cleanUrl,
                     deadline = validDeadline,
+                    email = cleanEmail,
                     llmAudience = draft.targetAudience
                 )
                 if (!postEval.eligible) continue
+
+                val verifiedTags = LawDisciplineClassifier.classifyAsCsv(
+                    title = finalTitle,
+                    organizer = finalOrg,
+                    requirements = finalReq,
+                    fullText = detailBody,
+                    candidateTagsCsv = draft.disciplineTags
+                )
 
                 results.add(
                     CachedCfpEntity(
@@ -150,9 +166,9 @@ object YuanbaoSearchClient {
                         title = finalTitle,
                         category = draft.category.ifBlank { preset.category },
                         organizer = finalOrg,
-                        disciplineTags = draft.disciplineTags.ifBlank { preset.defaultTags },
+                        disciplineTags = verifiedTags,
                         deadline = validDeadline,
-                        email = draft.email,
+                        email = cleanEmail,
                         requirements = finalReq,
                         sourceUrl = cleanUrl,
                         publishDate = normalizeDate(page.publishDate).ifBlank { today },
@@ -167,7 +183,7 @@ object YuanbaoSearchClient {
         if (results.isEmpty() && lastError != null) {
             throw IllegalStateException(lastError)
         }
-        return results
+        return CfpAudienceFilter.dedupeEntities(results)
     }
 
     internal data class RawHit(

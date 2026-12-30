@@ -11,7 +11,6 @@ import {
   FolderArchive,
   MapPin,
   Plus,
-  Settings,
   Sparkles,
   Trash2,
   Upload,
@@ -40,7 +39,7 @@ interface CheckinPageProps {
   countVerifiedOnly: boolean;
   pendingPrefill: PendingCheckinPrefill | null;
   onConsumePrefill: () => void;
-  onOpenSettings: () => void;
+  onBack: () => void;
   onCommitCheckin: (payload: {
     yearCode: string;
     lectureId: string | null;
@@ -71,7 +70,7 @@ export const CheckinPage: React.FC<CheckinPageProps> = ({
   countVerifiedOnly,
   pendingPrefill,
   onConsumePrefill,
-  onOpenSettings,
+  onBack,
   onCommitCheckin,
   onUpdateCheckin,
   onDeleteCheckin,
@@ -93,6 +92,7 @@ export const CheckinPage: React.FC<CheckinPageProps> = ({
   const [modalInitial, setModalInitial] = useState<PendingCheckinPrefill | null>(null);
   const [detailId, setDetailId] = useState<number | null>(null);
   const [photoCache, setPhotoCache] = useState<Record<string, string>>({});
+  const triedPhotoPathsRef = useRef<Set<string>>(new Set());
   const [exporting, setExporting] = useState(false);
 
   // 响应从讲座页 / 小部件 / 托盘跳转的快速打卡请求
@@ -114,16 +114,17 @@ export const CheckinPage: React.FC<CheckinPageProps> = ({
     [checkins, selectedYear]
   );
 
-  // 懒加载本地打卡照片缩略图
+  // 懒加载本地打卡照片缩略图（避免丢失文件反复重试引发循环 IPC）
   useEffect(() => {
     let cancelled = false;
     const missing = yearCheckins
       .map((c) => c.photoPath)
-      .filter((p) => p && !photoCache[p]);
+      .filter((p) => p && !triedPhotoPathsRef.current.has(p));
     if (missing.length === 0) return;
 
     (async () => {
       for (const p of missing) {
+        triedPhotoPathsRef.current.add(p);
         try {
           const url = await window.xtuDesktop.readPhotoDataUrl(p);
           if (!cancelled && url) {
@@ -138,7 +139,7 @@ export const CheckinPage: React.FC<CheckinPageProps> = ({
     return () => {
       cancelled = true;
     };
-  }, [yearCheckins, photoCache]);
+  }, [yearCheckins]);
 
   const targetCount = useMemo(() => {
     const goal = goals.find((g) => g.yearCode === selectedYear);
@@ -195,10 +196,10 @@ export const CheckinPage: React.FC<CheckinPageProps> = ({
       >
         <button
           className="glass-circle-btn"
-          title="打开设置"
-          onClick={onOpenSettings}
+          title="返回讲座频道"
+          onClick={onBack}
         >
-          <Settings size={18} />
+          <ArrowLeft size={18} />
         </button>
 
         <div style={{ display: 'flex', alignItems: 'center', gap: 10, flex: 1, minWidth: 220 }}>

@@ -52,19 +52,28 @@ object SystemIntents {
     }
 
     fun openUrl(context: Context, url: String) {
+        openAttachment(context, url)
+    }
+
+    /**
+     * 调用系统浏览器或已关联文档应用下载/打开官网附件或原文链接
+     */
+    fun openAttachment(context: Context, url: String): Boolean {
         val clean = url.trim()
-        if (clean.isBlank()) return
-        val normalized = if (clean.startsWith("http://", true) || clean.startsWith("https://", true)) {
-            clean
-        } else {
-            "https://$clean"
+        if (clean.isBlank() || clean.startsWith("//")) return false
+        val hasScheme = Regex("^[a-zA-Z][a-zA-Z0-9+.-]*:").containsMatchIn(clean)
+        val normalized = when {
+            clean.startsWith("http://", true) || clean.startsWith("https://", true) -> clean
+            hasScheme -> return false // 严格拒绝 javascript: / file: / intent: 等非网页协议
+            else -> "https://$clean"
         }
-        runCatching {
+        return runCatching {
             val intent = Intent(Intent.ACTION_VIEW, Uri.parse(normalized)).apply {
                 addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
             }
             context.startActivity(intent)
-        }
+            true
+        }.getOrDefault(false)
     }
 
     /**

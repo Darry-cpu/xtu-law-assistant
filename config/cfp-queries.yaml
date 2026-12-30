@@ -1,4 +1,4 @@
-# 腾讯云元宝搜索 HTTP API（面向在读硕士研究生 / 在校学生 / 不限对象的法学征文关键词矩阵）
+# 腾讯云元宝搜索 HTTP API（中国大陆及港澳地区 · 纯法学学术征文关键词矩阵）
 # 月免费额度 2000 次；本配置共 14 组高精准查询（≤15 次/轮），早 08:00 与晚 20:00 每日 2 轮共约 840 次/月，远低于 2000 免费额度
 yuanbao:
   # 腾讯云元宝搜索官方接口：https://api.wsa.cloud.tencent.com/SearchPro
@@ -10,14 +10,36 @@ yuanbao:
   request_delay_ms: 500
 
 llm:
-  # 优先读取环境变量 LLM_BASE_URL / LLM_API_KEY / LLM_MODEL
+  # 优先读取环境变量 LLM_BASE_URL / LLM_API_KEY（自动兜底复用 VISION_API_KEY）/ LLM_MODEL
   default_base_url: https://open.bigmodel.cn/api/paas/v4
   default_model: glm-4-flash-250414
+  default_vision_model: glm-4v-flash
+  audit_cache_file: data/cfp-audit-cache.json
 
 retention:
   # 超过截稿日 7 天后自动清理出活跃列表
   expired_grace_days: 7
   max_items: 200
+
+region_policy:
+  # 仅保留中国大陆、香港特别行政区、澳门特别行政区发布的征文；严格排除台湾地区及所有境外国家/地区
+  allowed_regions:
+    - 中国大陆
+    - 中国香港
+    - 中国澳门
+  excluded_regions:
+    - 中国台湾地区站点与机构（如 .tw / 台灣 / 臺北 等）
+    - 其他海外国家与地区（如欧美、印度、新加坡、日韩等境外高校/期刊/比赛）
+
+discipline_policy:
+  # 必须是专门的法学征文；严格排除管理学、经济学、历史学、哲学、政治学/国际关系、新闻出版、社会学及泛人文社科综合类内容
+  required_discipline: 法学
+  excluded_disciplines:
+    - 管理学 / 工商管理 / 公共管理 / 财务会计
+    - 经济学 / 金融学 / 农业经济 / 贸易产业
+    - 历史学 / 地方志 / 考古文博
+    - 哲学 / 文学 / 语言 / 新闻出版 / 国际关系 / 社会学
+    - 综合性人文社科期刊与泛人文社科比赛
 
 audience_policy:
   # 仅保留在读硕士研究生 / 硕博研究生 / 在校学生 / 不限对象的公开学术征文
@@ -33,55 +55,55 @@ audience_policy:
     - 仅限本科生专场
 
 queries:
-  # --- 研究生 / 硕博高命中专场（3 组） ---
+  # --- 中国大陆法学院 研究生 / 硕博高命中专场（3 组） ---
   - category: 会议
-    query: '法学研究生论坛 征文启事 截稿'
+    query: '中国 法学院 法学研究生论坛 征文启事 截稿'
     default_tags: ["法学综合"]
   - category: 会议
-    query: '法学 硕博 研究生 学术研讨会 征文启事'
+    query: '法学院 硕博 研究生 法学学术研讨会 征文启事'
     default_tags: ["法学综合"]
   - category: 比赛
     query: '全国法学研究生 论文大赛 征文启事 截稿'
     default_tags: ["法学综合"]
 
-  # --- 全国法学会及分学科开放学术年会（7 组，带“征文启事+截稿/投稿邮箱”大幅降低旧闻噪声） ---
+  # --- 中国法学会及部门法纯法学学术年会（7 组，强锚定“法学/法学会/法学院”避免混入经管史哲） ---
   - category: 会议
-    query: '中国法学会 年会 征文启事 截稿'
+    query: '中国法学会 年会 征文启事 截稿 投稿邮箱'
     default_tags: ["法学综合"]
   - category: 会议
-    query: '民商法 学术年会 征文启事 投稿邮箱'
+    query: '民商法学 民法典 商法 学术年会 征文启事 截稿'
     default_tags: ["民商法"]
   - category: 会议
-    query: '刑法 犯罪学 学术年会 征文启事 截稿'
+    query: '刑法学 犯罪学 刑事法 学术年会 征文启事 截稿'
     default_tags: ["刑法"]
   - category: 会议
-    query: '诉讼法 证据法 学术会议 征文启事 截稿'
+    query: '诉讼法学 证据法 司法制度 学术年会 征文启事 截稿'
     default_tags: ["诉讼法"]
   - category: 会议
-    query: '宪法 行政法 年会 征文启事 截稿'
+    query: '宪法学 行政法学 法治政府 年会 征文启事 截稿'
     default_tags: ["宪法行政法"]
   - category: 会议
-    query: '数字法 人工智能法 征文启事 截稿'
+    query: '数字法学 人工智能法治 数据法 法学院 征文启事 截稿'
     default_tags: ["数字法"]
   - category: 会议
-    query: '经济法 知识产权法 涉外法治 征文启事 截稿'
+    query: '经济法学 知识产权法 涉外法治 法学会 征文启事 截稿'
     default_tags: ["经济法", "知识产权", "国际法"]
 
-  # --- 研究生友好期刊 / 法律评论 / 集刊（2 组） ---
+  # --- 法学专门期刊 / 法律评论 / 法学集刊（2 组，去掉宽泛 OR 避免泛社科杂讯） ---
   - category: 期刊
-    query: '法学期刊 征稿启事 截稿 研究生 OR 硕士'
+    query: '法学期刊 法学核心 征稿启事 截稿 投稿邮箱'
     default_tags: ["法学综合"]
   - category: 期刊
-    query: '法律评论 集刊 征稿启事 投稿邮箱 截稿'
+    query: '法律评论 法学集刊 法学院 征稿启事 截稿'
     default_tags: ["法学综合"]
 
-  # --- 高校在校生 / 硕博通用征文大赛（2 组） ---
+  # --- 高校法学院在校生征文大赛 + 香港/澳门法学专场（2 组） ---
   - category: 比赛
-    query: '高校法学 在校生 硕博 征文大赛 截稿'
+    query: '高校 法学院 法学 在校生 征文大赛 截稿'
     default_tags: ["法学综合"]
-  - category: 比赛
-    query: '全国大学生 研究生 法学 征文比赛 截稿'
-    default_tags: ["法学综合"]
+  - category: 会议
+    query: '香港 澳门 法学院 法学 法律 征文启事 征稿'
+    default_tags: ["国际法", "法学综合"]
 
 output:
   cfps_file: data/cfps.json

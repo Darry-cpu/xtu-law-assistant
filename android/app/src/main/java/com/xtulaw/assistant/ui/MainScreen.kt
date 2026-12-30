@@ -3,7 +3,6 @@ package com.xtulaw.assistant.ui
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.FastOutSlowInEasing
-import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
@@ -17,7 +16,9 @@ import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -35,16 +36,20 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Article
+import androidx.compose.material.icons.filled.AccountBalance
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.CameraAlt
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.School
 import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -61,13 +66,21 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.xtulaw.assistant.R
 import com.xtulaw.assistant.data.local.LectureCheckinEntity
+import com.xtulaw.assistant.data.local.VerifyStatus
+import com.xtulaw.assistant.domain.AcademicYearRule
+import com.xtulaw.assistant.ui.affairs.AffairsHubScreen
+import com.xtulaw.assistant.ui.affairs.ArticleDetailModel
+import com.xtulaw.assistant.ui.affairs.ArticleDetailPage
 import com.xtulaw.assistant.ui.cfps.CfpDetailPage
 import com.xtulaw.assistant.ui.cfps.CfpsScreen
 import com.xtulaw.assistant.ui.checkin.CheckinDetailPage
@@ -82,18 +95,27 @@ import com.xtulaw.assistant.ui.lectures.LectureDetailPage
 import com.xtulaw.assistant.ui.lectures.LecturesScreen
 import com.xtulaw.assistant.ui.onboarding.OnboardingOverlay
 import com.xtulaw.assistant.ui.settings.SettingsScreen
+import com.xtulaw.assistant.ui.theme.SoftCoral
+
+private data class ArticleDetailKey(
+    val isRule: Boolean,
+    val id: String
+)
 
 @Composable
 fun MainScreen(viewModel: XtuAppViewModel) {
     val context = LocalContext.current
 
     val currentTab by viewModel.currentTab.collectAsState()
+    val showCheckinPage by viewModel.showCheckinPage.collectAsState()
     val showSettings by viewModel.showSettings.collectAsState()
     val openApiConfigDirectly by viewModel.openApiConfigDirectly.collectAsState()
     val showOnboarding by viewModel.showOnboarding.collectAsState()
     val toastState by viewModel.toastState.collectAsState()
     val lectures by viewModel.lectures.collectAsState()
     val cfps by viewModel.cfps.collectAsState()
+    val notices by viewModel.notices.collectAsState()
+    val rules by viewModel.rules.collectAsState()
     val goals by viewModel.goals.collectAsState()
     val selectedYearCode by viewModel.selectedYearCode.collectAsState()
     val yearCheckins by viewModel.currentYearCheckins.collectAsState()
@@ -114,10 +136,36 @@ fun MainScreen(viewModel: XtuAppViewModel) {
     val clipboardSuggestion by viewModel.clipboardSuggestion.collectAsState()
     val manualCfpSeed by viewModel.manualCfpDialogSeed.collectAsState()
 
-    // 沉浸式二级详情页路由（全部以 ID 实时关联数据流 + 保留退场动画期间的最后一帧内容，彻底消除关闭瞬间的白屏闪现）
+    // 讲座页顶部胶囊展示当前默认学年的实时集章进度（与讲座卡片「已参加」徽章实时联动）
+    val currentAcademicYearCode = remember { AcademicYearRule.defaultYearForDate().yearCode }
+    val currentYearTarget = remember(goals, currentAcademicYearCode, settings.defaultTargetCount) {
+        (goals.firstOrNull { it.yearCode == currentAcademicYearCode }?.targetCount ?: settings.defaultTargetCount)
+            .coerceAtLeast(1)
+    }
+    val currentYearCompleted = remember(allCheckins, currentAcademicYearCode, settings.countVerifiedOnly) {
+        val list = allCheckins.filter { it.yearCode == currentAcademicYearCode }
+        if (settings.countVerifiedOnly) list.count { it.verifyStatus == VerifyStatus.VERIFIED } else list.size
+    }
+    val checkedLectureIds = remember(allCheckins) {
+        allCheckins.mapNotNull { it.lectureId?.takeIf { id -> id.isNotBlank() } }.toSet()
+    }
+    val checkedTitles = remember(allCheckins) {
+        allCheckins.mapNotNull { it.title.trim().takeIf { t -> t.isNotBlank() } }.toSet()
+    }
+    val unreadNoticesCount = remember(notices) { notices.count { !it.isRead } }
+
+    // 沉浸式二级页与详情页路由（全部以 ID 实时关联数据流 + 保留退场动画最后一帧内容，消除关闭瞬间白屏闪现）
     var detailLectureId by remember { mutableStateOf<String?>(null) }
     var detailCfpId by remember { mutableStateOf<String?>(null) }
     var detailCheckinId by remember { mutableStateOf<Long?>(null) }
+    var detailArticleKey by remember { mutableStateOf<ArticleDetailKey?>(null) }
+
+    // 从小部件或讲座页切入打卡页时，清理可能打开的文章详情页，确保层级清晰
+    LaunchedEffect(showCheckinPage) {
+        if (showCheckinPage) {
+            detailArticleKey = null
+        }
+    }
 
     val activeLecture = remember(lectures, detailLectureId) {
         detailLectureId?.let { id -> lectures.firstOrNull { it.lecture.id == id } }
@@ -128,32 +176,31 @@ fun MainScreen(viewModel: XtuAppViewModel) {
     val activeCheckin = remember(allCheckins, detailCheckinId) {
         detailCheckinId?.let { id -> allCheckins.firstOrNull { it.id == id } }
     }
+    val activeArticle = remember(notices, rules, detailArticleKey) {
+        detailArticleKey?.let { key ->
+            if (key.isRule) {
+                rules.firstOrNull { it.rule.id == key.id }?.let { ArticleDetailModel.fromRule(it) }
+            } else {
+                notices.firstOrNull { it.notice.id == key.id }?.let { ArticleDetailModel.fromNotice(it) }
+            }
+        }
+    }
 
     var renderedLecture by remember { mutableStateOf<com.xtulaw.assistant.data.local.LectureWithState?>(null) }
     var renderedCfp by remember { mutableStateOf<com.xtulaw.assistant.data.local.CfpWithState?>(null) }
     var renderedCheckin by remember { mutableStateOf<LectureCheckinEntity?>(null) }
+    var renderedArticle by remember { mutableStateOf<ArticleDetailModel?>(null) }
     if (activeLecture != null) renderedLecture = activeLecture
     if (activeCfp != null) renderedCfp = activeCfp
     if (activeCheckin != null) renderedCheckin = activeCheckin
+    if (activeArticle != null) renderedArticle = activeArticle
 
-    val hasOverlayOpen = activeLecture != null || activeCfp != null || activeCheckin != null || showSettings
-
-    // 澎湃 OS / iOS 视差联动动效：二级页面滑入时底层主页优雅微缩 + 轻微左移 + 柔暗压底
-    val backgroundScale by animateFloatAsState(
-        targetValue = if (hasOverlayOpen) 0.94f else 1f,
-        animationSpec = spring(dampingRatio = 0.88f, stiffness = 360f),
-        label = "bgParallaxScale"
-    )
-    val backgroundShiftX by animateDpAsState(
-        targetValue = if (hasOverlayOpen) (-22).dp else 0.dp,
-        animationSpec = spring(dampingRatio = 0.88f, stiffness = 360f),
-        label = "bgParallaxShift"
-    )
-    val scrimAlpha by animateFloatAsState(
-        targetValue = if (hasOverlayOpen) 0.24f else 0f,
-        animationSpec = tween(260),
-        label = "bgScrimAlpha"
-    )
+    val hasOverlayOpen = showCheckinPage ||
+        activeLecture != null ||
+        activeCfp != null ||
+        activeCheckin != null ||
+        activeArticle != null ||
+        showSettings
 
     LaunchedEffect(Unit) {
         viewModel.exportEvents.collect { evt ->
@@ -166,6 +213,14 @@ fun MainScreen(viewModel: XtuAppViewModel) {
         }
     }
 
+    fun selectPrimaryTab(tab: MainTab) {
+        detailArticleKey = null
+        detailLectureId = null
+        detailCfpId = null
+        detailCheckinId = null
+        viewModel.selectTab(tab)
+    }
+
     // 显式 Surface 包裹，保证深色/浅色模式下全局 LocalContentColor 永远正确继承！
     Surface(
         color = MaterialTheme.colorScheme.background,
@@ -174,19 +229,45 @@ fun MainScreen(viewModel: XtuAppViewModel) {
     ) {
         BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
             val isWideScreen = maxWidth >= 600.dp
+            val isExpandedScreen = maxWidth >= 840.dp
+
+            // 澎湃 OS / iPadOS 视差联动动效：手机端微缩左移，平板端柔和微缩压暗衬托居中玻璃浮窗
+            val activeBgScale by animateFloatAsState(
+                targetValue = when {
+                    !hasOverlayOpen -> 1f
+                    isWideScreen -> 0.975f
+                    else -> 0.94f
+                },
+                animationSpec = spring(dampingRatio = 0.88f, stiffness = 360f),
+                label = "bgAdaptiveScale"
+            )
+            val activeBgShiftX by animateDpAsState(
+                targetValue = if (hasOverlayOpen && !isWideScreen) (-22).dp else 0.dp,
+                animationSpec = spring(dampingRatio = 0.88f, stiffness = 360f),
+                label = "bgAdaptiveShift"
+            )
+            val activeScrimAlpha by animateFloatAsState(
+                targetValue = when {
+                    !hasOverlayOpen -> 0f
+                    isWideScreen -> 0.42f
+                    else -> 0.24f
+                },
+                animationSpec = tween(240),
+                label = "bgAdaptiveScrim"
+            )
 
             // 主界面层（带二级页打开时的视差微缩联动）
             Box(
                 modifier = Modifier
                     .fillMaxSize()
                     .graphicsLayer {
-                        scaleX = backgroundScale
-                        scaleY = backgroundScale
-                        translationX = backgroundShiftX.toPx()
+                        scaleX = activeBgScale
+                        scaleY = activeBgScale
+                        translationX = activeBgShiftX.toPx()
                     }
             ) {
                 Row(modifier = Modifier.fillMaxSize()) {
-                    // 平板宽屏：左侧悬浮液态玻璃侧边导航（带真实纵向滑块）
+                    // 平板宽屏：左侧悬浮液态玻璃侧边导航（顶部品牌标 + 居中 3 频道 + 底部快操与设置）
                     if (isWideScreen) {
                         Box(
                             contentAlignment = Alignment.Center,
@@ -194,12 +275,20 @@ fun MainScreen(viewModel: XtuAppViewModel) {
                                 .fillMaxHeight()
                                 .statusBarsPadding()
                                 .navigationBarsPadding()
-                                .padding(start = 14.dp, top = 16.dp, bottom = 16.dp)
+                                .padding(start = 14.dp, end = 2.dp, top = 12.dp, bottom = 14.dp)
                         ) {
                             FloatingGlassSideRail(
                                 currentTab = currentTab,
                                 iconOnly = settings.dockIconOnly,
-                                onSelectTab = viewModel::selectTab,
+                                unreadNoticesCount = unreadNoticesCount,
+                                onSelectTab = ::selectPrimaryTab,
+                                onQuickAction = {
+                                    when (currentTab) {
+                                        MainTab.LECTURES -> viewModel.startCheckinFromLectureEmpty()
+                                        MainTab.AFFAIRS -> viewModel.syncNow(true)
+                                        MainTab.CFPS -> viewModel.openManualCfpDialog("")
+                                    }
+                                },
                                 onOpenSettings = { viewModel.openSettings(true) }
                             )
                         }
@@ -238,14 +327,36 @@ fun MainScreen(viewModel: XtuAppViewModel) {
                             when (tab) {
                                 MainTab.LECTURES -> LecturesScreen(
                                     lectures = lectures,
+                                    checkedLectureIds = checkedLectureIds,
+                                    checkedTitles = checkedTitles,
+                                    yearCompletedCount = currentYearCompleted,
+                                    yearTargetCount = currentYearTarget,
+                                    isSyncing = isSyncingLectures,
+                                    lastRefreshSucceeded = lastLecturesRefreshOk,
+                                    isWideScreen = isWideScreen,
+                                    onOpenSettings = { viewModel.openSettings(true) },
+                                    onOpenCheckinPage = viewModel::openCheckinPage,
+                                    onRefresh = viewModel::syncNow,
+                                    onOpenDetail = { detailLectureId = it },
+                                    onToggleInterested = viewModel::toggleLectureInterested,
+                                    onQuickCheckin = { viewModel.startCheckinFromLecture(it.lecture) }
+                                )
+
+                                MainTab.AFFAIRS -> AffairsHubScreen(
+                                    notices = notices,
+                                    rules = rules,
                                     isSyncing = isSyncingLectures,
                                     lastRefreshSucceeded = lastLecturesRefreshOk,
                                     isWideScreen = isWideScreen,
                                     onOpenSettings = { viewModel.openSettings(true) },
                                     onRefresh = viewModel::syncNow,
-                                    onOpenDetail = { detailLectureId = it },
-                                    onToggleInterested = viewModel::toggleLectureInterested,
-                                    onQuickCheckin = { viewModel.startCheckinFromLecture(it.lecture) }
+                                    onMarkAllNoticesRead = viewModel::markAllNoticesRead,
+                                    onToggleNoticeBookmarked = viewModel::toggleNoticeBookmarked,
+                                    onToggleNoticePinned = viewModel::toggleNoticePinned,
+                                    onToggleRuleBookmarked = viewModel::toggleRuleBookmarked,
+                                    onToggleRulePinned = viewModel::toggleRulePinned,
+                                    onOpenNotice = { detailArticleKey = ArticleDetailKey(isRule = false, id = it) },
+                                    onOpenRule = { detailArticleKey = ArticleDetailKey(isRule = true, id = it) }
                                 )
 
                                 MainTab.CFPS -> CfpsScreen(
@@ -264,35 +375,16 @@ fun MainScreen(viewModel: XtuAppViewModel) {
                                     onParseScreenshot = viewModel::parseCfpScreenshotAsync,
                                     onSaveManualCfp = { viewModel.saveManualCfp(it) }
                                 )
-
-                                MainTab.CHECKIN -> CheckinScreen(
-                                    selectedYearCode = selectedYearCode,
-                                    goals = goals,
-                                    yearCheckins = yearCheckins,
-                                    allCheckins = allCheckins,
-                                    settings = settings,
-                                    pendingPrefill = pendingPrefill,
-                                    isBusy = isBusy,
-                                    isWideScreen = isWideScreen,
-                                    onOpenSettings = { viewModel.openSettings(true) },
-                                    onSelectYear = viewModel::selectAcademicYear,
-                                    onClearPrefill = viewModel::clearPendingCheckinPrefill,
-                                    onOpenCheckinDetail = { detailCheckinId = it.id },
-                                    onPreparePhoto = viewModel::preparePhotoForCheckin,
-                                    onCommitCheckin = viewModel::commitCheckin,
-                                    onExportZip = viewModel::exportYearZip,
-                                    onToast = viewModel::toast
-                                )
                             }
                         }
 
-                        // 微信剪贴板检测到征文时的悬浮液态玻璃灵动条（仅在讲座/征文页展示，绝不遮挡打卡界面；30 秒后带丝滑动画退场）
+                        // 微信剪贴板检测到征文时的悬浮液态玻璃灵动条（绝不遮挡二级打卡页或其他叠层；30 秒后带丝滑动画退场）
                         var lastClipboardPreview by remember { mutableStateOf("") }
                         if (!clipboardSuggestion.isNullOrBlank()) {
                             lastClipboardPreview = clipboardSuggestion!!
                         }
                         androidx.compose.animation.AnimatedVisibility(
-                            visible = clipboardSuggestion != null && currentTab != MainTab.CHECKIN && !hasOverlayOpen,
+                            visible = clipboardSuggestion != null && !hasOverlayOpen,
                             enter = slideInVertically(
                                 initialOffsetY = { -it * 2 },
                                 animationSpec = spring(dampingRatio = 0.72f, stiffness = 400f)
@@ -317,7 +409,9 @@ fun MainScreen(viewModel: XtuAppViewModel) {
                                 LiquidGlassSurface(
                                     shape = RoundedCornerShape(20.dp),
                                     shadowElevation = 12.dp,
-                                    modifier = Modifier.fillMaxWidth()
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .widthIn(max = 540.dp)
                                 ) {
                                     Row(
                                         verticalAlignment = Alignment.CenterVertically,
@@ -357,17 +451,18 @@ fun MainScreen(viewModel: XtuAppViewModel) {
                             }
                         }
 
-                        // 手机窄屏：BiliPai 同款「真实液态滑块悬浮胶囊底栏 + 右侧圆形快操键」（支持无字极简 Dock）
+                        // 手机窄屏：BiliPai 同款「真实液态滑块悬浮胶囊底栏 + 右侧圆形快操键」（3 个一级 Tab：讲座 / 院务 / 征文）
                         if (!isWideScreen) {
                             FloatingGlassBottomBar(
                                 currentTab = currentTab,
                                 iconOnly = settings.dockIconOnly,
-                                onSelectTab = viewModel::selectTab,
+                                unreadNoticesCount = unreadNoticesCount,
+                                onSelectTab = ::selectPrimaryTab,
                                 onQuickAction = {
                                     when (currentTab) {
                                         MainTab.LECTURES -> viewModel.startCheckinFromLectureEmpty()
+                                        MainTab.AFFAIRS -> viewModel.syncNow(true)
                                         MainTab.CFPS -> viewModel.openManualCfpDialog("")
-                                        MainTab.CHECKIN -> viewModel.startCheckinFromLectureEmpty()
                                     }
                                 },
                                 modifier = Modifier
@@ -379,21 +474,56 @@ fun MainScreen(viewModel: XtuAppViewModel) {
                     }
                 }
 
-                // 底层柔和压暗幕布（二级页面滑入时提供立体景深）
-                if (scrimAlpha > 0.005f) {
+                // 底层柔和压暗幕布（二级页面滑入/平板浮窗弹出时提供立体景深）
+                if (activeScrimAlpha > 0.005f) {
                     Box(
                         modifier = Modifier
                             .fillMaxSize()
-                            .background(Color.Black.copy(alpha = scrimAlpha))
+                            .background(Color.Black.copy(alpha = activeScrimAlpha))
                     )
                 }
             }
 
-            // 沉浸式二级详情页叠层（物理弹簧丝滑推入 + 退场完整保留内容不闪白）
-            SmoothOverlayPage(visible = activeLecture != null) {
+            // 二级页面层 1：学年 8 次集章拍照打卡页（平板宽屏居中大浮窗展示 4 列集章墙）
+            SmoothOverlayPage(
+                visible = showCheckinPage,
+                isWideScreen = isWideScreen,
+                maxSheetWidth = if (isExpandedScreen) 900.dp else 720.dp,
+                onDismiss = viewModel::closeCheckinPage
+            ) {
+                CheckinScreen(
+                    selectedYearCode = selectedYearCode,
+                    goals = goals,
+                    yearCheckins = yearCheckins,
+                    allCheckins = allCheckins,
+                    settings = settings,
+                    pendingPrefill = pendingPrefill,
+                    isBusy = isBusy,
+                    isWideScreen = isWideScreen,
+                    onBack = viewModel::closeCheckinPage,
+                    onSelectYear = viewModel::selectAcademicYear,
+                    onClearPrefill = viewModel::clearPendingCheckinPrefill,
+                    onOpenCheckinDetail = { detailCheckinId = it.id },
+                    onPreparePhoto = viewModel::preparePhotoForCheckin,
+                    onCommitCheckin = viewModel::commitCheckin,
+                    onExportZip = viewModel::exportYearZip,
+                    onToast = viewModel::toast
+                )
+            }
+
+            // 三级详情页层：讲座详情、征文详情、打卡记录详情、统一院务文章详情
+            SmoothOverlayPage(
+                visible = activeLecture != null,
+                isWideScreen = isWideScreen,
+                maxSheetWidth = if (isExpandedScreen) 880.dp else 640.dp,
+                onDismiss = { detailLectureId = null }
+            ) {
                 renderedLecture?.let { item ->
+                    val isCheckedIn = item.lecture.id in checkedLectureIds ||
+                        (item.lecture.title.isNotBlank() && item.lecture.title.trim() in checkedTitles)
                     LectureDetailPage(
                         item = item,
+                        isCheckedIn = isCheckedIn,
                         isBusy = isBusy,
                         hasByokKey = settings.byokApiKey.isNotBlank(),
                         onBack = { detailLectureId = null },
@@ -409,12 +539,18 @@ fun MainScreen(viewModel: XtuAppViewModel) {
                 }
             }
 
-            SmoothOverlayPage(visible = activeCfp != null) {
+            SmoothOverlayPage(
+                visible = activeCfp != null,
+                isWideScreen = isWideScreen,
+                maxSheetWidth = if (isExpandedScreen) 860.dp else 640.dp,
+                onDismiss = { detailCfpId = null }
+            ) {
                 renderedCfp?.let { item ->
                     CfpDetailPage(
                         item = item,
                         onBack = { detailCfpId = null },
                         onUpdateTrack = { status, note -> viewModel.updateCfpTrack(item.cfp.id, status, note) },
+                        onUpdateDisciplineTags = { tags -> viewModel.updateCfpDisciplineTags(item.cfp.id, tags) },
                         onCalendarAdded = { viewModel.markCfpCalendarAdded(item.cfp.id) },
                         onDeleteManual = {
                             detailCfpId = null
@@ -425,7 +561,12 @@ fun MainScreen(viewModel: XtuAppViewModel) {
                 }
             }
 
-            SmoothOverlayPage(visible = activeCheckin != null) {
+            SmoothOverlayPage(
+                visible = activeCheckin != null,
+                isWideScreen = isWideScreen,
+                maxSheetWidth = if (isExpandedScreen) 760.dp else 640.dp,
+                onDismiss = { detailCheckinId = null }
+            ) {
                 renderedCheckin?.let { rec ->
                     CheckinDetailPage(
                         record = rec,
@@ -442,7 +583,39 @@ fun MainScreen(viewModel: XtuAppViewModel) {
                 }
             }
 
-            SmoothOverlayPage(visible = showSettings) {
+            SmoothOverlayPage(
+                visible = activeArticle != null,
+                isWideScreen = isWideScreen,
+                maxSheetWidth = if (isExpandedScreen) 760.dp else 660.dp,
+                onDismiss = { detailArticleKey = null }
+            ) {
+                renderedArticle?.let { article ->
+                    ArticleDetailPage(
+                        article = article,
+                        onBack = { detailArticleKey = null },
+                        onMarkRead = {
+                            if (article.isRule) viewModel.markRuleRead(article.id)
+                            else viewModel.markNoticeRead(article.id)
+                        },
+                        onToggleBookmark = {
+                            if (article.isRule) viewModel.toggleRuleBookmarked(article.id)
+                            else viewModel.toggleNoticeBookmarked(article.id)
+                        },
+                        onTogglePin = {
+                            if (article.isRule) viewModel.toggleRulePinned(article.id)
+                            else viewModel.toggleNoticePinned(article.id)
+                        },
+                        onToast = viewModel::toast
+                    )
+                }
+            }
+
+            SmoothOverlayPage(
+                visible = showSettings,
+                isWideScreen = isWideScreen,
+                maxSheetWidth = if (isExpandedScreen) 720.dp else 640.dp,
+                onDismiss = { viewModel.openSettings(false) }
+            ) {
                 SettingsScreen(
                     settings = settings,
                     isTestingYuanbao = isTestingYuanbao,
@@ -498,11 +671,13 @@ fun MainScreen(viewModel: XtuAppViewModel) {
 
 /**
  * 复刻 BiliPai 首页底部的「真实物理滑块悬浮液态玻璃胶囊 + 右侧圆形快操键」
+ * 适配 3 个一级频道：讲座 / 院务 / 征文（并支持无字极简 Dock 模式）
  */
 @Composable
 private fun FloatingGlassBottomBar(
     currentTab: MainTab,
     iconOnly: Boolean,
+    unreadNoticesCount: Int,
     onSelectTab: (MainTab) -> Unit,
     onQuickAction: () -> Unit,
     modifier: Modifier = Modifier
@@ -570,6 +745,7 @@ private fun FloatingGlassBottomBar(
                             animationSpec = spring(dampingRatio = 0.52f, stiffness = 460f),
                             label = "navIconPop"
                         )
+                        val showDot = tab == MainTab.AFFAIRS && unreadNoticesCount > 0
 
                         Column(
                             horizontalAlignment = Alignment.CenterHorizontally,
@@ -580,14 +756,25 @@ private fun FloatingGlassBottomBar(
                                 .clip(CircleShape)
                                 .bounceClickable(pressedScale = 0.88f, haptic = true, showRipple = false) { onSelectTab(tab) }
                         ) {
-                            Icon(
-                                imageVector = iconForTab(tab),
-                                contentDescription = tab.title,
-                                tint = tint,
-                                modifier = Modifier
-                                    .size(if (iconOnly) 24.dp else 21.dp)
-                                    .graphicsLayer(scaleX = iconPop, scaleY = iconPop)
-                            )
+                            Box(contentAlignment = Alignment.TopEnd) {
+                                Icon(
+                                    imageVector = iconForTab(tab),
+                                    contentDescription = tab.title,
+                                    tint = tint,
+                                    modifier = Modifier
+                                        .size(if (iconOnly) 24.dp else 21.dp)
+                                        .graphicsLayer(scaleX = iconPop, scaleY = iconPop)
+                                )
+                                if (showDot) {
+                                    Box(
+                                        modifier = Modifier
+                                            .offset(x = 3.dp, y = (-2).dp)
+                                            .size(7.dp)
+                                            .clip(CircleShape)
+                                            .background(SoftCoral)
+                                    )
+                                }
+                            }
                             if (!iconOnly) {
                                 Spacer(Modifier.height(2.dp))
                                 Text(
@@ -620,13 +807,14 @@ private fun FloatingGlassBottomBar(
                 label = "quickActionIcon",
                 modifier = Modifier.align(Alignment.Center)
             ) { tab ->
-                val actionIcon = when (tab) {
-                    MainTab.CFPS -> Icons.Default.Add
-                    MainTab.LECTURES, MainTab.CHECKIN -> Icons.Default.CameraAlt
+                val (actionIcon, actionDesc) = when (tab) {
+                    MainTab.LECTURES -> Icons.Default.CameraAlt to "快速拍照打卡"
+                    MainTab.AFFAIRS -> Icons.Default.Refresh to "同步院务公告与制度"
+                    MainTab.CFPS -> Icons.Default.Add to "手动录入征文"
                 }
                 Icon(
                     imageVector = actionIcon,
-                    contentDescription = "快捷操作",
+                    contentDescription = actionDesc,
                     tint = MaterialTheme.colorScheme.primary,
                     modifier = Modifier.size(23.dp)
                 )
@@ -636,13 +824,18 @@ private fun FloatingGlassBottomBar(
 }
 
 /**
- * 平板宽屏专属：悬浮圆角液态玻璃侧边栏（带真实纵向物理滑块 + 支持无字纯净模式）
+ * 平板宽屏专属：iPadOS / BiliPai 风格悬浮圆角液态玻璃侧边栏
+ * - 顶部锚定品牌圆角徽标，消除顶部大片留白；
+ * - 中部自然居中排布 3 大频道（带真实纵向物理弹簧滑块 + 无字纯净模式）；
+ * - 底部集成随当前频道切换的快捷动作键与设置入口，整体视觉均衡和谐。
  */
 @Composable
 private fun FloatingGlassSideRail(
     currentTab: MainTab,
     iconOnly: Boolean,
+    unreadNoticesCount: Int,
     onSelectTab: (MainTab) -> Unit,
+    onQuickAction: () -> Unit,
     onOpenSettings: () -> Unit
 ) {
     val isDark = isSystemInDarkTheme()
@@ -650,15 +843,16 @@ private fun FloatingGlassSideRail(
     val selectedIndex = tabs.indexOf(currentTab).coerceAtLeast(0)
     val thumbBg = if (isDark) Color.White.copy(alpha = 0.14f) else MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.92f)
     val railWidth by animateDpAsState(
-        targetValue = if (iconOnly) 66.dp else 74.dp,
+        targetValue = if (iconOnly) 66.dp else 76.dp,
         animationSpec = spring(dampingRatio = 0.72f, stiffness = 400f),
         label = "railWidth"
     )
-    val slotSize = if (iconOnly) 50.dp else 56.dp
-    val itemStep = slotSize + 10.dp
+    val slotSize = if (iconOnly) 48.dp else 56.dp
+    val itemGap = 12.dp
+    val itemStep = slotSize + itemGap
 
     LiquidGlassSurface(
-        shape = RoundedCornerShape(32.dp),
+        shape = RoundedCornerShape(28.dp),
         shadowElevation = 16.dp,
         modifier = Modifier
             .width(railWidth)
@@ -668,14 +862,40 @@ private fun FloatingGlassSideRail(
             horizontalAlignment = Alignment.CenterHorizontally,
             modifier = Modifier
                 .fillMaxSize()
-                .padding(vertical = 20.dp, horizontal = 8.dp)
+                .padding(vertical = 16.dp, horizontal = 8.dp)
         ) {
-            Spacer(Modifier.weight(0.18f))
+            // 顶部品牌圆角徽标（优雅锚定视觉重心）
+            Box(
+                modifier = Modifier
+                    .size(42.dp)
+                    .clip(RoundedCornerShape(14.dp))
+                    .border(
+                        width = 0.8.dp,
+                        color = if (isDark) Color.White.copy(alpha = 0.16f) else Color.Black.copy(alpha = 0.06f),
+                        shape = RoundedCornerShape(14.dp)
+                    )
+            ) {
+                Image(
+                    painter = painterResource(id = R.drawable.brand_avatar),
+                    contentDescription = "湘大法学助手",
+                    contentScale = ContentScale.Crop,
+                    modifier = Modifier.fillMaxSize()
+                )
+            }
 
+            Spacer(Modifier.height(14.dp))
+            HorizontalDivider(
+                color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.65f),
+                modifier = Modifier.width(28.dp)
+            )
+
+            Spacer(Modifier.weight(0.35f))
+
+            // 中部主导航滑块组
             Box(
                 modifier = Modifier
                     .width(slotSize)
-                    .height(itemStep * tabs.size - 10.dp)
+                    .height(itemStep * tabs.size - itemGap)
             ) {
                 val slideY by animateDpAsState(
                     targetValue = itemStep * selectedIndex,
@@ -692,7 +912,7 @@ private fun FloatingGlassSideRail(
                 )
 
                 Column(
-                    verticalArrangement = Arrangement.spacedBy(10.dp),
+                    verticalArrangement = Arrangement.spacedBy(itemGap),
                     horizontalAlignment = Alignment.CenterHorizontally,
                     modifier = Modifier.fillMaxSize()
                 ) {
@@ -704,10 +924,12 @@ private fun FloatingGlassSideRail(
                             label = "railTint"
                         )
                         val iconPop by animateFloatAsState(
-                            targetValue = if (selected) 1.14f else 1f,
+                            targetValue = if (selected) 1.12f else 1f,
                             animationSpec = spring(dampingRatio = 0.52f, stiffness = 460f),
                             label = "railIconPop"
                         )
+                        val showDot = tab == MainTab.AFFAIRS && unreadNoticesCount > 0
+
                         Column(
                             horizontalAlignment = Alignment.CenterHorizontally,
                             verticalArrangement = Arrangement.Center,
@@ -716,14 +938,25 @@ private fun FloatingGlassSideRail(
                                 .clip(RoundedCornerShape(18.dp))
                                 .bounceClickable(pressedScale = 0.88f, haptic = true, showRipple = false) { onSelectTab(tab) }
                         ) {
-                            Icon(
-                                iconForTab(tab),
-                                tab.title,
-                                tint = tint,
-                                modifier = Modifier
-                                    .size(if (iconOnly) 24.dp else 22.dp)
-                                    .graphicsLayer(scaleX = iconPop, scaleY = iconPop)
-                            )
+                            Box(contentAlignment = Alignment.TopEnd) {
+                                Icon(
+                                    iconForTab(tab),
+                                    tab.title,
+                                    tint = tint,
+                                    modifier = Modifier
+                                        .size(if (iconOnly) 24.dp else 22.dp)
+                                        .graphicsLayer(scaleX = iconPop, scaleY = iconPop)
+                                )
+                                if (showDot) {
+                                    Box(
+                                        modifier = Modifier
+                                            .offset(x = 3.dp, y = (-2).dp)
+                                            .size(7.dp)
+                                            .clip(CircleShape)
+                                            .background(SoftCoral)
+                                    )
+                                }
+                            }
                             if (!iconOnly) {
                                 Spacer(Modifier.height(3.dp))
                                 Text(tab.title, fontSize = 11.sp, fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium, color = tint)
@@ -734,6 +967,46 @@ private fun FloatingGlassSideRail(
             }
 
             Spacer(Modifier.weight(1f))
+
+            // 底部快捷动作键（随当前频道丝滑变形）
+            Box(
+                contentAlignment = Alignment.Center,
+                modifier = Modifier
+                    .size(44.dp)
+                    .clip(CircleShape)
+                    .background(MaterialTheme.colorScheme.primaryContainer.copy(alpha = if (isDark) 0.72f else 0.92f))
+                    .bounceClickable(pressedScale = 0.86f, haptic = true, onClick = onQuickAction)
+            ) {
+                AnimatedContent(
+                    targetState = currentTab,
+                    transitionSpec = {
+                        (scaleIn(initialScale = 0.6f, animationSpec = spring(dampingRatio = 0.6f, stiffness = 450f)) + fadeIn(tween(180))) togetherWith
+                            (scaleOut(targetScale = 0.6f, animationSpec = tween(140)) + fadeOut(tween(120)))
+                    },
+                    label = "railQuickActionIcon"
+                ) { tab ->
+                    val (actionIcon, actionDesc) = when (tab) {
+                        MainTab.LECTURES -> Icons.Default.CameraAlt to "快速拍照打卡"
+                        MainTab.AFFAIRS -> Icons.Default.Refresh to "同步院务公告与制度"
+                        MainTab.CFPS -> Icons.Default.Add to "手动录入征文"
+                    }
+                    Icon(
+                        imageVector = actionIcon,
+                        contentDescription = actionDesc,
+                        tint = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.size(20.dp)
+                    )
+                }
+            }
+
+            Spacer(Modifier.height(12.dp))
+            HorizontalDivider(
+                color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.65f),
+                modifier = Modifier.width(28.dp)
+            )
+            Spacer(Modifier.height(10.dp))
+
+            // 底部设置入口
             Column(
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.Center,
@@ -742,7 +1015,7 @@ private fun FloatingGlassSideRail(
                     .clip(RoundedCornerShape(18.dp))
                     .bounceClickable(pressedScale = 0.88f, haptic = true, onClick = onOpenSettings)
             ) {
-                Icon(Icons.Default.Settings, "设置", tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(22.dp))
+                Icon(Icons.Default.Settings, "设置", tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(21.dp))
                 if (!iconOnly) {
                     Spacer(Modifier.height(2.dp))
                     Text("设置", fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -754,6 +1027,6 @@ private fun FloatingGlassSideRail(
 
 private fun iconForTab(tab: MainTab) = when (tab) {
     MainTab.LECTURES -> Icons.Default.School
+    MainTab.AFFAIRS -> Icons.Default.AccountBalance
     MainTab.CFPS -> Icons.AutoMirrored.Filled.Article
-    MainTab.CHECKIN -> Icons.Default.CameraAlt
 }

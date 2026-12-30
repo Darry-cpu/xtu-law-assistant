@@ -45,12 +45,12 @@ class MainActivity : ComponentActivity() {
             return
         }
         if (!targetTab.isNullOrBlank()) {
-            val tab = when (targetTab.uppercase()) {
-                "CFPS" -> MainTab.CFPS
-                "CHECKIN" -> MainTab.CHECKIN
-                else -> MainTab.LECTURES
+            when (targetTab.uppercase()) {
+                "CFPS" -> viewModel.selectTab(MainTab.CFPS)
+                "AFFAIRS" -> viewModel.selectTab(MainTab.AFFAIRS)
+                "CHECKIN" -> viewModel.openCheckinPage()
+                else -> viewModel.selectTab(MainTab.LECTURES)
             }
-            viewModel.selectTab(tab)
             launchIntent.removeExtra(WidgetUpdater.EXTRA_TARGET_TAB)
         }
     }

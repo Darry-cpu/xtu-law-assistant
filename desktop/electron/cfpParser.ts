@@ -2,7 +2,15 @@ import * as cheerio from 'cheerio';
 import { createHash } from 'node:crypto';
 import { formatIsoDate, parseIsoDate } from '../shared/academicYearRule';
 import { sanitizeApiKey } from '../shared/apiConfigShareCodec';
-import { evaluateCfpAudience, inferAudienceForManual } from '../shared/cfpAudienceFilter';
+import {
+  dedupeCachedCfps,
+  evaluateCfpAudience,
+  inferAudienceForManual,
+  sanitizeDisplayText,
+  sanitizeEmail,
+  sanitizeRequirements,
+} from '../shared/cfpAudienceFilter';
+import { classifyLawDisciplinesCsv } from '../shared/lawDisciplineClassifier';
 import {
   DEFAULT_YUANBAO_URL,
   type AppSettings,
@@ -132,14 +140,16 @@ export function parseOfflineCfpRegex(
   const orgMatch = clean.match(/(?:主办单位|主办方|主办|承办单位|指导单位)\s*[:：]\s*([^\n。；;]{2,40})/);
   const organizer = orgMatch?.[1]?.trim() ?? '';
 
-  const matchedTags = Object.entries(DISCIPLINE_KEYWORDS)
-    .filter(([, kws]) => kws.some((kw) => clean.toLowerCase().includes(kw.toLowerCase())))
-    .map(([tag]) => tag)
-    .slice(0, 3);
-  const disciplineTags = matchedTags.length > 0 ? matchedTags.join(',') : '法学综合';
-
-  const reqMatch = clean.match(/(?:字数|体例|引注|邮件主题|命名|投稿要求)[^\n。]{0,90}/)?.[0] ?? '';
-  const requirements = reqMatch || clean.replace(URL_REGEX, '').trim().slice(0, 120);
+  const reqMatch = sanitizeRequirements(
+    clean.match(/(?:字数|体例|引注|邮件主题|命名|投稿要求)[^\n。]{0,90}/)?.[0] ?? ''
+  );
+  const requirements = reqMatch || sanitizeDisplayText(clean.replace(URL_REGEX, '')).slice(0, 120);
+  const disciplineTags = classifyLawDisciplinesCsv({
+    title,
+    organizer,
+    requirements,
+    fullText: clean,
+  });
 
   return {
     title,
@@ -155,7 +165,12 @@ export function parseOfflineCfpRegex(
   };
 }
 
-function parseAiCfpResponse(respText: string, sourceUrl: string, methodNote: string): ParsedCfpDraft {
+function parseAiCfpResponse(
+  respText: string,
+  sourceUrl: string,
+  methodNote: string,
+  fullSourceText = ''
+): ParsedCfpDraft {
   const content = extractChatCompletionContent(respText);
   const jsonStr = extractJsonObjectText(content);
   if (!jsonStr) throw new Error(`模型未返回有效 JSON：${content.slice(0, 100)}`);
@@ -173,20 +188,29 @@ function parseAiCfpResponse(respText: string, sourceUrl: string, methodNote: str
   const rawDl = opt('deadline');
   const deadline = /^\d{4}-\d{2}-\d{2}$/.test(rawDl) ? rawDl : '';
 
+  const cleanTitle = sanitizeDisplayText(opt('title'));
+  const cleanOrg = sanitizeDisplayText(opt('organizer'));
+  const cleanReq = sanitizeRequirements(opt('requirements'));
   return {
-    title: opt('title'),
+    title: cleanTitle,
     category,
-    organizer: opt('organizer'),
-    disciplineTags: tags.length > 0 ? tags.join(',') : '法学综合',
+    organizer: cleanOrg,
+    disciplineTags: classifyLawDisciplinesCsv({
+      title: cleanTitle,
+      organizer: cleanOrg,
+      requirements: cleanReq,
+      fullText: fullSourceText,
+      candidateTagsCsv: tags.join(','),
+    }),
     deadline,
-    email: opt('email'),
-    requirements: opt('requirements'),
+    email: sanitizeEmail(opt('email')),
+    requirements: cleanReq,
     sourceUrl,
     parseMethodNote: methodNote,
     targetAudience: inferAudienceForManual({
-      title: opt('title'),
-      organizer: opt('organizer'),
-      text: opt('requirements'),
+      title: cleanTitle,
+      organizer: cleanOrg,
+      text: cleanReq,
       llmAudience: opt('target_audience'),
     }),
   };
@@ -199,7 +223,8 @@ async function parseWithByokTextModel(
 ): Promise<ParsedCfpDraft> {
   const prompt = [
     '请从下面法学征文通知中抽取结构化信息，仅输出一个合法 JSON 对象：',
-    '{"title":"","category":"会议|期刊|比赛","organizer":"","discipline_tags":["民商法"],"deadline":"YYYY-MM-DD 或空串","email":"","requirements":"100字以内字数/引注/邮件命名要求","target_audience":"研究生可投|在校学生|不限对象|待确认"}',
+    '{"title":"","category":"会议|期刊|比赛","organizer":"","discipline_tags":[],"deadline":"YYYY-MM-DD 或空串","email":"","requirements":"100字以内字数/引注/邮件命名要求","target_audience":"研究生可投|在校学生|不限对象|待确认"}',
+    '学科标签 discipline_tags 必须根据原文从 [宪法行政法, 民商法, 刑法, 诉讼法, 数字法, 经济法, 知识产权, 国际法, 环境资源法, 社会法, 法理法史, 法学综合] 中如实选 1~3 个（无法细分填["法学综合"]，严禁一律填民商法！）。',
     '规则：未写明截稿日期必须填空串，严禁猜测！未写明身份限制时 target_audience 填 "待确认"。',
     '原文：',
     combinedText.slice(0, 3500),
@@ -215,7 +240,7 @@ async function parseWithByokTextModel(
     },
     30_000
   );
-  return parseAiCfpResponse(resp, sourceUrl, `✓ 已由 ${settings.byokTextModel} 精准解析`);
+  return parseAiCfpResponse(resp, sourceUrl, `✓ 已由 ${settings.byokTextModel} 精准解析`, combinedText);
 }
 
 export async function parseCfpTextOrUrl(rawInput: string, settings: AppSettings): Promise<ParsedCfpDraft> {
@@ -308,7 +333,8 @@ export async function parseCfpImageSmart(
       const prompt = [
         '你是法学征文截图识别助手。请从图片中提取会议/期刊/比赛征文的关键信息。',
         '仅输出一个合法 JSON 对象，不要包含额外解释：',
-        '{"title":"","category":"会议|期刊|比赛","organizer":"","discipline_tags":["民商法"],"deadline":"YYYY-MM-DD 或空串","email":"","requirements":"100字以内字数/体例/命名要求","target_audience":"研究生可投|在校学生|不限对象|待确认"}',
+        '{"title":"","category":"会议|期刊|比赛","organizer":"","discipline_tags":[],"deadline":"YYYY-MM-DD 或空串","email":"","requirements":"100字以内字数/体例/命名要求","target_audience":"研究生可投|在校学生|不限对象|待确认"}',
+        '学科标签 discipline_tags 必须根据图片实际主题从 [宪法行政法, 民商法, 刑法, 诉讼法, 数字法, 经济法, 知识产权, 国际法, 环境资源法, 社会法, 法理法史, 法学综合] 中如实选 1~3 个（严禁默认填民商法！）。',
         '规则：未写明截稿日期必须填空串，禁止编造！未写明身份限制时 target_audience 填 "待确认"。',
       ].join('\n');
 
@@ -429,11 +455,11 @@ interface RawYuanbaoHit {
 }
 
 const DESKTOP_YUANBAO_QUERIES: Array<{ category: '会议' | '期刊' | '比赛'; query: string; defaultTags: string }> = [
-  { category: '会议', query: '法学研究生论坛 硕博 征文启事 截稿', defaultTags: '法学综合' },
-  { category: '会议', query: '中国法学会 民商法 刑法 学术年会 征文启事 截稿', defaultTags: '民商法,刑法' },
-  { category: '会议', query: '数字法 人工智能法 涉外法治 学术会议 征文启事', defaultTags: '数字法,国际法' },
-  { category: '期刊', query: '法律评论 法学集刊 征稿启事 截稿 投稿邮箱', defaultTags: '法学综合' },
-  { category: '比赛', query: '全国法学研究生 论文大赛 在校生 征文启事 截稿', defaultTags: '法学综合' },
+  { category: '会议', query: '中国 法学院 法学研究生论坛 硕博 征文启事 截稿', defaultTags: '法学综合' },
+  { category: '会议', query: '中国法学会 民商法学 刑法学 学术年会 征文启事 截稿', defaultTags: '民商法,刑法' },
+  { category: '会议', query: '数字法学 人工智能法治 涉外法治 法学院 征文启事', defaultTags: '数字法,国际法' },
+  { category: '期刊', query: '法律评论 法学集刊 法学核心 征稿启事 截稿', defaultTags: '法学综合' },
+  { category: '比赛', query: '高校 法学院 香港 澳门 法学 征文大赛 征文启事', defaultTags: '法学综合' },
 ];
 
 export function parseYuanbaoOfficialResponse(respText: string, isMcp = false): RawYuanbaoHit[] {
@@ -586,23 +612,47 @@ export async function fetchLatestLawCfpsWithYuanbao(settings: AppSettings): Prom
       let draft = parseOfflineCfpRegex(combined, cleanUrl, page.title);
       if (
         sanitizeApiKey(settings.byokApiKey) &&
-        !draft.deadline &&
-        page.content.length >= 80 &&
-        aiRefineCalls < 6
+        page.content.length >= 60 &&
+        aiRefineCalls < 8
       ) {
         aiRefineCalls++;
         try {
-          draft = await parseWithByokTextModel(combined, cleanUrl, settings);
+          const judgePrompt = [
+            '你是严格的法学学术征文准入裁判（唯一服务对象：中国湖南【湘潭大学】在读法学硕士研究生）。',
+            '请核查：1.正在公开征集学术论文（非已召开新闻/获奖通报/SEO问答）；2.主办方位于中国大陆/香港/澳门；3.纯法学学科；4.开放范围包含湘大（非仅限外校本校/外校转发）；5.硕士可投（非地方律协面向执业律师/仅限博士/高级职称/本科生）。',
+            '仅输出合法 JSON：{"valid":true,"reject_reason":"","title":"","category":"会议|期刊|比赛","organizer":"","discipline_tags":[],"deadline":"YYYY-MM-DD 或空串","email":"","requirements":"简述字数/引注/参与对象要求","target_audience":"研究生可投|在校学生|不限对象|待确认"}',
+            '学科标签 discipline_tags 必须根据原文从 [宪法行政法, 民商法, 刑法, 诉讼法, 数字法, 经济法, 知识产权, 国际法, 环境资源法, 社会法, 法理法史, 法学综合] 中选 1~3 个（严禁默认填民商法！）。',
+            '原文：',
+            combined.slice(0, 3500),
+          ].join('\n');
+          const resp = await httpPostJson(
+            resolveChatCompletionsEndpoint(settings.byokBaseUrl),
+            settings.byokApiKey,
+            {
+              model: settings.byokTextModel.trim(),
+              temperature: 0.1,
+              messages: [{ role: 'user', content: judgePrompt }],
+            },
+            25_000
+          );
+          const content = extractChatCompletionContent(resp);
+          const jsonStr = extractJsonObjectText(content);
+          if (jsonStr) {
+            const parsedObj = JSON.parse(jsonStr) as Record<string, unknown>;
+            if (parsedObj.valid === false) continue;
+            draft = parseAiCfpResponse(resp, cleanUrl, '✓ BYOK 六维精审', combined);
+          }
         } catch {
           // keep regex draft
         }
       }
 
-      const finalTitle = (draft.title || page.title).trim();
+      const finalTitle = sanitizeDisplayText(draft.title || page.title);
       if (finalTitle.length < 5) continue;
       const dl = /^\d{4}-\d{2}-\d{2}$/.test(draft.deadline) ? draft.deadline : null;
-      const finalOrg = draft.organizer || page.site;
-      const finalReq = draft.requirements || page.snippet.slice(0, 160);
+      const finalOrg = sanitizeDisplayText(draft.organizer || page.site).slice(0, 50);
+      const finalReq = sanitizeRequirements(draft.requirements) || sanitizeDisplayText(page.snippet).slice(0, 160);
+      const cleanEmail = sanitizeEmail(draft.email);
       const postEval = evaluateCfpAudience({
         title: finalTitle,
         organizer: finalOrg,
@@ -610,6 +660,7 @@ export async function fetchLatestLawCfpsWithYuanbao(settings: AppSettings): Prom
         fullText: page.content,
         sourceUrl: cleanUrl,
         deadline: dl,
+        email: cleanEmail,
         llmAudience: draft.targetAudience,
       });
       if (!postEval.eligible) continue;
@@ -623,9 +674,15 @@ export async function fetchLatestLawCfpsWithYuanbao(settings: AppSettings): Prom
         title: finalTitle,
         category: draft.category || preset.category,
         organizer: finalOrg,
-        disciplineTags: draft.disciplineTags || preset.defaultTags,
+        disciplineTags: classifyLawDisciplinesCsv({
+          title: finalTitle,
+          organizer: finalOrg,
+          requirements: finalReq,
+          fullText: page.content,
+          candidateTagsCsv: draft.disciplineTags,
+        }),
         deadline: dl,
-        email: draft.email,
+        email: cleanEmail,
         requirements: finalReq,
         sourceUrl: cleanUrl,
         publishDate: pubDate,
@@ -637,5 +694,5 @@ export async function fetchLatestLawCfpsWithYuanbao(settings: AppSettings): Prom
   }
 
   if (results.length === 0 && lastError) throw new Error(lastError);
-  return results;
+  return dedupeCachedCfps(results);
 }

@@ -2,10 +2,12 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   ArrowLeft,
   Calendar,
+  Check,
   ChevronDown,
   ChevronUp,
   ClipboardPaste,
   Copy,
+  Edit3,
   ExternalLink,
   Image as ImageIcon,
   Mail,
@@ -17,6 +19,10 @@ import {
   Trash2,
   X,
 } from 'lucide-react';
+import {
+  parseDisciplineTagList,
+  STANDARD_LAW_DISCIPLINES,
+} from '../../shared/lawDisciplineClassifier';
 import { expandedDisciplineLabel, matchLawFuzzyScore } from '../../shared/lawFuzzySearch';
 import { daysUntilDeadline } from '../../shared/lectureStatus';
 import {
@@ -42,6 +48,7 @@ interface CfpsPageProps {
   onOpenManualModal: (seed: string) => void;
   onCloseManualModal: () => void;
   onUpdateTrack: (id: string, status: TrackStatus, note: string) => void;
+  onUpdateDisciplineTags: (id: string, tags: string[]) => void;
   onAddCalendar: (id: string) => void;
   onSaveManualCfp: (draft: ParsedCfpDraft) => Promise<void>;
   onDeleteManualCfp: (id: string) => void;
@@ -58,6 +65,7 @@ export const CfpsPage: React.FC<CfpsPageProps> = ({
   onOpenManualModal,
   onCloseManualModal,
   onUpdateTrack,
+  onUpdateDisciplineTags,
   onAddCalendar,
   onSaveManualCfp,
   onDeleteManualCfp,
@@ -90,7 +98,7 @@ export const CfpsPage: React.FC<CfpsPageProps> = ({
             searchQuery,
             item.cfp.title,
             item.cfp.organizer,
-            item.cfp.disciplineTags,
+            item.effectiveDisciplineTags,
             item.cfp.category,
             item.cfp.requirements,
             item.cfp.targetAudience || ''
@@ -270,6 +278,7 @@ export const CfpsPage: React.FC<CfpsPageProps> = ({
             item={activeDetail}
             onBack={() => setDetailId(null)}
             onUpdateTrack={(status, note) => onUpdateTrack(activeDetail.cfp.id, status, note)}
+            onUpdateDisciplineTags={(tags) => onUpdateDisciplineTags(activeDetail.cfp.id, tags)}
             onAddCalendar={() => onAddCalendar(activeDetail.cfp.id)}
             onDelete={() => {
               setDetailId(null);
@@ -297,7 +306,7 @@ const CfpCard: React.FC<{
   daysLeft: number | null;
   expired?: boolean;
   onClick: () => void;
-}> = ({ item, daysLeft, expired, onClick }) => {
+}> = React.memo(({ item, daysLeft, expired, onClick }) => {
   const c = item.cfp;
   const audienceLabel = c.targetAudience || '待确认';
   const audienceTone = expired
@@ -354,7 +363,7 @@ const CfpCard: React.FC<{
         <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
           <span className="soft-pill muted">{c.category}</span>
           <span className={`soft-pill ${audienceTone}`}>{audienceLabel}</span>
-          {c.disciplineTags.split(',').filter(Boolean).slice(0, 2).map((t) => (
+          {parseDisciplineTagList(item.effectiveDisciplineTags).slice(0, 2).map((t) => (
             <span key={t} style={{ fontSize: 11.5, color: 'var(--text-secondary)' }}>
               {t}
             </span>
@@ -392,24 +401,46 @@ const CfpCard: React.FC<{
       </div>
     </article>
   );
-};
+});
+
+function toggleDisciplineTag(current: string[], clicked: string): string[] {
+  if (clicked === '法学综合') return ['法学综合'];
+  const list = current.filter((t) => t !== '法学综合');
+  if (list.includes(clicked)) {
+    const next = list.filter((t) => t !== clicked);
+    return next.length > 0 ? next : ['法学综合'];
+  }
+  const next = list.length >= 3 ? [...list.slice(1), clicked] : [...list, clicked];
+  return next;
+}
 
 const CfpDetailView: React.FC<{
   item: CfpWithState;
   onBack: () => void;
   onUpdateTrack: (status: TrackStatus, note: string) => void;
+  onUpdateDisciplineTags: (tags: string[]) => void;
   onAddCalendar: () => void;
   onDelete: () => void;
   onToast: (msg: string, tone?: 'info' | 'success' | 'error') => void;
-}> = ({ item, onBack, onUpdateTrack, onAddCalendar, onDelete, onToast }) => {
+}> = ({ item, onBack, onUpdateTrack, onUpdateDisciplineTags, onAddCalendar, onDelete, onToast }) => {
   const c = item.cfp;
+  const currentTags = useMemo(() => {
+    const list = parseDisciplineTagList(item.effectiveDisciplineTags);
+    return list.length > 0 ? list : ['法学综合'];
+  }, [item.effectiveDisciplineTags]);
   const [status, setStatus] = useState<TrackStatus>(item.trackStatus);
   const [note, setNote] = useState(item.personalNote);
+  const [editingTags, setEditingTags] = useState(false);
+  const [draftTags, setDraftTags] = useState<string[]>(currentTags);
+  const [customTagInput, setCustomTagInput] = useState('');
 
   useEffect(() => {
     setStatus(item.trackStatus);
     setNote(item.personalNote);
-  }, [item.cfp.id, item.trackStatus, item.personalNote]);
+    setEditingTags(false);
+    setDraftTags(currentTags);
+    setCustomTagInput('');
+  }, [item.cfp.id, item.trackStatus, item.personalNote, currentTags]);
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', height: '100%' }}>
@@ -439,10 +470,73 @@ const CfpDetailView: React.FC<{
           >
             {c.targetAudience || '待确认'}
           </span>
-          {c.disciplineTags.split(',').filter(Boolean).map((t) => (
+          {currentTags.map((t) => (
             <span key={t} className="soft-pill muted">{t}</span>
           ))}
+          <button
+            className="soft-pill blue bounce-btn"
+            style={{ border: 'none', cursor: 'pointer', padding: '4px 10px' }}
+            onClick={() => {
+              setDraftTags(currentTags);
+              setEditingTags((v) => !v);
+            }}
+          >
+            <Edit3 size={12} /> {editingTags ? '收起' : '修改学科'}
+          </button>
         </div>
+
+        {editingTags && (
+          <div className="glass-card" style={{ padding: 14, display: 'flex', flexDirection: 'column', gap: 10 }}>
+            <div style={{ fontSize: 12.5, color: 'var(--text-secondary)' }}>
+              点击选择学科方向（最多 3 个，保存后永久生效、同步不覆盖）：
+            </div>
+            <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+              {STANDARD_LAW_DISCIPLINES.map((tag) => {
+                const active = draftTags.includes(tag);
+                return (
+                  <button
+                    key={tag}
+                    onClick={() => setDraftTags((prev) => toggleDisciplineTag(prev, tag))}
+                    className={`soft-pill bounce-btn ${active ? 'blue' : 'muted'}`}
+                    style={{
+                      border: 'none',
+                      cursor: 'pointer',
+                      padding: '5px 11px',
+                      background: active ? 'var(--brand-primary)' : undefined,
+                      color: active ? '#fff' : undefined,
+                    }}
+                  >
+                    {tag}
+                  </button>
+                );
+              })}
+            </div>
+            <div style={{ display: 'flex', gap: 8 }}>
+              <input
+                className="field-input"
+                style={{ height: 34, fontSize: 12.5 }}
+                value={customTagInput}
+                onChange={(e) => setCustomTagInput(e.target.value)}
+                placeholder="补充自定义细分学科（选填，如 财税法）"
+              />
+              <button
+                className="btn-primary"
+                style={{ height: 34, padding: '0 14px', fontSize: 12.5, flexShrink: 0 }}
+                onClick={() => {
+                  const extra = parseDisciplineTagList(customTagInput);
+                  const merged =
+                    extra.length > 0
+                      ? Array.from(new Set([...draftTags.filter((t) => t !== '法学综合'), ...extra])).slice(0, 3)
+                      : draftTags;
+                  onUpdateDisciplineTags(merged.length > 0 ? merged : ['法学综合']);
+                  setEditingTags(false);
+                }}
+              >
+                <Check size={13} /> 保存
+              </button>
+            </div>
+          </div>
+        )}
         <h2 style={{ margin: 0, fontSize: 20, lineHeight: 1.38 }} className="selectable">
           {c.title}
         </h2>
@@ -795,6 +889,38 @@ const AddCfpModal: React.FC<{
               onChange={(e) => setDraft({ ...draft, email: e.target.value })}
               placeholder="投稿邮箱（选填）"
             />
+          </div>
+
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+            <div style={{ fontSize: 12, color: 'var(--text-secondary)' }}>
+              学科方向（可多选，最多 3 个 · 当前：{parseDisciplineTagList(draft.disciplineTags).join(' / ') || '法学综合'}）
+            </div>
+            <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+              {STANDARD_LAW_DISCIPLINES.map((tag) => {
+                const current = parseDisciplineTagList(draft.disciplineTags);
+                const active = current.includes(tag);
+                return (
+                  <button
+                    key={tag}
+                    type="button"
+                    onClick={() => {
+                      const next = toggleDisciplineTag(current, tag);
+                      setDraft({ ...draft, disciplineTags: next.join(',') });
+                    }}
+                    className={`soft-pill bounce-btn ${active ? 'blue' : 'muted'}`}
+                    style={{
+                      border: 'none',
+                      cursor: 'pointer',
+                      padding: '4px 10px',
+                      background: active ? 'var(--brand-primary)' : undefined,
+                      color: active ? '#fff' : undefined,
+                    }}
+                  >
+                    {tag}
+                  </button>
+                );
+              })}
+            </div>
           </div>
 
           <input

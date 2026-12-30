@@ -143,7 +143,7 @@ object AppUpdateManager {
      */
     fun buildDownloadCandidates(downloadUrl: String): List<Pair<String, String>> {
         val clean = downloadUrl.trim()
-        if (clean.isBlank()) return emptyList()
+        if (!clean.startsWith("https://", ignoreCase = true)) return emptyList()
         if (clean.startsWith("https://github.com/", ignoreCase = true)) {
             return listOf(
                 "国内高速镜像 1" to "https://gh-proxy.org/$clean",

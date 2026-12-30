@@ -42,6 +42,20 @@ jobs:
           LLM_API_KEY: ${{ secrets.LLM_API_KEY }}
         run: npm run xtu:lectures
 
+      - name: 同步湘大法学学部「通知公告」（每 2 小时增量抓取前 3 页）
+        continue-on-error: true
+        run: npm run xtu:notices
+
+      - name: 同步湘大法学学部「规章制度」（首次全量 / 每日增量第 1 页）
+        continue-on-error: true
+        run: |
+          HOUR_UTC=$(date -u +%H)
+          if [ "${{ github.event_name }}" = "workflow_dispatch" ] || [ ! -f data/rules.json ] || [ "$HOUR_UTC" = "00" ] || [ "$HOUR_UTC" = "01" ]; then
+            npm run xtu:rules
+          else
+            echo "非规章制度每日增量时段（UTC $HOUR_UTC），跳过"
+          fi
+
       - name: 同步法学会议/期刊/比赛征文（早 08:00 & 晚 20:00 每日 2 次）
         if: github.event_name == 'workflow_dispatch' || github.event.schedule == '0 0,12 * * *' || startsWith(github.event.schedule, '0 0,')
         continue-on-error: true
@@ -51,6 +65,9 @@ jobs:
           LLM_BASE_URL: ${{ vars.LLM_BASE_URL }}
           LLM_MODEL: ${{ vars.LLM_MODEL }}
           LLM_API_KEY: ${{ secrets.LLM_API_KEY }}
+          VISION_BASE_URL: ${{ vars.VISION_BASE_URL }}
+          VISION_MODEL: ${{ vars.VISION_MODEL }}
+          VISION_API_KEY: ${{ secrets.VISION_API_KEY }}
         run: |
           HOUR_UTC=$(date -u +%H)
           if [ "${{ github.event_name }}" = "workflow_dispatch" ] || [ "$HOUR_UTC" = "00" ] || [ "$HOUR_UTC" = "01" ] || [ "$HOUR_UTC" = "12" ] || [ "$HOUR_UTC" = "13" ]; then
@@ -63,7 +80,8 @@ jobs:
         run: |
           git config user.name "xtu-law-bot"
           git config user.email "xtu-law-bot@users.noreply.github.com"
-          git add data/lectures.json data/cfps.json data/ocr-cache.json
+          git add data/lectures.json data/cfps.json data/notices.json data/rules.json data/ocr-cache.json
+          [ -f data/cfp-audit-cache.json ] && git add data/cfp-audit-cache.json || true
           if git diff --cached --quiet; then
             echo "数据无变化，跳过提交"
             exit 0

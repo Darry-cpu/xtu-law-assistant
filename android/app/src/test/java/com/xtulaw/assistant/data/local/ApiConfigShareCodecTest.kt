@@ -11,7 +11,7 @@ class ApiConfigShareCodecTest {
     @Test
     fun roundTripsShareMessageEmbeddedInWechatText() {
         val src = AppSettings(
-            yuanbaoApiKey = "d84bf29b80c464f2f1662237b9604abcd",
+            yuanbaoApiKey = "a0b1c2d3e4f5a0b1c2d3e4f5a0b1c2d3",
             yuanbaoApiUrl = "https://api.wsa.cloud.tencent.com/SearchPro",
             byokApiKey = "1234567890abcdef1234567890abcdef.AbCdEf12345678",
             byokBaseUrl = "https://open.bigmodel.cn/api/paas/v4",
@@ -45,7 +45,7 @@ class ApiConfigShareCodecTest {
         assertTrue(openai is ClipboardKeyCandidate.OpenAiStyleKey)
 
         val yuanbao = ApiConfigShareCodec.detectClipboardCandidate(
-            "d84bf29b80c464f2f1662237b9604a1b",
+            "a0b1c2d3e4f5a0b1c2d3e4f5a0b1c2d3",
             emptySettings
         )
         assertTrue(yuanbao is ClipboardKeyCandidate.YuanbaoHexKey)

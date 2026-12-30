@@ -12,6 +12,8 @@ import com.xtulaw.assistant.data.local.CachedLectureEntity
 import com.xtulaw.assistant.data.local.CfpWithState
 import com.xtulaw.assistant.data.local.LectureCheckinEntity
 import com.xtulaw.assistant.data.local.LectureWithState
+import com.xtulaw.assistant.data.local.NoticeWithState
+import com.xtulaw.assistant.data.local.RuleWithState
 import com.xtulaw.assistant.data.local.SharedApiConfig
 import com.xtulaw.assistant.data.local.TrackStatus
 import com.xtulaw.assistant.data.remote.AppUpdateInfo
@@ -40,8 +42,8 @@ import java.io.File
 
 enum class MainTab(val title: String) {
     LECTURES("讲座"),
-    CFPS("征文"),
-    CHECKIN("打卡")
+    AFFAIRS("院务"),
+    CFPS("征文")
 }
 
 data class PendingCheckinPrefill(
@@ -75,6 +77,12 @@ class XtuAppViewModel(application: Application) : AndroidViewModel(application) 
     val cfps: StateFlow<List<CfpWithState>> = repo.cfpsFlow
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
+    val notices: StateFlow<List<NoticeWithState>> = repo.noticesFlow
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+
+    val rules: StateFlow<List<RuleWithState>> = repo.rulesFlow
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+
     val goals: StateFlow<List<AcademicYearGoalEntity>> = repo.goalsFlow
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
@@ -94,6 +102,9 @@ class XtuAppViewModel(application: Application) : AndroidViewModel(application) 
 
     private val _currentTab = MutableStateFlow(MainTab.LECTURES)
     val currentTab: StateFlow<MainTab> = _currentTab.asStateFlow()
+
+    private val _showCheckinPage = MutableStateFlow(false)
+    val showCheckinPage: StateFlow<Boolean> = _showCheckinPage.asStateFlow()
 
     private val _showSettings = MutableStateFlow(false)
     val showSettings: StateFlow<Boolean> = _showSettings.asStateFlow()
@@ -334,7 +345,18 @@ class XtuAppViewModel(application: Application) : AndroidViewModel(application) 
 
     fun selectTab(tab: MainTab) {
         _showSettings.value = false
+        _showCheckinPage.value = false
         _currentTab.value = tab
+    }
+
+    fun openCheckinPage() {
+        _showSettings.value = false
+        _currentTab.value = MainTab.LECTURES
+        _showCheckinPage.value = true
+    }
+
+    fun closeCheckinPage() {
+        _showCheckinPage.value = false
     }
 
     fun openSettings(open: Boolean, jumpToApiConfig: Boolean = false) {
@@ -425,7 +447,8 @@ class XtuAppViewModel(application: Application) : AndroidViewModel(application) 
             location = lecture.location
         )
         _showSettings.value = false
-        _currentTab.value = MainTab.CHECKIN
+        _currentTab.value = MainTab.LECTURES
+        _showCheckinPage.value = true
     }
 
     fun startCheckinFromLectureEmpty() {
@@ -433,17 +456,68 @@ class XtuAppViewModel(application: Application) : AndroidViewModel(application) 
             eventDate = java.time.LocalDate.now().toString()
         )
         _showSettings.value = false
-        _currentTab.value = MainTab.CHECKIN
+        _currentTab.value = MainTab.LECTURES
+        _showCheckinPage.value = true
     }
 
     fun clearPendingCheckinPrefill() {
         _pendingCheckinPrefill.value = null
     }
 
+    fun markNoticeRead(noticeId: String) {
+        viewModelScope.launch { repo.markNoticeRead(noticeId) }
+    }
+
+    fun toggleNoticeBookmarked(noticeId: String) {
+        viewModelScope.launch { repo.toggleNoticeBookmarked(noticeId) }
+    }
+
+    fun toggleNoticePinned(noticeId: String) {
+        viewModelScope.launch {
+            val pinned = repo.toggleNoticePinned(noticeId)
+            toast(if (pinned) "已置顶该通知到顶部" else "已取消置顶", ToastTone.SUCCESS)
+        }
+    }
+
+    fun markAllNoticesRead() {
+        viewModelScope.launch {
+            val count = repo.markAllNoticesRead()
+            if (count > 0) {
+                toast("已将 $count 条未读通知全部标为已读", ToastTone.SUCCESS)
+            } else {
+                toast("当前没有未读通知")
+            }
+        }
+    }
+
+    fun markRuleRead(ruleId: String) {
+        viewModelScope.launch { repo.markRuleRead(ruleId) }
+    }
+
+    fun toggleRuleBookmarked(ruleId: String) {
+        viewModelScope.launch { repo.toggleRuleBookmarked(ruleId) }
+    }
+
+    fun toggleRulePinned(ruleId: String) {
+        viewModelScope.launch {
+            val pinned = repo.toggleRulePinned(ruleId)
+            toast(if (pinned) "已置顶该制度到顶部" else "已取消置顶", ToastTone.SUCCESS)
+        }
+    }
+
     fun updateCfpTrack(cfpId: String, trackStatus: String, personalNote: String) {
         viewModelScope.launch {
             repo.updateCfpTrackState(cfpId, trackStatus, personalNote)
             toast("已更新进度：${TrackStatus.labelOf(trackStatus)}", ToastTone.SUCCESS)
+        }
+    }
+
+    fun updateCfpDisciplineTags(cfpId: String, tags: List<String>) {
+        viewModelScope.launch {
+            repo.updateCfpDisciplineTags(cfpId, tags)
+            val label = tags.map { it.trim() }.filter { it.isNotEmpty() }.distinct().take(3)
+                .ifEmpty { listOf("法学综合") }.joinToString("、")
+            toast("已更新学科方向：$label", ToastTone.SUCCESS)
         }
     }
 
@@ -486,6 +560,7 @@ class XtuAppViewModel(application: Application) : AndroidViewModel(application) 
         lastDismissedClipboard = text
         _clipboardSuggestion.value = null
         _showSettings.value = false
+        _showCheckinPage.value = false
         _currentTab.value = MainTab.CFPS
         _manualCfpDialogSeed.value = text
     }

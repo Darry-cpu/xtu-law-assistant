@@ -24,6 +24,7 @@ import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
@@ -49,7 +50,6 @@ import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material.icons.filled.FileDownload
 import androidx.compose.material.icons.filled.PhotoLibrary
 import androidx.compose.material.icons.filled.Warning
-import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
@@ -96,8 +96,11 @@ import com.xtulaw.assistant.ui.PendingCheckinPrefill
 import com.xtulaw.assistant.ui.common.GlassCard
 import com.xtulaw.assistant.ui.common.GlassCircleIconButton
 import com.xtulaw.assistant.ui.common.LiquidGlassSurface
+import com.xtulaw.assistant.ui.common.LocalIsTabletSheet
 import com.xtulaw.assistant.ui.common.SoftPillBadge
 import com.xtulaw.assistant.ui.common.SystemIntents
+import com.xtulaw.assistant.ui.common.adaptiveNavigationBarsPadding
+import com.xtulaw.assistant.ui.common.adaptiveStatusBarsPadding
 import com.xtulaw.assistant.ui.common.bounceClickable
 import com.xtulaw.assistant.ui.theme.MintGreen
 import com.xtulaw.assistant.ui.theme.SoftAmber
@@ -119,7 +122,7 @@ fun CheckinScreen(
     pendingPrefill: PendingCheckinPrefill?,
     isBusy: Boolean,
     isWideScreen: Boolean,
-    onOpenSettings: () -> Unit,
+    onBack: () -> Unit,
     onSelectYear: (String) -> Unit,
     onClearPrefill: () -> Unit,
     onOpenCheckinDetail: (LectureCheckinEntity) -> Unit,
@@ -128,6 +131,7 @@ fun CheckinScreen(
     onExportZip: (String) -> Unit,
     onToast: (String) -> Unit
 ) {
+    BackHandler(onBack = onBack)
     val currentGoal = remember(goals, selectedYearCode, settings.defaultTargetCount) {
         goals.firstOrNull { it.yearCode == selectedYearCode }
             ?: AcademicYearRule.parseYearCode(selectedYearCode).let {
@@ -165,9 +169,10 @@ fun CheckinScreen(
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .statusBarsPadding()
+            .adaptiveStatusBarsPadding(sheetTopPadding = 8.dp)
+            .adaptiveNavigationBarsPadding(sheetBottomPadding = 8.dp)
     ) {
-        // 顶部极简 BiliPai 栏：液态玻璃设置按钮 + 学年胶囊 + 新增打卡按钮
+        // 二级拍照打卡页顶栏：返回按钮 + 学年选择胶囊 + 新增打卡按钮
         Row(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(10.dp),
@@ -176,9 +181,9 @@ fun CheckinScreen(
                 .padding(horizontal = 16.dp, vertical = 10.dp)
         ) {
             GlassCircleIconButton(
-                icon = Icons.Outlined.Settings,
-                contentDescription = "设置",
-                onClick = onOpenSettings,
+                icon = Icons.AutoMirrored.Filled.ArrowBack,
+                contentDescription = "返回",
+                onClick = onBack,
                 size = 40.dp
             )
 
@@ -238,7 +243,7 @@ fun CheckinScreen(
                 start = 16.dp,
                 end = 16.dp,
                 top = 8.dp,
-                bottom = if (isWideScreen) 32.dp else 112.dp
+                bottom = 32.dp
             ),
             horizontalArrangement = Arrangement.spacedBy(12.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
@@ -894,6 +899,7 @@ fun CheckinDetailPage(
 ) {
     BackHandler(onBack = onBack)
     val isDark = isSystemInDarkTheme()
+    val inTabletSheet = LocalIsTabletSheet.current
     var title by remember(record.id) { mutableStateOf(record.title) }
     var speaker by remember(record.id) { mutableStateOf(record.speaker) }
     var location by remember(record.id) { mutableStateOf(record.location) }
@@ -913,15 +919,23 @@ fun CheckinDetailPage(
                 .verticalScroll(rememberScrollState())
                 .padding(bottom = 96.dp)
         ) {
-            // 顶部沉浸式现场照
-            Box(modifier = Modifier.fillMaxWidth().background(Color.Black)) {
+            // 顶部沉浸式现场照（平板浮窗限高居中，下方编辑表单立即可见）
+            Box(
+                contentAlignment = Alignment.Center,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .then(if (inTabletSheet) Modifier.heightIn(min = 220.dp, max = 340.dp) else Modifier)
+                    .background(Color(0xFF0B0D13))
+            ) {
                 val f = File(record.photoPath)
                 if (f.exists()) {
                     AsyncImage(
                         model = f,
                         contentDescription = record.title,
-                        contentScale = ContentScale.FillWidth,
-                        modifier = Modifier.fillMaxWidth()
+                        contentScale = if (inTabletSheet) ContentScale.Fit else ContentScale.FillWidth,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .then(if (inTabletSheet) Modifier.heightIn(max = 340.dp) else Modifier)
                     )
                 } else {
                     Box(modifier = Modifier.fillMaxWidth().height(200.dp))
@@ -930,7 +944,8 @@ fun CheckinDetailPage(
                     horizontalArrangement = Arrangement.SpaceBetween,
                     modifier = Modifier
                         .fillMaxWidth()
-                        .statusBarsPadding()
+                        .align(Alignment.TopCenter)
+                        .adaptiveStatusBarsPadding(sheetTopPadding = 8.dp)
                         .padding(16.dp)
                 ) {
                     GlassCircleIconButton(
@@ -1020,7 +1035,7 @@ fun CheckinDetailPage(
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .navigationBarsPadding()
+                    .adaptiveNavigationBarsPadding(sheetBottomPadding = 4.dp)
                     .padding(horizontal = 20.dp, vertical = 12.dp)
             ) {
                 Button(

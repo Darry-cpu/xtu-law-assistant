@@ -30,10 +30,13 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
@@ -46,6 +49,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.composed
@@ -453,35 +457,114 @@ fun IosPillSwitch(
 }
 
 /**
- * 澎湃 OS / iOS 级沉浸式二级页物理弹簧滑入转场容器
+ * 标识当前页面是否承载于平板居中悬浮玻璃浮窗（Sheet）中，用于避免二级页面叠加重复的 statusBars/navigationBars 内边距。
+ */
+val LocalIsTabletSheet = staticCompositionLocalOf { false }
+
+/** 仅在非平板居中浮窗（即手机全屏页）时叠加状态栏内边距，平板浮窗内部给轻量留白 */
+fun Modifier.adaptiveStatusBarsPadding(sheetTopPadding: Dp = 6.dp): Modifier = composed {
+    if (LocalIsTabletSheet.current) this.padding(top = sheetTopPadding) else this.statusBarsPadding()
+}
+
+/** 仅在非平板居中浮窗时叠加底部导航栏内边距，平板浮窗内部避免底部过大空隙 */
+fun Modifier.adaptiveNavigationBarsPadding(sheetBottomPadding: Dp = 6.dp): Modifier = composed {
+    if (LocalIsTabletSheet.current) this.padding(bottom = sheetBottomPadding) else this.navigationBarsPadding()
+}
+
+/**
+ * 澎湃 OS / iOS 级沉浸式二级页物理弹簧转场容器：
+ * - 手机端：全屏侧滑推入；
+ * - 平板宽屏端：居中悬浮圆角液态玻璃大浮窗（支持点击外围蒙层柔顺关闭，最佳阅读宽度比例不拉伸）。
  */
 @Composable
 fun SmoothOverlayPage(
     visible: Boolean,
+    isWideScreen: Boolean = false,
+    maxSheetWidth: Dp = 680.dp,
+    onDismiss: (() -> Unit)? = null,
     content: @Composable () -> Unit
 ) {
-    val springSlide = spring<IntOffset>(
-        dampingRatio = 0.88f,
-        stiffness = 380f
-    )
-    AnimatedVisibility(
-        visible = visible,
-        enter = slideInHorizontally(
-            initialOffsetX = { it },
-            animationSpec = springSlide
-        ) + fadeIn(animationSpec = tween(200, easing = FastOutSlowInEasing)),
-        exit = slideOutHorizontally(
-            targetOffsetX = { it },
-            animationSpec = spring(dampingRatio = 0.92f, stiffness = 420f)
-        ) + fadeOut(animationSpec = tween(180))
-    ) {
-        Surface(
-            color = MaterialTheme.colorScheme.background,
-            contentColor = MaterialTheme.colorScheme.onBackground,
-            shadowElevation = 24.dp,
-            modifier = Modifier.fillMaxSize()
+    val isDark = isSystemInDarkTheme()
+    if (!isWideScreen) {
+        val springSlide = spring<IntOffset>(
+            dampingRatio = 0.88f,
+            stiffness = 380f
+        )
+        AnimatedVisibility(
+            visible = visible,
+            enter = slideInHorizontally(
+                initialOffsetX = { it },
+                animationSpec = springSlide
+            ) + fadeIn(animationSpec = tween(200, easing = FastOutSlowInEasing)),
+            exit = slideOutHorizontally(
+                targetOffsetX = { it },
+                animationSpec = spring(dampingRatio = 0.92f, stiffness = 420f)
+            ) + fadeOut(animationSpec = tween(180))
         ) {
-            content()
+            Surface(
+                color = MaterialTheme.colorScheme.background,
+                contentColor = MaterialTheme.colorScheme.onBackground,
+                shadowElevation = 24.dp,
+                modifier = Modifier.fillMaxSize()
+            ) {
+                content()
+            }
+        }
+    } else {
+        AnimatedVisibility(
+            visible = visible,
+            enter = scaleIn(
+                initialScale = 0.93f,
+                animationSpec = spring(dampingRatio = 0.82f, stiffness = 420f)
+            ) + fadeIn(animationSpec = tween(210, easing = FastOutSlowInEasing)),
+            exit = scaleOut(
+                targetScale = 0.95f,
+                animationSpec = tween(170, easing = FastOutSlowInEasing)
+            ) + fadeOut(animationSpec = tween(160))
+        ) {
+            val sheetShape = RoundedCornerShape(28.dp)
+            val sheetBorder = if (isDark) {
+                Brush.verticalGradient(
+                    listOf(Color.White.copy(alpha = 0.18f), Color.White.copy(alpha = 0.06f))
+                )
+            } else {
+                Brush.verticalGradient(
+                    listOf(Color.White.copy(alpha = 0.95f), Color(0xFFCBD5E1).copy(alpha = 0.55f))
+                )
+            }
+            Box(
+                contentAlignment = Alignment.Center,
+                modifier = Modifier
+                    .fillMaxSize()
+                    .clickable(
+                        interactionSource = remember { MutableInteractionSource() },
+                        indication = null,
+                        enabled = onDismiss != null
+                    ) { onDismiss?.invoke() }
+                    .statusBarsPadding()
+                    .navigationBarsPadding()
+                    .padding(horizontal = 24.dp, vertical = 18.dp)
+            ) {
+                Surface(
+                    shape = sheetShape,
+                    color = MaterialTheme.colorScheme.background,
+                    contentColor = MaterialTheme.colorScheme.onBackground,
+                    shadowElevation = 28.dp,
+                    modifier = Modifier
+                        .fillMaxHeight()
+                        .fillMaxWidth()
+                        .widthIn(max = maxSheetWidth)
+                        .border(0.85.dp, sheetBorder, sheetShape)
+                        .clickable(
+                            interactionSource = remember { MutableInteractionSource() },
+                            indication = null
+                        ) {}
+                ) {
+                    CompositionLocalProvider(LocalIsTabletSheet provides true) {
+                        content()
+                    }
+                }
+            }
         }
     }
 }

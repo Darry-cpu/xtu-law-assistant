@@ -1,27 +1,29 @@
 import React from 'react';
-import { Camera, FileText, GraduationCap, Settings } from 'lucide-react';
+import { FileText, GraduationCap, Landmark, Settings } from 'lucide-react';
 import type { MainTab } from '../../shared/types';
 
 interface GlassSideRailProps {
   currentTab: MainTab;
   iconOnly: boolean;
+  unreadNoticeCount?: number;
   onSelectTab: (tab: MainTab) => void;
   onOpenSettings: () => void;
 }
 
 const ITEMS: Array<{ tab: MainTab; label: string; Icon: React.FC<{ size?: number }> }> = [
   { tab: 'LECTURES', label: '讲座', Icon: GraduationCap },
+  { tab: 'AFFAIRS', label: '院务', Icon: Landmark },
   { tab: 'CFPS', label: '征文', Icon: FileText },
-  { tab: 'CHECKIN', label: '打卡', Icon: Camera },
 ];
 
 /**
  * 与 Android 平板端 100% 同步的「悬浮液态玻璃侧边导航栏」：
- * 真实物理弹簧滑块 + 支持「仅图标无字模式」+ 底部齿轮设置键
+ * 真实物理弹簧滑块 + 3 个一级频道（讲座 / 院务 / 征文）+ 院务未读红点 + 仅图标无字模式
  */
 export const GlassSideRail: React.FC<GlassSideRailProps> = ({
   currentTab,
   iconOnly,
+  unreadNoticeCount = 0,
   onSelectTab,
   onOpenSettings,
 }) => {
@@ -102,7 +104,23 @@ export const GlassSideRail: React.FC<GlassSideRailProps> = ({
                   gap: 3,
                 }}
               >
-                <Icon size={21} />
+                <div style={{ position: 'relative', display: 'inline-flex' }}>
+                  <Icon size={21} />
+                  {tab === 'AFFAIRS' && unreadNoticeCount > 0 && (
+                    <span
+                      style={{
+                        position: 'absolute',
+                        top: -2,
+                        right: -4,
+                        width: 8,
+                        height: 8,
+                        borderRadius: '50%',
+                        background: 'var(--coral)',
+                        boxShadow: '0 0 0 2px var(--surface)',
+                      }}
+                    />
+                  )}
+                </div>
                 {!iconOnly && (
                   <span style={{ fontSize: 11.5, fontWeight: active ? 700 : 500 }}>{label}</span>
                 )}

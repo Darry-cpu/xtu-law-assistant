@@ -14,6 +14,9 @@
   },
   "scripts": {
     "xtu:lectures": "node src/xtu-cli.ts lectures",
+    "xtu:notices": "node src/xtu-cli.ts notices",
+    "xtu:rules": "node src/xtu-cli.ts rules",
+    "xtu:docs": "node src/xtu-cli.ts docs",
     "xtu:cfps": "node src/xtu-cli.ts cfps",
     "xtu:cfps:dry-run": "node src/xtu-cli.ts cfps --dry-run",
     "xtu:sync": "node src/xtu-cli.ts sync",

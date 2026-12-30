@@ -8,6 +8,8 @@ import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.compose.foundation.background
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -42,13 +44,17 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 import com.xtulaw.assistant.MainActivity
 import com.xtulaw.assistant.XtuLawApp
 import com.xtulaw.assistant.data.remote.ParsedCfpDraft
+import com.xtulaw.assistant.domain.LawDisciplineClassifier
 import com.xtulaw.assistant.ui.common.GlassCard
 import com.xtulaw.assistant.ui.common.GlassCircleIconButton
 import com.xtulaw.assistant.ui.common.LiquidSegmentedTabs
+import com.xtulaw.assistant.ui.common.bounceClickable
 import com.xtulaw.assistant.ui.theme.XtuLawTheme
 import kotlinx.coroutines.launch
 
@@ -167,6 +173,53 @@ class ShareReceiverActivity : ComponentActivity() {
                                         labelOf = { it },
                                         onSelect = { draft = draft.copy(category = it) }
                                     )
+                                    val selectedTags = LawDisciplineClassifier.parseTagList(draft.disciplineTags)
+                                    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                        Text(
+                                            text = "学科方向（点选可修改，最多 3 个）：${selectedTags.ifEmpty { listOf("法学综合") }.joinToString(" / ")}",
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                                        )
+                                        Row(
+                                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .horizontalScroll(rememberScrollState())
+                                        ) {
+                                            LawDisciplineClassifier.STANDARD_DISCIPLINES.forEach { tag ->
+                                                val active = tag in selectedTags
+                                                Box(
+                                                    modifier = Modifier
+                                                        .clip(CircleShape)
+                                                        .background(
+                                                            if (active) MaterialTheme.colorScheme.primary
+                                                            else MaterialTheme.colorScheme.surfaceVariant
+                                                        )
+                                                        .bounceClickable(pressedScale = 0.92f, haptic = true) {
+                                                            val next = if (tag == "法学综合") {
+                                                                listOf("法学综合")
+                                                            } else {
+                                                                val cur = selectedTags.filter { it != "法学综合" }.toMutableList()
+                                                                if (tag in cur) cur.remove(tag)
+                                                                else {
+                                                                    if (cur.size >= 3) cur.removeAt(0)
+                                                                    cur.add(tag)
+                                                                }
+                                                                cur.ifEmpty { listOf("法学综合") }
+                                                            }
+                                                            draft = draft.copy(disciplineTags = next.joinToString(","))
+                                                        }
+                                                        .padding(horizontal = 11.dp, vertical = 6.dp)
+                                                ) {
+                                                    Text(
+                                                        text = tag,
+                                                        style = MaterialTheme.typography.labelSmall,
+                                                        color = if (active) Color.White else MaterialTheme.colorScheme.onSurfaceVariant
+                                                    )
+                                                }
+                                            }
+                                        }
+                                    }
                                     OutlinedTextField(
                                         value = draft.deadline,
                                         onValueChange = { draft = draft.copy(deadline = it) },

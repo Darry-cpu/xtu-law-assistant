@@ -1,12 +1,33 @@
 import * as cheerio from 'cheerio';
+import { createHash } from 'node:crypto';
 import { formatIsoDate } from '../shared/academicYearRule';
 import { sanitizeApiKey } from '../shared/apiConfigShareCodec';
-import type { AppSettings, CachedCfp, CachedLecture, PosterAiExtract } from '../shared/types';
+import type {
+  AppSettings,
+  CachedCfp,
+  CachedLecture,
+  CachedNotice,
+  CachedRule,
+  DocumentAttachment,
+  PosterAiExtract,
+} from '../shared/types';
 import { extractLectureScheduleFromOcrText, recognizeImageBufferWithWindowsOcr } from './ocr';
-import { DesktopStore, parseCfpsJsonPayload, parseLecturesJsonPayload } from './store';
+import {
+  DesktopStore,
+  parseCfpsJsonPayload,
+  parseLecturesJsonPayload,
+  parseNoticesJsonPayload,
+  parseRulesJsonPayload,
+  tagNoticeByTitle,
+  tagRuleByTitle,
+} from './store';
 
 const XTU_LIST_URL = 'https://law.xtu.edu.cn/s/xsyg.htm';
 const XTU_FALLBACK_LIST_URL = 'https://fxxb.xtu.edu.cn/s/xsyg.htm';
+const XTU_NOTICES_URL = 'https://fxxb.xtu.edu.cn/tzgg.htm';
+const XTU_NOTICES_FALLBACK_URL = 'https://law.xtu.edu.cn/tzgg.htm';
+const XTU_RULES_URL = 'https://fxxb.xtu.edu.cn/gzzd.htm';
+const XTU_RULES_FALLBACK_URL = 'https://law.xtu.edu.cn/gzzd.htm';
 const USER_AGENT =
   'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36';
 
@@ -163,6 +184,289 @@ export async function fetchCfpsFromMirrors(
     }
   }
   return null;
+}
+
+export async function fetchNoticesFromMirrors(
+  repoSlug: string
+): Promise<{ items: CachedNotice[]; sourceLabel: string } | null> {
+  for (const url of buildMirrorUrls(repoSlug, 'data/notices.json')) {
+    const text = await httpGetText(bustUrl(url), 6_000);
+    if (!text) continue;
+    try {
+      const items = parseNoticesJsonPayload(text);
+      if (items.length > 0) {
+        return { items, sourceLabel: `云端镜像 (${new URL(url).host})` };
+      }
+    } catch {
+      // try next mirror
+    }
+  }
+  return null;
+}
+
+export async function fetchRulesFromMirrors(
+  repoSlug: string
+): Promise<{ items: CachedRule[]; sourceLabel: string } | null> {
+  for (const url of buildMirrorUrls(repoSlug, 'data/rules.json')) {
+    const text = await httpGetText(bustUrl(url), 7_000);
+    if (!text) continue;
+    try {
+      const items = parseRulesJsonPayload(text);
+      if (items.length > 0) {
+        return { items, sourceLabel: `云端镜像 (${new URL(url).host})` };
+      }
+    } catch {
+      // try next mirror
+    }
+  }
+  return null;
+}
+
+function makeDocStableId(prefix: string, sourceUrl: string): string {
+  const m = sourceUrl.match(/\/info\/\d+\/(\d+)\.htm/i);
+  if (m) return `${prefix}_${m[1]}`;
+  const hex = createHash('sha256').update(sourceUrl.trim()).digest('hex').slice(0, 10);
+  return `${prefix}_ext_${hex}`;
+}
+
+async function crawlBodaDocumentsDirectly(params: {
+  primaryUrl: string;
+  fallbackUrl: string;
+  idPrefix: string;
+  isNotice: boolean;
+  maxPages: number;
+  cachedIdsWithContent: Set<string>;
+  maxDetailFetches: number;
+}): Promise<Array<CachedNotice>> {
+  const collected: CachedNotice[] = [];
+  const seenUrls = new Set<string>();
+  let currentUrl: string | null = params.primaryUrl;
+  const now = Date.now();
+  const dateRe = /(20\d{2})[-/.](\d{1,2})[-/.](\d{1,2})/;
+  const pinnedStyleRe = /font-weight\s*:\s*(?:bold|[6-9]00)|color\s*:\s*(?:#(?:f[0-9a-f]|e[0-9a-f]|d[0-9a-f])[0-3][0-9a-f][0-3][0-9a-f]|red\b)/i;
+  const attachExtRe = /\.(pdf|docx?|xlsx?|pptx?|zip|rar|wps)(?:$|\?|#)/i;
+  const dlJspRe = /\/system\/_content\/download\.jsp/i;
+  const genericLabelRe = /^(?:附件\s*\d*[：:、.]?|下载|点击下载|download\.jsp|附件下载|正文\s*PDF\s*文件\.pdf|在线预览文档\.pdf)$/i;
+  const iconExtRe = /icon_(pdf|docx?|xlsx?|pptx?|zip|rar)\b/i;
+  let detailFetches = 0;
+
+  for (let page = 1; page <= params.maxPages; page++) {
+    if (!currentUrl) break;
+    const html =
+      (await httpGetText(currentUrl, 8_000)) ||
+      (page === 1 ? await httpGetText(params.fallbackUrl, 8_000) : null);
+    if (!html) break;
+
+    const $ = cheerio.load(html);
+    const rows: Array<{ id: string; title: string; pubDate: string; url: string; isPinned: boolean; isExternal: boolean }> = [];
+    $('li').each((_, li) => {
+      const dateText = ($(li).find('span.time, .time, .date').first().text() || $(li).text()).replace(/\s+/g, ' ');
+      const dm = dateText.match(dateRe);
+      if (!dm) return;
+      const a = $(li).find('a[href]').first();
+      const rawHref = a.attr('href')?.trim() || '';
+      if (!rawHref || rawHref.startsWith('#') || /^javascript:/i.test(rawHref)) return;
+      const isInfo = /info\/\d+\/\d+\.htm/i.test(rawHref);
+      const isExt = /^https?:\/\//i.test(rawHref) && !/xtu\.edu\.cn\/(?:tzgg|gzzd|index|s\/)/i.test(rawHref);
+      if (!isInfo && !isExt) return;
+      let absUrl = '';
+      try {
+        absUrl = new URL(rawHref, currentUrl!).toString();
+      } catch {
+        return;
+      }
+      if (!absUrl || seenUrls.has(absUrl)) return;
+      seenUrls.add(absUrl);
+      const title = (a.attr('title')?.trim() || a.text().trim()).replace(/\s+/g, ' ');
+      if (title.length < 4) return;
+      const pubDate = `${dm[1]}-${dm[2].padStart(2, '0')}-${dm[3].padStart(2, '0')}`;
+      const stylePinned =
+        page === 1 &&
+        (pinnedStyleRe.test(`${a.attr('style') || ''} ${$(li).attr('style') || ''}`) ||
+          /\b(?:top|pin|sticky|zd)\b/i.test(`${$(li).attr('class') || ''} ${a.attr('class') || ''}`) ||
+          $(li).text().includes('置顶'));
+      const isExternal = !/(?:fxxb|law)\.xtu\.edu\.cn/i.test(absUrl);
+      rows.push({ id: makeDocStableId(params.idPrefix, absUrl), title, pubDate, url: absUrl, isPinned: stylePinned, isExternal });
+    });
+
+    // 首页日期倒挂置顶检测（绝不因旧日期置顶而提前中止翻页）
+    if (page === 1 && rows.length >= 2) {
+      let maxLater = '';
+      for (let i = rows.length - 1; i >= 0; i--) {
+        if (maxLater && rows[i].pubDate < maxLater) rows[i].isPinned = true;
+        if (!maxLater || rows[i].pubDate > maxLater) maxLater = rows[i].pubDate;
+      }
+    }
+
+    for (const row of rows) {
+      let finalTitle = row.title;
+      let summary = '';
+      let contentHtml = '';
+      const attachments: DocumentAttachment[] = [];
+
+      if (!params.cachedIdsWithContent.has(row.id) && detailFetches < params.maxDetailFetches) {
+        detailFetches++;
+        const dHtml = await httpGetText(row.url, 6_000);
+        if (dHtml) {
+          const $d = cheerio.load(dHtml);
+          const isWechat = /mp\.weixin\.qq\.com/i.test(row.url);
+          const hTitle = (
+            (isWechat ? $d('#activity-name').first().text() : '') ||
+            $d('h1, .arti_title, .content_title, .news_title, title').first().text()
+          )
+            .replace(/\s+/g, ' ')
+            .replace(/-法学学部$/, '')
+            .trim();
+          if (hTitle.length >= finalTitle.length && !hTitle.includes('微信公众平台')) {
+            finalTitle = hTitle;
+          }
+
+          const attMap = new Map<string, { name: string; ext: string; isGeneric: boolean }>();
+          $d('a[href]').each((_, link) => {
+            const h = $d(link).attr('href')?.trim() || '';
+            if (!dlJspRe.test(h) && !attachExtRe.test(h)) return;
+            let absAtt = '';
+            try {
+              absAtt = new URL(h, row.url).toString();
+            } catch {
+              return;
+            }
+            if (!/^https?:\/\//i.test(absAtt)) return;
+            const rawLabel = ($d(link).attr('title')?.trim() || $d(link).text().trim())
+              .replace(/\u00a0/g, ' ')
+              .replace(/\s+/g, ' ')
+              .trim();
+            const iconHint = $d(link)
+              .find('img')
+              .map((__, img) => `${$d(img).attr('src') || ''} ${$d(img).attr('orisrc') || ''}`)
+              .get()
+              .join(' ');
+            if (!rawLabel && !iconHint.trim()) return;
+            const isGeneric = rawLabel.length < 2 || genericLabelRe.test(rawLabel);
+            let fallbackName = '附件下载';
+            try {
+              const tail = decodeURIComponent(new URL(absAtt).pathname.split('/').pop() || '');
+              if (tail && !/^download\.jsp$/i.test(tail)) fallbackName = tail;
+            } catch {
+              // keep fallback
+            }
+            const attName = isGeneric ? fallbackName : rawLabel;
+            const ext =
+              absAtt.match(attachExtRe)?.[1]?.toLowerCase() ||
+              attName.match(attachExtRe)?.[1]?.toLowerCase() ||
+              iconHint.match(iconExtRe)?.[1]?.toLowerCase() ||
+              'file';
+            const prev = attMap.get(absAtt);
+            if (!prev) {
+              attMap.set(absAtt, { name: attName, ext, isGeneric });
+            } else {
+              const upgrade = prev.isGeneric && !isGeneric;
+              attMap.set(absAtt, {
+                name: upgrade ? attName : prev.name,
+                ext: (upgrade || prev.ext === 'file') && ext !== 'file' ? ext : prev.ext,
+                isGeneric: prev.isGeneric && isGeneric,
+              });
+            }
+          });
+          for (const m of dHtml.matchAll(/showVsbpdfIframe\(\s*["']([^"']+\.pdf[^"']*)["']/gi)) {
+            try {
+              const absPdf = new URL(m[1], row.url).toString();
+              if (!attMap.has(absPdf)) {
+                attMap.set(absPdf, { name: '正文 PDF 文件.pdf', ext: 'pdf', isGeneric: true });
+              }
+            } catch {
+              // ignore
+            }
+          }
+          for (const [url, meta] of attMap.entries()) {
+            attachments.push({ name: meta.name, url, ext: meta.ext });
+          }
+
+          const scope = (isWechat
+            ? $d('#js_content').first()
+            : $d('.v_news_content, #vsb_content, .wp_articlecontent').first());
+          const rootScope = scope.length > 0 ? scope : $d('body');
+          rootScope.find('script, style, iframe, nav, footer, header').remove();
+          const plain = rootScope.text().replace(/\u00a0/g, ' ').replace(/\s+/g, ' ').trim();
+          const blocked = isWechat && (plain.includes('环境异常') || plain.includes('完成验证') || plain.length < 30);
+          if (blocked) {
+            summary = '该通知为微信公众号文章，请点击原文链接查看完整正文。';
+          } else {
+            summary = plain.slice(0, 220);
+            contentHtml = (rootScope.html() || '').slice(0, 60_000);
+          }
+        }
+      }
+
+      const tags = params.isNotice ? tagNoticeByTitle(finalTitle) : tagRuleByTitle(finalTitle);
+      collected.push({
+        id: row.id,
+        title: finalTitle,
+        publishDate: row.pubDate,
+        isPinned: row.isPinned,
+        tags: tags.join(','),
+        summary,
+        contentHtml,
+        attachments,
+        sourceUrl: row.url,
+        isExternal: row.isExternal,
+        syncedAt: now,
+      });
+    }
+
+    let nextHref: string | null = null;
+    $('a').each((_, el) => {
+      const t = $(el).text().replace(/\s+/g, '');
+      if (t === '下页' || t === '下一页') {
+        const h = $(el).attr('href')?.trim();
+        if (h) {
+          try {
+            const abs = new URL(h, currentUrl!).toString();
+            if (abs !== currentUrl) nextHref = abs;
+          } catch {
+            // ignore
+          }
+        }
+      }
+    });
+    currentUrl = nextHref;
+  }
+
+  return collected;
+}
+
+export async function crawlNoticesDirectly(
+  maxPages = 2,
+  cachedIdsWithContent: Set<string> = new Set(),
+  maxDetailFetches = 10
+): Promise<{ items: CachedNotice[]; sourceLabel: string }> {
+  const items = await crawlBodaDocumentsDirectly({
+    primaryUrl: XTU_NOTICES_URL,
+    fallbackUrl: XTU_NOTICES_FALLBACK_URL,
+    idPrefix: 'xtu_notice',
+    isNotice: true,
+    maxPages,
+    cachedIdsWithContent,
+    maxDetailFetches,
+  });
+  return { items, sourceLabel: '湘大官网直连' };
+}
+
+export async function crawlRulesDirectly(
+  maxPages = 1,
+  cachedIdsWithContent: Set<string> = new Set(),
+  maxDetailFetches = 10
+): Promise<{ items: CachedRule[]; sourceLabel: string }> {
+  const items = await crawlBodaDocumentsDirectly({
+    primaryUrl: XTU_RULES_URL,
+    fallbackUrl: XTU_RULES_FALLBACK_URL,
+    idPrefix: 'xtu_rule',
+    isNotice: false,
+    maxPages,
+    cachedIdsWithContent,
+    maxDetailFetches,
+  });
+  return { items, sourceLabel: '湘大官网直连' };
 }
 
 function splitXtuTitle(rawTitle: string): { series: string; speaker: string; title: string } {
@@ -342,17 +646,28 @@ function hashString(str: string): number {
 export async function syncLecturesAndMirrors(
   store: DesktopStore,
   preferDirectWebsite: boolean
-): Promise<{ ok: boolean; message: string; lectureCount: number; cfpCount: number }> {
+): Promise<{
+  ok: boolean;
+  message: string;
+  lectureCount: number;
+  cfpCount: number;
+  noticeCount: number;
+  ruleCount: number;
+}> {
   const settings = store.getSettings();
   let lectureCount = 0;
   let cfpCount = 0;
+  let noticeCount = 0;
+  let ruleCount = 0;
   const sources: string[] = [];
 
   const pullFromMirrors = async () => {
     if (!settings.dataRepoSlug.trim()) return;
-    const [lecRes, cfpRes] = await Promise.all([
+    const [lecRes, cfpRes, noticeRes, ruleRes] = await Promise.all([
       fetchLecturesFromMirrors(settings.dataRepoSlug).catch(() => null),
       fetchCfpsFromMirrors(settings.dataRepoSlug).catch(() => null),
+      fetchNoticesFromMirrors(settings.dataRepoSlug).catch(() => null),
+      fetchRulesFromMirrors(settings.dataRepoSlug).catch(() => null),
     ]);
     if (lecRes && lecRes.items.length > 0) {
       store.mergeLecturesProtectingParsedSchedule(lecRes.items);
@@ -363,40 +678,82 @@ export async function syncLecturesAndMirrors(
       store.upsertCfps(cfpRes.items);
       cfpCount = cfpRes.items.length;
     }
+    if (noticeRes && noticeRes.items.length > 0) {
+      store.mergeNoticesProtectingContent(noticeRes.items);
+      noticeCount = noticeRes.items.length;
+      if (sources.length === 0) sources.push(noticeRes.sourceLabel);
+    }
+    if (ruleRes && ruleRes.items.length > 0) {
+      store.mergeRulesProtectingContent(ruleRes.items);
+      ruleCount = ruleRes.items.length;
+      if (sources.length === 0) sources.push(ruleRes.sourceLabel);
+    }
   };
 
   const pullFromDirectWebsite = async (maxPages: number) => {
-    const cachedIds = store.getLectureIdsWithPoster();
-    const direct = await crawlXtuLawDirectly(maxPages, cachedIds).catch(() => null);
-    if (direct && direct.items.length > 0) {
-      store.mergeLecturesProtectingParsedSchedule(direct.items);
-      lectureCount = direct.items.length;
-      sources.push(direct.sourceLabel);
+    const [directLec, directNotice, directRule] = await Promise.all([
+      lectureCount === 0
+        ? crawlXtuLawDirectly(maxPages, store.getLectureIdsWithPoster()).catch(() => null)
+        : Promise.resolve(null),
+      noticeCount === 0
+        ? crawlNoticesDirectly(maxPages, store.getNoticeIdsWithContent()).catch(() => null)
+        : Promise.resolve(null),
+      ruleCount === 0
+        ? crawlRulesDirectly(1, store.getRuleIdsWithContent()).catch(() => null)
+        : Promise.resolve(null),
+    ]);
+    if (directLec && directLec.items.length > 0) {
+      store.mergeLecturesProtectingParsedSchedule(directLec.items);
+      lectureCount = directLec.items.length;
+      sources.push(directLec.sourceLabel);
+    }
+    if (directNotice && directNotice.items.length > 0) {
+      store.mergeNoticesProtectingContent(directNotice.items);
+      noticeCount = directNotice.items.length;
+      if (sources.length === 0) sources.push(directNotice.sourceLabel);
+    }
+    if (directRule && directRule.items.length > 0) {
+      store.mergeRulesProtectingContent(directRule.items);
+      ruleCount = directRule.items.length;
+      if (sources.length === 0) sources.push(directRule.sourceLabel);
     }
   };
 
   if (preferDirectWebsite) {
     await pullFromDirectWebsite(2);
-    if (lectureCount === 0) await pullFromMirrors();
+    if (lectureCount === 0 || noticeCount === 0 || ruleCount === 0) await pullFromMirrors();
   } else {
     await pullFromMirrors();
-    if (lectureCount === 0 && settings.directCrawlFallback) {
+    if ((lectureCount === 0 || noticeCount === 0 || ruleCount === 0) && settings.directCrawlFallback) {
       await pullFromDirectWebsite(1);
     }
   }
 
-  if (lectureCount > 0 || cfpCount > 0) {
+  if (lectureCount > 0 || cfpCount > 0 || noticeCount > 0 || ruleCount > 0) {
     const label = sources[0] || '湘大官网直连';
     store.updateSettings({ lastSyncTimeMs: Date.now(), lastSyncSource: label });
-    const msg =
-      `同步成功（${label}）：更新 ${lectureCount} 场讲座` + (cfpCount > 0 ? `、${cfpCount} 条征文` : '');
-    return { ok: true, message: msg, lectureCount, cfpCount };
+    const parts = [
+      lectureCount > 0 ? `${lectureCount} 场讲座` : '',
+      cfpCount > 0 ? `${cfpCount} 条征文` : '',
+      noticeCount > 0 ? `${noticeCount} 条公告` : '',
+      ruleCount > 0 ? `${ruleCount} 项制度` : '',
+    ].filter(Boolean);
+    return {
+      ok: true,
+      message: `同步成功（${label}）：更新 ${parts.join('、')}`,
+      lectureCount,
+      cfpCount,
+      noticeCount,
+      ruleCount,
+    };
   }
   return {
     ok: false,
     message: '当前网络受限，继续展示本地离线快照',
     lectureCount: 0,
     cfpCount: 0,
+    noticeCount: 0,
+    ruleCount: 0,
   };
 }
 

@@ -100,9 +100,9 @@ export const OnboardingOverlay: React.FC<OnboardingOverlayProps> = ({ visible, o
               >
                 <Camera size={34} />
               </div>
-              <h2 style={{ margin: 0, fontSize: 22 }}>学年 8 次集章打卡 · 一键导材料包</h2>
+              <h2 style={{ margin: 0, fontSize: 22 }}>院务工具书 + 讲座集章打卡</h2>
               <p style={{ margin: 0, fontSize: 13.5, color: 'var(--text-secondary)', lineHeight: 1.6 }}>
-                按 9 月至次年 6 月自动归属学年，支持拖入/粘贴现场照片，自动校验 EXIF 拍摄时间与 64 位感知哈希防重复。
+                左侧「院务」频道聚合湘大法学学部通知公告与全量离线规章制度，支持一键自选置顶与 PDF/Word 附件直下；「讲座」页右上角「集章」胶囊直达 8 次听讲拍照打卡。
               </p>
               <div className="glass-card" style={{ width: '100%', padding: 14, textAlign: 'left', display: 'flex', flexDirection: 'column', gap: 10 }}>
                 <FeatureRow Icon={Download} title="与安卓端 100% 互通的 ZIP 材料包" desc="内含 Excel 汇总表、可打印 PDF 报告、重命名照片与跨设备备份 JSON" />

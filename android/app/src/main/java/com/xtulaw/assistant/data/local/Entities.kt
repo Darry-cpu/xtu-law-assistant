@@ -4,6 +4,7 @@ import androidx.room.Embedded
 import androidx.room.Entity
 import androidx.room.PrimaryKey
 import androidx.room.Relation
+import org.json.JSONArray
 
 /**
  * 1. 远端/官网缓存的湘大法学学部讲座表（只存客观源数据，可安全同步刷新）
@@ -87,7 +88,8 @@ data class CfpUserStateEntity(
     val personalNote: String = "",
     val calendarAdded: Boolean = false,
     val lastNotifiedStage: Int = 999,           // 防止 7天/3天/1天 重复弹窗
-    val updatedAt: Long = System.currentTimeMillis()
+    val updatedAt: Long = System.currentTimeMillis(),
+    val customDisciplineTags: String = ""       // 用户手动修改的学科方向（同步远端绝不覆盖）
 )
 
 object TrackStatus {
@@ -119,6 +121,10 @@ data class CfpWithState(
     val trackStatus: String get() = userState?.trackStatus ?: TrackStatus.NONE
     val personalNote: String get() = userState?.personalNote.orEmpty()
     val calendarAdded: Boolean get() = userState?.calendarAdded == true
+    val effectiveDisciplineTags: String
+        get() = userState?.customDisciplineTags?.takeIf { it.isNotBlank() } ?: cfp.disciplineTags
+    val effectiveTagList: List<String>
+        get() = effectiveDisciplineTags.split(",", "、", "，").map { it.trim() }.filter { it.isNotEmpty() }
 }
 
 /**
@@ -156,4 +162,132 @@ data class LectureCheckinEntity(
 object VerifyStatus {
     const val VERIFIED = "VERIFIED"
     const val PENDING_REVIEW = "PENDING_REVIEW"
+}
+
+/**
+ * 公告/规章附件元数据（从详情页提取的 .pdf/.doc/.docx/.xls/.xlsx 及博达 download.jsp 绝对链接）
+ */
+data class DocumentAttachment(
+    val name: String,
+    val url: String,
+    val ext: String
+)
+
+internal fun parseAttachmentsJson(rawJson: String): List<DocumentAttachment> {
+    if (rawJson.isBlank() || rawJson == "[]") return emptyList()
+    return runCatching {
+        val arr = JSONArray(rawJson)
+        buildList {
+            for (i in 0 until arr.length()) {
+                val o = arr.optJSONObject(i) ?: continue
+                val url = o.optString("url", "").trim()
+                if (url.isEmpty()) continue
+                add(
+                    DocumentAttachment(
+                        name = o.optString("name", "").trim().ifEmpty { "附件下载" },
+                        url = url,
+                        ext = o.optString("ext", "").trim().ifEmpty { "file" }
+                    )
+                )
+            }
+        }
+    }.getOrDefault(emptyList())
+}
+
+/**
+ * 7. 远端/官网缓存的湘大法学学部「通知公告」表（与用户状态物理分离）
+ */
+@Entity(tableName = "cached_notices")
+data class CachedNoticeEntity(
+    @PrimaryKey val id: String,
+    val title: String,
+    val publishDate: String,
+    val isPinned: Boolean,
+    val tags: String,            // 逗号分隔，如 "招生,公示"
+    val summary: String,
+    val contentHtml: String,
+    val attachmentsJson: String, // JSON 数组：[{"name":"","url":"","ext":""}]
+    val sourceUrl: String,
+    val isExternal: Boolean,
+    val syncedAt: Long
+) {
+    val tagList: List<String>
+        get() = tags.split(",", "、", "，").map { it.trim() }.filter { it.isNotEmpty() }
+
+    val attachmentList: List<DocumentAttachment>
+        get() = parseAttachmentsJson(attachmentsJson)
+}
+
+/**
+ * 8. 通知公告本地用户状态表（记录未读/已读与星标收藏，同步刷新绝不覆盖）
+ */
+@Entity(tableName = "notice_user_state")
+data class NoticeUserStateEntity(
+    @PrimaryKey val noticeId: String,
+    val isRead: Boolean = false,
+    val isBookmarked: Boolean = false,
+    val isUserPinned: Boolean = false,
+    val updatedAt: Long = System.currentTimeMillis()
+)
+
+data class NoticeWithState(
+    @Embedded val notice: CachedNoticeEntity,
+    @Relation(
+        parentColumn = "id",
+        entityColumn = "noticeId"
+    )
+    val userState: NoticeUserStateEntity?
+) {
+    val isRead: Boolean get() = userState?.isRead == true
+    val isBookmarked: Boolean get() = userState?.isBookmarked == true
+    val isUserPinned: Boolean get() = userState?.isUserPinned == true
+}
+
+/**
+ * 9. 远端/官网缓存的湘大法学学部「规章制度」表（低频工具书，与用户状态物理分离）
+ */
+@Entity(tableName = "cached_rules")
+data class CachedRuleEntity(
+    @PrimaryKey val id: String,
+    val title: String,
+    val publishDate: String,
+    val isPinned: Boolean,
+    val tags: String,            // 逗号分隔，如 "本科生,推免转专业"
+    val summary: String,
+    val contentHtml: String,
+    val attachmentsJson: String, // JSON 数组：[{"name":"","url":"","ext":""}]
+    val sourceUrl: String,
+    val isExternal: Boolean,
+    val syncedAt: Long
+) {
+    val tagList: List<String>
+        get() = tags.split(",", "、", "，").map { it.trim() }.filter { it.isNotEmpty() }
+
+    val attachmentList: List<DocumentAttachment>
+        get() = parseAttachmentsJson(attachmentsJson)
+}
+
+/**
+ * 10. 规章制度本地用户状态表（记录已读与星标收藏，同步刷新绝不覆盖）
+ */
+@Entity(tableName = "rule_user_state")
+data class RuleUserStateEntity(
+    @PrimaryKey val ruleId: String,
+    val isRead: Boolean = false,
+    val isBookmarked: Boolean = false,
+    val isUserPinned: Boolean = false,
+    val updatedAt: Long = System.currentTimeMillis()
+)
+
+data class RuleWithState(
+    @Embedded val rule: CachedRuleEntity,
+    @Relation(
+        parentColumn = "id",
+        entityColumn = "ruleId"
+    )
+    val userState: RuleUserStateEntity?
+) {
+    val isRead: Boolean get() = userState?.isRead == true
+    val isBookmarked: Boolean get() = userState?.isBookmarked == true
+    val isUserPinned: Boolean get() = userState?.isUserPinned == true
 }

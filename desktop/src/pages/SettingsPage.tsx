@@ -350,7 +350,7 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
 
           <SwitchRow
             title="侧边栏仅图标无字模式"
-            desc="隐藏「讲座 / 征文 / 打卡」文字标签，呈现更纯净的悬浮玻璃胶囊"
+            desc="隐藏「讲座 / 院务 / 征文」文字标签，呈现更纯净的悬浮玻璃胶囊"
             checked={settings.dockIconOnly}
             onChange={(v) => onUpdateSettings({ dockIconOnly: v })}
           />

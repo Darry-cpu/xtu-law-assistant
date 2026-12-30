@@ -14,7 +14,7 @@ import { randomUUID } from 'node:crypto';
 import dns from 'node:dns';
 import { existsSync, readFileSync } from 'node:fs';
 import net from 'node:net';
-import { dirname, join } from 'node:path';
+import { dirname, isAbsolute, join, relative, resolve } from 'node:path';
 import { defaultYearForDate, formatIsoDate, yearCodeForEventDate } from '../shared/academicYearRule';
 import { inferAudienceForManual } from '../shared/cfpAudienceFilter';
 import { daysUntilDeadline, parseEventDateTime } from '../shared/lectureStatus';
@@ -45,14 +45,14 @@ import {
 } from './photoArchive';
 import { DesktopStore } from './store';
 import { fetchCfpsFromMirrors, parseLecturePosterSmart, syncLecturesAndMirrors } from './sync';
-import { checkForWindowsUpdate, downloadWindowsUpdate } from './updater';
+import { checkForWindowsUpdate, downloadWindowsUpdate, isValidWindowsExeFile } from './updater';
 
 dns.setDefaultResultOrder('ipv4first');
 if (typeof net.setDefaultAutoSelectFamilyAttemptTimeout === 'function') {
   net.setDefaultAutoSelectFamilyAttemptTimeout(5000);
 }
 
-const APP_VERSION = app.getVersion() || '1.4.0';
+const APP_VERSION = app.getVersion() || '2.0.0';
 const IS_DEV = Boolean(process.env.VITE_DEV_SERVER_URL);
 
 let mainWindow: BrowserWindow | null = null;
@@ -113,6 +113,14 @@ function createOrUpdateDesktopShortcut(): { ok: boolean; shortcutPath: string; m
     : { ok: false, shortcutPath, message: '创建桌面快捷图标失败，请检查桌面写入权限' };
 }
 
+function isPathInsideDir(baseDir: string, targetPath: string): boolean {
+  if (!baseDir || !targetPath) return false;
+  const resolvedBase = resolve(baseDir);
+  const resolvedTarget = resolve(targetPath);
+  const rel = relative(resolvedBase, resolvedTarget);
+  return Boolean(rel) && !rel.startsWith('..') && !isAbsolute(rel);
+}
+
 function broadcastAll(): void {
   const bundle = store.getStateBundle(APP_VERSION);
   if (mainWindow && !mainWindow.isDestroyed()) {
@@ -120,7 +128,7 @@ function broadcastAll(): void {
   }
 }
 
-function showMainWindow(tab?: MainTab, quickCheckin = false): void {
+function showMainWindow(tab?: MainTab, openCheckin = false, quickCheckin = false): void {
   if (!mainWindow || mainWindow.isDestroyed()) {
     createMainWindow();
   }
@@ -128,8 +136,12 @@ function showMainWindow(tab?: MainTab, quickCheckin = false): void {
   if (mainWindow.isMinimized()) mainWindow.restore();
   mainWindow.show();
   mainWindow.focus();
-  if (tab) {
-    mainWindow.webContents.send('app:navigate', { tab, quickCheckin });
+  if (tab || openCheckin || quickCheckin) {
+    mainWindow.webContents.send('app:navigate', {
+      tab: tab || 'LECTURES',
+      openCheckin: openCheckin || quickCheckin,
+      quickCheckin,
+    });
   }
 }
 
@@ -149,7 +161,7 @@ function createMainWindow(): void {
       preload: preloadPath,
       contextIsolation: true,
       nodeIntegration: false,
-      sandbox: false,
+      sandbox: true,
     },
   });
 
@@ -214,9 +226,10 @@ function setupTray(): void {
     { label: '打开湘大法学助手', click: () => showMainWindow() },
     { type: 'separator' },
     { label: '学术讲座雷达', click: () => showMainWindow('LECTURES') },
+    { label: '院务公告与制度', click: () => showMainWindow('AFFAIRS') },
     { label: '法学征文追踪', click: () => showMainWindow('CFPS') },
-    { label: '8次听讲打卡', click: () => showMainWindow('CHECKIN') },
-    { label: '立即新增打卡', click: () => showMainWindow('CHECKIN', true) },
+    { label: '8次听讲打卡集章', click: () => showMainWindow('LECTURES', true, false) },
+    { label: '立即新增打卡', click: () => showMainWindow('LECTURES', true, true) },
     { type: 'separator' },
     {
       label: '立即同步最新数据',
@@ -368,6 +381,12 @@ function registerIpcHandlers(): void {
     return store.getStateBundle(APP_VERSION);
   });
 
+  ipcMain.handle('cfp:updateDisciplineTags', (_e, id: string, tags: string[]) => {
+    store.updateCfpDisciplineTags(id, Array.isArray(tags) ? tags : []);
+    broadcastAll();
+    return store.getStateBundle(APP_VERSION);
+  });
+
   ipcMain.handle('cfp:addCalendar', async (_e, id: string) => {
     const cfp = store.getCfpsWithState().find((c) => c.cfp.id === id)?.cfp;
     if (!cfp) throw new Error('未找到该征文');
@@ -388,13 +407,14 @@ function registerIpcHandlers(): void {
   ipcMain.handle('cfp:saveManual', (_e, draft: ParsedCfpDraft) => {
     const id = `manual_${randomUUID().slice(0, 8)}`;
     const today = formatIsoDate(new Date());
+    const chosenTags = (draft.disciplineTags || '').trim() || '法学综合';
     store.upsertCfps([
       {
         id,
         title: draft.title.trim(),
         category: draft.category || '会议',
         organizer: draft.organizer.trim(),
-        disciplineTags: draft.disciplineTags.trim() || '法学综合',
+        disciplineTags: chosenTags,
         deadline: /^\d{4}-\d{2}-\d{2}$/.test(draft.deadline.trim()) ? draft.deadline.trim() : null,
         email: draft.email.trim(),
         requirements: draft.requirements.trim(),
@@ -412,6 +432,7 @@ function registerIpcHandlers(): void {
       },
     ]);
     store.updateCfpTrack(id, 'WATCHING', '');
+    store.updateCfpDisciplineTags(id, chosenTags.split(','));
     broadcastAll();
     return store.getStateBundle(APP_VERSION);
   });
@@ -420,6 +441,48 @@ function registerIpcHandlers(): void {
     store.deleteManualCfp(id);
     broadcastAll();
     return store.getStateBundle(APP_VERSION);
+  });
+
+  ipcMain.handle('notice:markRead', (_e, id: string) => {
+    store.markNoticeRead(id);
+    broadcastAll();
+    return store.getStateBundle(APP_VERSION);
+  });
+
+  ipcMain.handle('notice:toggleBookmark', (_e, id: string) => {
+    store.toggleNoticeBookmarked(id);
+    broadcastAll();
+    return store.getStateBundle(APP_VERSION);
+  });
+
+  ipcMain.handle('notice:togglePin', (_e, id: string) => {
+    const pinned = store.toggleNoticePinned(id);
+    broadcastAll();
+    return { pinned, state: store.getStateBundle(APP_VERSION) };
+  });
+
+  ipcMain.handle('notice:markAllRead', () => {
+    const count = store.markAllNoticesRead();
+    broadcastAll();
+    return { count, state: store.getStateBundle(APP_VERSION) };
+  });
+
+  ipcMain.handle('rule:markRead', (_e, id: string) => {
+    store.markRuleRead(id);
+    broadcastAll();
+    return store.getStateBundle(APP_VERSION);
+  });
+
+  ipcMain.handle('rule:toggleBookmark', (_e, id: string) => {
+    store.toggleRuleBookmarked(id);
+    broadcastAll();
+    return store.getStateBundle(APP_VERSION);
+  });
+
+  ipcMain.handle('rule:togglePin', (_e, id: string) => {
+    const pinned = store.toggleRulePinned(id);
+    broadcastAll();
+    return { pinned, state: store.getStateBundle(APP_VERSION) };
   });
 
   ipcMain.handle('checkin:pickPhoto', async (_e, yearCode: string, eventDate: string) => {
@@ -467,7 +530,10 @@ function registerIpcHandlers(): void {
   );
 
   ipcMain.handle('checkin:deleteTempPhoto', (_e, filePath: string) => {
-    safeDeleteFile(filePath);
+    // 安全隔离：仅允许删除应用归档照片目录内的临时文件，严防路径穿越误删
+    if (isPathInsideDir(store.photosDir, filePath)) {
+      safeDeleteFile(filePath);
+    }
   });
 
   ipcMain.handle(
@@ -549,7 +615,8 @@ function registerIpcHandlers(): void {
   });
 
   ipcMain.handle('checkin:readPhotoDataUrl', (_e, photoPath: string) => {
-    if (!photoPath || !existsSync(photoPath)) return '';
+    // 安全隔离：仅允许读取应用归档照片目录内的图片文件
+    if (!photoPath || !isPathInsideDir(store.photosDir, photoPath) || !existsSync(photoPath)) return '';
     try {
       const buf = readFileSync(photoPath);
       const mime = /\.png$/i.test(photoPath)
@@ -718,7 +785,13 @@ function registerIpcHandlers(): void {
   });
 
   ipcMain.handle('updater:install', async (_e, installerPath: string) => {
-    if (installerPath && existsSync(installerPath)) {
+    // 安全校验：仅允许启动应用更新缓存目录内经 PE 文件头校验的 .exe 安装包
+    if (
+      installerPath &&
+      isPathInsideDir(store.updatesDir, installerPath) &&
+      /\.exe$/i.test(installerPath) &&
+      isValidWindowsExeFile(installerPath)
+    ) {
       const err = await shell.openPath(installerPath);
       if (err) shell.showItemInFolder(installerPath);
     }

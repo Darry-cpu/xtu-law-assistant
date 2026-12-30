@@ -6,14 +6,18 @@ import android.graphics.BitmapFactory
 import android.util.Base64
 import com.xtulaw.assistant.data.local.CachedCfpEntity
 import com.xtulaw.assistant.data.local.CachedLectureEntity
+import com.xtulaw.assistant.data.local.CachedNoticeEntity
+import com.xtulaw.assistant.data.local.CachedRuleEntity
 import com.xtulaw.assistant.data.local.SecureSettingsStore
 import com.xtulaw.assistant.domain.CfpAudienceFilter
+import com.xtulaw.assistant.domain.LawDisciplineClassifier
 import org.json.JSONArray
 import org.json.JSONObject
 import org.jsoup.Jsoup
 import java.io.ByteArrayOutputStream
 import java.net.HttpURLConnection
 import java.net.URL
+import java.security.MessageDigest
 import java.time.LocalDate
 
 data class ParsedLecturesResult(
@@ -25,6 +29,18 @@ data class ParsedLecturesResult(
 data class ParsedCfpsResult(
     val updatedAt: String,
     val items: List<CachedCfpEntity>,
+    val sourceLabel: String
+)
+
+data class ParsedNoticesResult(
+    val updatedAt: String,
+    val items: List<CachedNoticeEntity>,
+    val sourceLabel: String
+)
+
+data class ParsedRulesResult(
+    val updatedAt: String,
+    val items: List<CachedRuleEntity>,
     val sourceLabel: String
 )
 
@@ -41,6 +57,10 @@ object JsonSyncClient {
 
     private const val XTU_LIST_URL = "https://law.xtu.edu.cn/s/xsyg.htm"
     private const val XTU_FALLBACK_LIST_URL = "https://fxxb.xtu.edu.cn/s/xsyg.htm"
+    private const val XTU_NOTICES_URL = "https://fxxb.xtu.edu.cn/tzgg.htm"
+    private const val XTU_NOTICES_FALLBACK_URL = "https://law.xtu.edu.cn/tzgg.htm"
+    private const val XTU_RULES_URL = "https://fxxb.xtu.edu.cn/gzzd.htm"
+    private const val XTU_RULES_FALLBACK_URL = "https://law.xtu.edu.cn/gzzd.htm"
     private const val USER_AGENT =
         "Mozilla/5.0 (Linux; Android 15; Tablet) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36"
 
@@ -78,6 +98,16 @@ object JsonSyncClient {
     fun loadBundledCfps(context: Context): ParsedCfpsResult {
         val text = context.assets.open("data/cfps.json").bufferedReader(Charsets.UTF_8).use { it.readText() }
         return parseCfpsJson(text, "内置离线快照")
+    }
+
+    fun loadBundledNotices(context: Context): ParsedNoticesResult {
+        val text = context.assets.open("data/notices.json").bufferedReader(Charsets.UTF_8).use { it.readText() }
+        return parseNoticesJson(text, "内置离线快照")
+    }
+
+    fun loadBundledRules(context: Context): ParsedRulesResult {
+        val text = context.assets.open("data/rules.json").bufferedReader(Charsets.UTF_8).use { it.readText() }
+        return parseRulesJson(text, "内置离线快照")
     }
 
     fun parseLecturesJson(jsonText: String, sourceLabel: String): ParsedLecturesResult {
@@ -143,6 +173,7 @@ object JsonSyncClient {
             val requirements = o.optClean("requirements")
             val sourceUrl = o.optClean("source_url")
             val deadline = o.optClean("deadline").ifEmpty { null }
+            val cleanEmail = CfpAudienceFilter.sanitizeEmail(o.optClean("email"))
             val explicitAudience = o.optClean("target_audience")
             val eval = CfpAudienceFilter.evaluate(
                 title = title,
@@ -150,9 +181,17 @@ object JsonSyncClient {
                 requirements = requirements,
                 sourceUrl = sourceUrl,
                 deadline = deadline,
+                email = cleanEmail,
                 llmAudience = explicitAudience
             )
             if (!eval.eligible) continue
+
+            val verifiedTags = LawDisciplineClassifier.classifyAsCsv(
+                title = title,
+                organizer = organizer,
+                requirements = requirements,
+                candidateTagsCsv = tags
+            )
 
             list.add(
                 CachedCfpEntity(
@@ -160,9 +199,9 @@ object JsonSyncClient {
                     title = title,
                     category = o.optClean("category").ifEmpty { "会议" },
                     organizer = organizer,
-                    disciplineTags = tags,
+                    disciplineTags = verifiedTags,
                     deadline = deadline,
-                    email = o.optClean("email"),
+                    email = cleanEmail,
                     requirements = requirements,
                     sourceUrl = sourceUrl,
                     publishDate = o.optClean("publish_date"),
@@ -172,7 +211,386 @@ object JsonSyncClient {
                 )
             )
         }
-        return ParsedCfpsResult(updatedAt = updatedAt, items = list, sourceLabel = sourceLabel)
+        return ParsedCfpsResult(updatedAt = updatedAt, items = CfpAudienceFilter.dedupeEntities(list), sourceLabel = sourceLabel)
+    }
+
+    fun parseNoticesJson(jsonText: String, sourceLabel: String): ParsedNoticesResult {
+        val root = JSONObject(jsonText)
+        val updatedAt = root.optClean("updated_at")
+        val arr = root.optJSONArray("items") ?: JSONArray()
+        val now = System.currentTimeMillis()
+        val list = mutableListOf<CachedNoticeEntity>()
+
+        for (i in 0 until arr.length()) {
+            val o = arr.optJSONObject(i) ?: continue
+            val id = o.optClean("id")
+            val title = o.optClean("title")
+            if (id.isEmpty() || title.isEmpty()) continue
+            val tagsArr = o.optJSONArray("tags")
+            val tags = buildList {
+                if (tagsArr != null) {
+                    for (j in 0 until tagsArr.length()) {
+                        val t = tagsArr.optString(j).trim()
+                        if (t.isNotEmpty() && t != "null") add(t)
+                    }
+                }
+            }.joinToString(",").ifEmpty { tagNoticeByTitle(title).joinToString(",") }
+
+            list.add(
+                CachedNoticeEntity(
+                    id = id,
+                    title = title,
+                    publishDate = o.optClean("publish_date"),
+                    isPinned = o.optBoolean("is_pinned", false),
+                    tags = tags,
+                    summary = o.optClean("summary"),
+                    contentHtml = o.optClean("content_html"),
+                    attachmentsJson = o.optJSONArray("attachments")?.toString() ?: "[]",
+                    sourceUrl = o.optClean("source_url"),
+                    isExternal = o.optBoolean("is_external", false),
+                    syncedAt = now
+                )
+            )
+        }
+        return ParsedNoticesResult(updatedAt = updatedAt, items = list, sourceLabel = sourceLabel)
+    }
+
+    fun parseRulesJson(jsonText: String, sourceLabel: String): ParsedRulesResult {
+        val root = JSONObject(jsonText)
+        val updatedAt = root.optClean("updated_at")
+        val arr = root.optJSONArray("items") ?: JSONArray()
+        val now = System.currentTimeMillis()
+        val list = mutableListOf<CachedRuleEntity>()
+
+        for (i in 0 until arr.length()) {
+            val o = arr.optJSONObject(i) ?: continue
+            val id = o.optClean("id")
+            val title = o.optClean("title")
+            if (id.isEmpty() || title.isEmpty()) continue
+            val tagsArr = o.optJSONArray("tags")
+            val tags = buildList {
+                if (tagsArr != null) {
+                    for (j in 0 until tagsArr.length()) {
+                        val t = tagsArr.optString(j).trim()
+                        if (t.isNotEmpty() && t != "null") add(t)
+                    }
+                }
+            }.joinToString(",").ifEmpty { tagRuleByTitle(title).joinToString(",") }
+
+            list.add(
+                CachedRuleEntity(
+                    id = id,
+                    title = title,
+                    publishDate = o.optClean("publish_date"),
+                    isPinned = o.optBoolean("is_pinned", false),
+                    tags = tags,
+                    summary = o.optClean("summary"),
+                    contentHtml = o.optClean("content_html"),
+                    attachmentsJson = o.optJSONArray("attachments")?.toString() ?: "[]",
+                    sourceUrl = o.optClean("source_url"),
+                    isExternal = o.optBoolean("is_external", false),
+                    syncedAt = now
+                )
+            )
+        }
+        return ParsedRulesResult(updatedAt = updatedAt, items = list, sourceLabel = sourceLabel)
+    }
+
+    fun fetchNoticesFromMirrors(repoSlug: String): ParsedNoticesResult? {
+        val urls = buildMirrorUrls(repoSlug, "data/notices.json")
+        for (url in urls) {
+            val text = httpGetText(bustUrl(url), timeoutMs = 5_000) ?: continue
+            val parsed = runCatching { parseNoticesJson(text, "云端镜像 (${URL(url).host})") }.getOrNull() ?: continue
+            if (parsed.items.isNotEmpty()) return parsed
+        }
+        return null
+    }
+
+    fun fetchRulesFromMirrors(repoSlug: String): ParsedRulesResult? {
+        val urls = buildMirrorUrls(repoSlug, "data/rules.json")
+        for (url in urls) {
+            val text = httpGetText(bustUrl(url), timeoutMs = 6_000) ?: continue
+            val parsed = runCatching { parseRulesJson(text, "云端镜像 (${URL(url).host})") }.getOrNull() ?: continue
+            if (parsed.items.isNotEmpty()) return parsed
+        }
+        return null
+    }
+
+    internal fun tagNoticeByTitle(title: String): List<String> = buildList {
+        if (Regex("(?:招生|硕博连读|申请-考核|推免|免试攻读|复试|调剂|夏令营|考研|博士生招生|硕士研究生招生)").containsMatchIn(title)) add("招生")
+        if (Regex("(?:公示|获奖名单|成绩|拟录取|拟推荐|评定结果|入围名单|名单公告)").containsMatchIn(title)) add("公示")
+        if (Regex("(?:奖学金|助学金|资助|奖助|评优|国家奖|学业奖|补助|补贴|先进个人)").containsMatchIn(title)) add("奖助")
+        if (Regex("(?:征稿|征文|约稿|刊物|期刊|《[^》]+》.*(?:征稿|征文)|学术年会|研讨会|论坛)").containsMatchIn(title)) add("学术征稿")
+        if (Regex("(?:活动|比赛|竞赛|实践|评比|宣讲|培训|辩论|返家乡|普法|志愿|沙龙|讲坛)").containsMatchIn(title)) add("活动")
+        if (isEmpty()) add("通知")
+    }
+
+    internal fun tagRuleByTitle(title: String): List<String> = buildList {
+        if (Regex("(?:本科|辅修|学士|大类分流)").containsMatchIn(title)) add("本科生")
+        if (Regex("(?:硕士|法律专业学位|专硕|学硕|硕博)").containsMatchIn(title)) add("硕士")
+        if (Regex("(?:博士|直博|硕博)").containsMatchIn(title)) add("博士")
+        if (Regex("(?:学位授予|学位评定|学位标准|答辩|学位申请)").containsMatchIn(title)) add("学位授予")
+        if (Regex("(?:推免|免试攻读|转专业|保研)").containsMatchIn(title)) add("推免转专业")
+        if (Regex("(?:毕业论文|学位论文|论文.*手册|开题|查重|抽检|盲审)").containsMatchIn(title)) add("毕业论文")
+        if (isEmpty()) add("规章制度")
+    }
+
+    private fun makeDocumentStableId(prefix: String, sourceUrl: String): String {
+        val m = Regex("/info/\\d+/(\\d+)\\.htm", RegexOption.IGNORE_CASE).find(sourceUrl)
+        if (m != null) return "${prefix}_${m.groupValues[1]}"
+        val digest = MessageDigest.getInstance("SHA-256").digest(sourceUrl.trim().toByteArray(Charsets.UTF_8))
+        val hex = digest.take(5).joinToString("") { "%02x".format(it) }
+        return "${prefix}_ext_$hex"
+    }
+
+    private data class CrawledDocumentRecord(
+        val id: String,
+        val title: String,
+        val publishDate: String,
+        val isPinned: Boolean,
+        val tags: String,
+        val summary: String,
+        val contentHtml: String,
+        val attachmentsJson: String,
+        val sourceUrl: String,
+        val isExternal: Boolean
+    )
+
+    private fun crawlBodaDocumentsDirectly(
+        primaryListUrl: String,
+        fallbackListUrl: String,
+        idPrefix: String,
+        isNotice: Boolean,
+        maxPages: Int,
+        cachedIdsWithContent: Set<String>,
+        maxDetailFetches: Int
+    ): List<CrawledDocumentRecord> {
+        val collected = mutableListOf<CrawledDocumentRecord>()
+        val seenUrls = mutableSetOf<String>()
+        var currentUrl: String? = primaryListUrl
+        val dateRe = Regex("(20\\d{2})[-/.](\\d{1,2})[-/.](\\d{1,2})")
+        val pinnedStyleRe = Regex("font-weight\\s*:\\s*(?:bold|[6-9]00)|color\\s*:\\s*(?:#(?:f[0-9a-f]|e[0-9a-f]|d[0-9a-f])[0-3][0-9a-f][0-3][0-9a-f]|red\\b)", RegexOption.IGNORE_CASE)
+        val attachExtRe = Regex("\\.(pdf|docx?|xlsx?|pptx?|zip|rar|wps)(?:$|\\?|#)", RegexOption.IGNORE_CASE)
+        val dlJspRe = Regex("/system/_content/download\\.jsp", RegexOption.IGNORE_CASE)
+        var detailFetches = 0
+
+        for (page in 1..maxPages) {
+            val targetUrl = currentUrl ?: break
+            val html = (httpGetText(targetUrl, timeoutMs = 8_000)
+                ?: if (page == 1) httpGetText(fallbackListUrl, timeoutMs = 8_000) else null)
+                ?: break
+            val doc = Jsoup.parse(html, targetUrl)
+
+            data class RawRow(
+                val id: String,
+                val title: String,
+                val pubDate: String,
+                val url: String,
+                var isPinned: Boolean,
+                val isExternal: Boolean
+            )
+            val rows = mutableListOf<RawRow>()
+            for (li in doc.select("li")) {
+                val dateText = (li.selectFirst("span.time, .time, .date")?.text() ?: li.text()).replace(Regex("\\s+"), " ")
+                val dm = dateRe.find(dateText) ?: continue
+                val a = li.selectFirst("a[href]") ?: continue
+                val rawHref = a.attr("href").trim()
+                if (rawHref.isEmpty() || rawHref.startsWith("#") || rawHref.startsWith("javascript", true)) continue
+                val isInfo = Regex("info/\\d+/\\d+\\.htm", RegexOption.IGNORE_CASE).containsMatchIn(rawHref)
+                val isExtLink = rawHref.startsWith("http", true) && !Regex("xtu\\.edu\\.cn/(?:tzgg|gzzd|index|s/)", RegexOption.IGNORE_CASE).containsMatchIn(rawHref)
+                if (!isInfo && !isExtLink) continue
+                val absUrl = a.absUrl("href").trim().ifBlank { rawHref }
+                if (absUrl.isEmpty() || !seenUrls.add(absUrl)) continue
+                val title = a.attr("title").ifBlank { a.text() }.replace(Regex("\\s+"), " ").trim()
+                if (title.length < 4) continue
+                val pubDate = "${dm.groupValues[1]}-${dm.groupValues[2].padStart(2, '0')}-${dm.groupValues[3].padStart(2, '0')}"
+                val stylePinned = page == 1 && (
+                    pinnedStyleRe.containsMatchIn(a.attr("style") + " " + li.attr("style")) ||
+                        Regex("\\b(?:top|pin|sticky|zd)\\b", RegexOption.IGNORE_CASE).containsMatchIn(li.className() + " " + a.className()) ||
+                        li.text().contains("置顶")
+                    )
+                val isExternal = !Regex("(?:fxxb|law)\\.xtu\\.edu\\.cn", RegexOption.IGNORE_CASE).containsMatchIn(absUrl)
+                rows.add(RawRow(makeDocumentStableId(idPrefix, absUrl), title, pubDate, absUrl, stylePinned, isExternal))
+            }
+
+            // 首页日期倒挂置顶检测（防止置顶旧文章被误判为最新或中止翻页）
+            if (page == 1 && rows.size >= 2) {
+                var maxLater = ""
+                for (i in rows.indices.reversed()) {
+                    if (maxLater.isNotEmpty() && rows[i].pubDate < maxLater) {
+                        rows[i].isPinned = true
+                    }
+                    if (maxLater.isEmpty() || rows[i].pubDate > maxLater) {
+                        maxLater = rows[i].pubDate
+                    }
+                }
+            }
+
+            for (row in rows) {
+                var finalTitle = row.title
+                var summary = ""
+                var contentHtml = ""
+                val attsArr = JSONArray()
+
+                val needFetch = row.id !in cachedIdsWithContent && detailFetches < maxDetailFetches
+                if (needFetch) {
+                    detailFetches++
+                    val dHtml = httpGetText(row.url, timeoutMs = 6_000)
+                    if (dHtml != null) {
+                        val dDoc = Jsoup.parse(dHtml, row.url)
+                        val isWechat = row.url.contains("mp.weixin.qq.com", ignoreCase = true)
+                        val hTitle = (
+                            (if (isWechat) dDoc.selectFirst("#activity-name")?.text() else null)
+                                ?: dDoc.selectFirst("h1, .arti_title, .content_title, .news_title, title")?.text()
+                            ).orEmpty().replace(Regex("\\s+"), " ").removeSuffix("-法学学部").trim()
+                        if (hTitle.length >= finalTitle.length && !hTitle.contains("微信公众平台")) {
+                            finalTitle = hTitle
+                        }
+
+                        // 提取全部附件链接（.pdf/.doc/.docx/.xls/.xlsx 及博达 download.jsp / showVsbpdfIframe）
+                        // 兼容博达/Word 将同一附件拆为“图标<a> + 文件名<a>”或“附件：<a> + 文件名<a>”的场景
+                        val genericLabelRe = Regex("^(?:附件\\s*\\d*[：:、.]?|下载|点击下载|download\\.jsp|附件下载|正文\\s*PDF\\s*文件\\.pdf|在线预览文档\\.pdf)$", RegexOption.IGNORE_CASE)
+                        val iconExtRe = Regex("icon_(pdf|docx?|xlsx?|pptx?|zip|rar)\\b", RegexOption.IGNORE_CASE)
+                        val attMap = linkedMapOf<String, Triple<String, String, Boolean>>() // url -> (name, ext, isGeneric)
+                        for (link in dDoc.select("a[href]")) {
+                            val h = link.attr("href").trim()
+                            if (dlJspRe.containsMatchIn(h) || attachExtRe.containsMatchIn(h)) {
+                                val absAtt = link.absUrl("href").trim().ifBlank { h }
+                                if (absAtt.isEmpty()) continue
+                                val rawLabel = link.attr("title").ifBlank { link.text() }.replace("\u00a0", " ").replace(Regex("\\s+"), " ").trim()
+                                val iconHint = link.select("img").joinToString(" ") { it.attr("src") + " " + it.attr("orisrc") }
+                                if (rawLabel.isEmpty() && iconHint.isBlank()) continue
+                                val isGeneric = rawLabel.length < 2 || genericLabelRe.matches(rawLabel)
+                                val fallbackName = runCatching {
+                                    java.net.URLDecoder.decode(URL(absAtt).path.substringAfterLast('/'), "UTF-8")
+                                }.getOrNull()?.takeIf { it.isNotBlank() && !it.equals("download.jsp", ignoreCase = true) } ?: "附件下载"
+                                val attName = if (isGeneric) fallbackName else rawLabel
+                                val ext = attachExtRe.find(absAtt)?.groupValues?.get(1)?.lowercase()
+                                    ?: attachExtRe.find(attName)?.groupValues?.get(1)?.lowercase()
+                                    ?: iconExtRe.find(iconHint)?.groupValues?.get(1)?.lowercase()
+                                    ?: "file"
+                                val prev = attMap[absAtt]
+                                if (prev == null) {
+                                    attMap[absAtt] = Triple(attName, ext, isGeneric)
+                                } else {
+                                    val upgradeName = prev.third && !isGeneric
+                                    val bestName = if (upgradeName) attName else prev.first
+                                    val bestExt = if ((upgradeName || prev.second == "file") && ext != "file") ext else prev.second
+                                    attMap[absAtt] = Triple(bestName, bestExt, prev.third && isGeneric)
+                                }
+                            }
+                        }
+                        for (m in Regex("showVsbpdfIframe\\(\\s*[\"']([^\"']+\\.pdf[^\"']*)[\"']", RegexOption.IGNORE_CASE).findAll(dHtml)) {
+                            val absPdf = runCatching { URL(URL(row.url), m.groupValues[1]).toString() }.getOrNull().orEmpty()
+                            if (absPdf.isNotEmpty() && !attMap.containsKey(absPdf)) {
+                                attMap[absPdf] = Triple("正文 PDF 文件.pdf", "pdf", true)
+                            }
+                        }
+                        for ((attUrl, triple) in attMap) {
+                            attsArr.put(JSONObject().put("name", triple.first).put("url", attUrl).put("ext", triple.second))
+                        }
+
+                        val scope = (if (isWechat) dDoc.selectFirst("#js_content") else dDoc.selectFirst(".v_news_content, #vsb_content, .wp_articlecontent")) ?: dDoc.body()
+                        scope.select("script, style, iframe, nav, footer, header").remove()
+                        val plain = scope.text().replace("\u00a0", " ").replace(Regex("\\s+"), " ").trim()
+                        val blocked = isWechat && (plain.contains("环境异常") || plain.contains("完成验证") || plain.length < 30)
+                        if (blocked) {
+                            summary = "该通知为微信公众号文章，请点击原文链接查看完整正文。"
+                        } else {
+                            summary = plain.take(220)
+                            contentHtml = scope.html().take(60_000)
+                        }
+                    }
+                    Thread.sleep(60)
+                }
+
+                val tags = if (isNotice) tagNoticeByTitle(finalTitle) else tagRuleByTitle(finalTitle)
+                collected.add(
+                    CrawledDocumentRecord(
+                        id = row.id,
+                        title = finalTitle,
+                        publishDate = row.pubDate,
+                        isPinned = row.isPinned,
+                        tags = tags.joinToString(","),
+                        summary = summary,
+                        contentHtml = contentHtml,
+                        attachmentsJson = attsArr.toString(),
+                        sourceUrl = row.url,
+                        isExternal = row.isExternal
+                    )
+                )
+            }
+
+            currentUrl = doc.select("a").firstOrNull { el ->
+                val t = el.text().replace(Regex("\\s+"), "")
+                t == "下页" || t == "下一页"
+            }?.absUrl("href")?.takeIf { it.isNotBlank() && it != targetUrl }
+        }
+        return collected
+    }
+
+    fun crawlNoticesDirectly(
+        maxPages: Int = 2,
+        cachedIdsWithContent: Set<String> = emptySet(),
+        maxDetailFetches: Int = 10
+    ): ParsedNoticesResult {
+        val now = System.currentTimeMillis()
+        val items = crawlBodaDocumentsDirectly(
+            primaryListUrl = XTU_NOTICES_URL,
+            fallbackListUrl = XTU_NOTICES_FALLBACK_URL,
+            idPrefix = "xtu_notice",
+            isNotice = true,
+            maxPages = maxPages,
+            cachedIdsWithContent = cachedIdsWithContent,
+            maxDetailFetches = maxDetailFetches
+        ).map {
+            CachedNoticeEntity(
+                id = it.id,
+                title = it.title,
+                publishDate = it.publishDate,
+                isPinned = it.isPinned,
+                tags = it.tags,
+                summary = it.summary,
+                contentHtml = it.contentHtml,
+                attachmentsJson = it.attachmentsJson,
+                sourceUrl = it.sourceUrl,
+                isExternal = it.isExternal,
+                syncedAt = now
+            )
+        }
+        return ParsedNoticesResult(LocalDate.now().toString(), items, "湘大官网直连")
+    }
+
+    fun crawlRulesDirectly(
+        maxPages: Int = 1,
+        cachedIdsWithContent: Set<String> = emptySet(),
+        maxDetailFetches: Int = 10
+    ): ParsedRulesResult {
+        val now = System.currentTimeMillis()
+        val items = crawlBodaDocumentsDirectly(
+            primaryListUrl = XTU_RULES_URL,
+            fallbackListUrl = XTU_RULES_FALLBACK_URL,
+            idPrefix = "xtu_rule",
+            isNotice = false,
+            maxPages = maxPages,
+            cachedIdsWithContent = cachedIdsWithContent,
+            maxDetailFetches = maxDetailFetches
+        ).map {
+            CachedRuleEntity(
+                id = it.id,
+                title = it.title,
+                publishDate = it.publishDate,
+                isPinned = it.isPinned,
+                tags = it.tags,
+                summary = it.summary,
+                contentHtml = it.contentHtml,
+                attachmentsJson = it.attachmentsJson,
+                sourceUrl = it.sourceUrl,
+                isExternal = it.isExternal,
+                syncedAt = now
+            )
+        }
+        return ParsedRulesResult(LocalDate.now().toString(), items, "湘大官网直连")
     }
 
     fun fetchLecturesFromMirrors(repoSlug: String): ParsedLecturesResult? {

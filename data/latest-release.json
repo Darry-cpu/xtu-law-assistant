@@ -1,12 +1,12 @@
 {
-  "tag_name": "v1.4",
-  "version": "1.4",
-  "name": "湘大法学助手 v1.4（征文受众精准收窄 · 双端同步）",
+  "tag_name": "v2.0",
+  "version": "2.0",
+  "name": "湘大法学助手 v2.0（院务公告制度库 · 精准征文学科 · 平板与桌面端大升级）",
   "published_at": "2026-12-30",
-  "html_url": "https://github.com/Darry-cpu/xtu-law-assistant/releases/tag/v1.4",
-  "download_url": "https://github.com/Darry-cpu/xtu-law-assistant/releases/download/v1.4/xtu-law-assistant.apk",
-  "size": 34282949,
-  "win_download_url": "https://github.com/Darry-cpu/xtu-law-assistant/releases/download/v1.4/xtu-law-assistant-win-setup.exe",
-  "win_size": 80484483,
-  "body": "1. 法学征文目标受众精准收窄：仅保留在读硕士研究生 / 硕博研究生 / 在校学生 / 不限对象的公开征文，自动剔除仅限博士生、仅限高校教师或副高以上职称、仅限实务界、仅限本科生专场及非征文噪声\n2. 优化 14 组高命中元宝搜索关键词矩阵（≤15组/轮，月消耗约840次远低于2000免费额度），正文未写明身份限制的默认标为「待确认」并保留避免误杀\n3. Android 与 Windows 双端征文卡片及详情页新增液态玻璃「研究生可投 / 在校学生 / 不限对象 / 待确认」受众标签徽章，并支持在搜索框直接检索受众标签\n4. Android Room 数据库升级至 v2 并内置无损 MIGRATION_1_2，覆盖安装 100% 保留原有听讲打卡与收藏追踪记录"
+  "html_url": "https://github.com/Darry-cpu/xtu-law-assistant/releases/tag/v2.0",
+  "download_url": "https://github.com/Darry-cpu/xtu-law-assistant/releases/download/v2.0/xtu-law-assistant.apk",
+  "size": 34688703,
+  "win_download_url": "https://github.com/Darry-cpu/xtu-law-assistant/releases/download/v2.0/xtu-law-assistant-win-setup.exe",
+  "win_size": 80642590,
+  "body": "1. 全新「院务」一级频道上线：完整收录湘潭大学法学学部通知公告与全量规章制度（离线可查），左右分段丝滑切换、支持自定义置顶与星标收藏、正文富文本清晰阅读及底部附件一键下载\n2. 界面架构大升级：底部导航精简为「讲座 / 院务 / 征文」三栏，拍照打卡优雅并入「讲座」右上角集章胶囊并与卡片「已参加」徽章联动；三款安卓桌面小部件全面适配\n3. 平板端美学重塑：悬浮液态玻璃侧边栏顶部锚定品牌标、底部集成频道快操键；竖屏 2 列 / 横屏 3 列等高杂志网格；全部详情、打卡与设置页升级为 iPadOS 风格居中圆角玻璃浮窗\n4. 法学征文四重精准过滤与学科修复：收紧为中国大陆/港澳纯法学征文并接入云端多模态精审与跨源语义去重；彻底修复「民商法」误判问题并支持 12 学科分类及用户自定义修改（云端同步永不覆盖）\n5. Windows 桌面端 v2.0.0 全量同步院务频道、征文学科编辑、三栏架构与安全隐私加固（Electron Sandbox + CSP + 备份排除 + 防路径穿越/公式注入）；Android Room 无损迁移至 v5，覆盖安装零数据丢失"
 }

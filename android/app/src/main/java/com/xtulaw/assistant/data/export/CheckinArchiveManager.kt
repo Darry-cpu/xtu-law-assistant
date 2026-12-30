@@ -196,6 +196,9 @@ object CheckinArchiveManager {
         var backupJsonText: String? = null
 
         val maxEntryBytes = 20 * 1024 * 1024 // 单文件上限 20MB，防范恶意超大压缩包导致 OOM
+        val maxTotalBytes = 80 * 1024 * 1024 // 总解包上限 80MB，防范多文件 ZIP 炸弹
+        val maxPhotoEntries = 100
+        var grandTotalBytes = 0L
         context.contentResolver.openInputStream(zipUri)?.use { input ->
             ZipInputStream(input.buffered()).use { zis ->
                 var entry = zis.nextEntry
@@ -203,8 +206,9 @@ object CheckinArchiveManager {
                     val name = entry.name
                     val isSafeEntry = !entry.isDirectory &&
                         !name.contains("..") &&
+                        !name.contains('\\') &&
                         !name.startsWith("/") &&
-                        (name == "backup.json" || name.startsWith("photos/"))
+                        (name == "backup.json" || (name.startsWith("photos/") && photoBytesByEntry.size < maxPhotoEntries))
                     if (isSafeEntry) {
                         val baos = ByteArrayOutputStream()
                         val buf = ByteArray(8192)
@@ -214,7 +218,8 @@ object CheckinArchiveManager {
                             val n = zis.read(buf)
                             if (n <= 0) break
                             total += n
-                            if (total > maxEntryBytes) {
+                            grandTotalBytes += n
+                            if (total > maxEntryBytes || grandTotalBytes > maxTotalBytes) {
                                 overflow = true
                                 break
                             }
@@ -315,8 +320,10 @@ object CheckinArchiveManager {
     }
 
     private fun csvEscape(value: String): String {
-        val v = value.replace("\r", " ").replace("\n", " ")
-        return if (v.contains(',') || v.contains('"')) "\"${v.replace("\"", "\"\"")}\"" else v
+        val raw = value.replace("\r", " ").replace("\n", " ")
+        // 防范 Excel 公式注入（以 = + - @ 开头的单元格加前置单引号）
+        val safe = if (raw.isNotEmpty() && raw[0] in charArrayOf('=', '+', '-', '@', '\t')) "'$raw" else raw
+        return if (safe.contains(',') || safe.contains('"')) "\"${safe.replace("\"", "\"\"")}\"" else safe
     }
 
     private fun htmlEscape(s: String): String = s
@@ -337,7 +344,7 @@ object CheckinArchiveManager {
         <head>
           <meta charset="UTF-8" />
           <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-          <title>湘潭大学法学学部 $yearCode 学年学术讲座听讲证明</title>
+          <title>湘潭大学法学学部 ${htmlEscape(yearCode)} 学年学术讲座听讲证明</title>
           <style>
             body { font-family: "Microsoft YaHei", "PingFang SC", sans-serif; color: #1b2436; background: #f4f6fb; margin: 0; padding: 24px; }
             .sheet { max-width: 860px; margin: 0 auto; background: #fff; padding: 32px 36px; border-radius: 12px; box-shadow: 0 4px 20px rgba(22,56,138,0.08); }
@@ -366,8 +373,8 @@ object CheckinArchiveManager {
         <body>
           <div class="sheet">
             <header>
-              <h1>湘潭大学法学学部学术讲座听讲记录表（$yearCode 学年）</h1>
-              <p class="sub">统计周期：${goal.startDate} 至 ${goal.endDate} &nbsp;|&nbsp; 完成进度：$completedCount / ${goal.targetCount} 次 &nbsp;|&nbsp; 生成时间：$exportTime</p>
+              <h1>湘潭大学法学学部学术讲座听讲记录表（${htmlEscape(yearCode)} 学年）</h1>
+              <p class="sub">统计周期：${htmlEscape(goal.startDate)} 至 ${htmlEscape(goal.endDate)} &nbsp;|&nbsp; 完成进度：$completedCount / ${goal.targetCount} 次 &nbsp;|&nbsp; 生成时间：${htmlEscape(exportTime)}</p>
             </header>
             <div class="grid">$cardsHtml</div>
             <footer>本材料由「湘大法学助手」（个人离线学习辅助工具）自动整理生成，浏览器按 Ctrl+P 可直接另存为 PDF。</footer>

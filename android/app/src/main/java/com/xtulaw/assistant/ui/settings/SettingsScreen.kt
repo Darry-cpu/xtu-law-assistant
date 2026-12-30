@@ -104,6 +104,8 @@ import com.xtulaw.assistant.ui.common.LiquidSegmentedTabs
 import com.xtulaw.assistant.ui.common.SmoothOverlayPage
 import com.xtulaw.assistant.ui.common.SoftPillBadge
 import com.xtulaw.assistant.ui.common.SystemIntents
+import com.xtulaw.assistant.ui.common.adaptiveNavigationBarsPadding
+import com.xtulaw.assistant.ui.common.adaptiveStatusBarsPadding
 import com.xtulaw.assistant.ui.common.bounceClickable
 import com.xtulaw.assistant.ui.theme.MintGreen
 import com.xtulaw.assistant.ui.theme.SoftAmber
@@ -194,8 +196,8 @@ fun SettingsScreen(
             modifier = Modifier
                 .fillMaxSize()
                 .background(MaterialTheme.colorScheme.background)
-                .statusBarsPadding()
-                .navigationBarsPadding()
+                .adaptiveStatusBarsPadding(sheetTopPadding = 8.dp)
+                .adaptiveNavigationBarsPadding(sheetBottomPadding = 8.dp)
         ) {
             Box(
                 modifier = Modifier
@@ -240,7 +242,7 @@ fun SettingsScreen(
                         Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                             Text("湘大法学助手", style = MaterialTheme.typography.titleMedium)
                             Text(
-                                text = "湘潭大学法学学部 · 讲座、打卡与征文",
+                                text = "湘潭大学法学学部 · 讲座、院务与征文",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
@@ -750,8 +752,8 @@ private fun ApiConfigHubSubPage(
         modifier = Modifier
             .fillMaxSize()
             .background(MaterialTheme.colorScheme.background)
-            .statusBarsPadding()
-            .navigationBarsPadding()
+            .adaptiveStatusBarsPadding(sheetTopPadding = 8.dp)
+            .adaptiveNavigationBarsPadding(sheetBottomPadding = 8.dp)
     ) {
         Box(
             modifier = Modifier
@@ -1471,8 +1473,8 @@ private fun AdvancedSyncSubPage(
         modifier = Modifier
             .fillMaxSize()
             .background(MaterialTheme.colorScheme.background)
-            .statusBarsPadding()
-            .navigationBarsPadding()
+            .adaptiveStatusBarsPadding(sheetTopPadding = 8.dp)
+            .adaptiveNavigationBarsPadding(sheetBottomPadding = 8.dp)
     ) {
         Box(
             modifier = Modifier

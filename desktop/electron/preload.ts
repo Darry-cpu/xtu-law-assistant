@@ -20,11 +20,19 @@ export interface XtuDesktopApi {
   parseLecturePoster: (lectureId: string) => Promise<{ extract: PosterAiExtract; state: AppStateBundle }>;
   addLectureToCalendar: (lectureId: string) => Promise<{ ok: boolean; state: AppStateBundle }>;
   updateCfpTrack: (cfpId: string, status: TrackStatus, note: string) => Promise<AppStateBundle>;
+  updateCfpDisciplineTags: (cfpId: string, tags: string[]) => Promise<AppStateBundle>;
   addCfpToCalendar: (cfpId: string) => Promise<{ ok: boolean; state: AppStateBundle }>;
   parseCfpText: (raw: string) => Promise<ParsedCfpDraft>;
   parseCfpImage: (dataUrl: string, mimeType: string) => Promise<ParsedCfpDraft>;
   saveManualCfp: (draft: ParsedCfpDraft) => Promise<AppStateBundle>;
   deleteManualCfp: (cfpId: string) => Promise<AppStateBundle>;
+  markNoticeRead: (noticeId: string) => Promise<AppStateBundle>;
+  toggleNoticeBookmark: (noticeId: string) => Promise<AppStateBundle>;
+  toggleNoticePin: (noticeId: string) => Promise<{ pinned: boolean; state: AppStateBundle }>;
+  markAllNoticesRead: () => Promise<{ count: number; state: AppStateBundle }>;
+  markRuleRead: (ruleId: string) => Promise<AppStateBundle>;
+  toggleRuleBookmark: (ruleId: string) => Promise<AppStateBundle>;
+  toggleRulePin: (ruleId: string) => Promise<{ pinned: boolean; state: AppStateBundle }>;
   pickAndPrepareCheckinPhoto: (yearCode: string, eventDate: string) => Promise<ProcessedPhotoResult | null>;
   prepareCheckinPhotoFromDataUrl: (
     dataUrl: string,
@@ -85,7 +93,7 @@ export interface XtuDesktopApi {
   windowToggleMaximize: () => void;
   windowClose: () => void;
   onStateUpdated: (cb: (state: AppStateBundle) => void) => () => void;
-  onNavigateRequest: (cb: (req: { tab: MainTab; quickCheckin: boolean }) => void) => () => void;
+  onNavigateRequest: (cb: (req: { tab: MainTab; openCheckin?: boolean; quickCheckin: boolean }) => void) => () => void;
   onClipboardCfpDetected: (cb: (text: string) => void) => () => void;
   onWindowFocused: (cb: () => void) => () => void;
   onUpdateProgress: (cb: (prog: DownloadProgress) => void) => () => void;
@@ -99,11 +107,19 @@ const api: XtuDesktopApi = {
   parseLecturePoster: (id) => ipcRenderer.invoke('lecture:parsePoster', id),
   addLectureToCalendar: (id) => ipcRenderer.invoke('lecture:addCalendar', id),
   updateCfpTrack: (id, status, note) => ipcRenderer.invoke('cfp:updateTrack', id, status, note),
+  updateCfpDisciplineTags: (id, tags) => ipcRenderer.invoke('cfp:updateDisciplineTags', id, tags),
   addCfpToCalendar: (id) => ipcRenderer.invoke('cfp:addCalendar', id),
   parseCfpText: (raw) => ipcRenderer.invoke('cfp:parseText', raw),
   parseCfpImage: (dataUrl, mime) => ipcRenderer.invoke('cfp:parseImage', dataUrl, mime),
   saveManualCfp: (draft) => ipcRenderer.invoke('cfp:saveManual', draft),
   deleteManualCfp: (id) => ipcRenderer.invoke('cfp:deleteManual', id),
+  markNoticeRead: (id) => ipcRenderer.invoke('notice:markRead', id),
+  toggleNoticeBookmark: (id) => ipcRenderer.invoke('notice:toggleBookmark', id),
+  toggleNoticePin: (id) => ipcRenderer.invoke('notice:togglePin', id),
+  markAllNoticesRead: () => ipcRenderer.invoke('notice:markAllRead'),
+  markRuleRead: (id) => ipcRenderer.invoke('rule:markRead', id),
+  toggleRuleBookmark: (id) => ipcRenderer.invoke('rule:toggleBookmark', id),
+  toggleRulePin: (id) => ipcRenderer.invoke('rule:togglePin', id),
   pickAndPrepareCheckinPhoto: (yearCode, eventDate) =>
     ipcRenderer.invoke('checkin:pickPhoto', yearCode, eventDate),
   prepareCheckinPhotoFromDataUrl: (dataUrl, yearCode, eventDate) =>
@@ -138,7 +154,10 @@ const api: XtuDesktopApi = {
     return () => ipcRenderer.removeListener('app:stateUpdated', handler);
   },
   onNavigateRequest: (cb) => {
-    const handler = (_e: Electron.IpcRendererEvent, req: { tab: MainTab; quickCheckin: boolean }) => cb(req);
+    const handler = (
+      _e: Electron.IpcRendererEvent,
+      req: { tab: MainTab; openCheckin?: boolean; quickCheckin: boolean }
+    ) => cb(req);
     ipcRenderer.on('app:navigate', handler);
     return () => ipcRenderer.removeListener('app:navigate', handler);
   },

@@ -1,5 +1,5 @@
-import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { formatIsoDate } from '../shared/academicYearRule';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { defaultYearForDate, formatIsoDate } from '../shared/academicYearRule';
 import {
   DEFAULT_SETTINGS,
   type AppStateBundle,
@@ -18,6 +18,7 @@ import { GlassSideRail } from './components/GlassSideRail';
 import { OnboardingOverlay } from './components/OnboardingOverlay';
 import { SmoothOverlayDrawer } from './components/SmoothOverlayDrawer';
 import { TitleBar } from './components/TitleBar';
+import { AffairsPage } from './pages/AffairsPage';
 import { CfpsPage } from './pages/CfpsPage';
 import { CheckinPage } from './pages/CheckinPage';
 import { LecturesPage } from './pages/LecturesPage';
@@ -25,15 +26,18 @@ import { SettingsPage } from './pages/SettingsPage';
 
 export const App: React.FC = () => {
   const [bundle, setBundle] = useState<AppStateBundle>({
-    versionName: '1.4.0',
+    versionName: '2.0.0',
     lectures: [],
     cfps: [],
+    notices: [],
+    rules: [],
     goals: [],
     checkins: [],
     settings: DEFAULT_SETTINGS,
   });
   const [loaded, setLoaded] = useState(false);
   const [currentTab, setCurrentTab] = useState<MainTab>('LECTURES');
+  const [checkinPageOpen, setCheckinPageOpen] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [focusApiSection, setFocusApiSection] = useState(false);
 
@@ -95,6 +99,11 @@ export const App: React.FC = () => {
     const unsubNav = window.xtuDesktop.onNavigateRequest((req) => {
       setSettingsOpen(false);
       setCurrentTab(req.tab);
+      if (req.openCheckin || req.quickCheckin) {
+        setCheckinPageOpen(true);
+      } else {
+        setCheckinPageOpen(false);
+      }
       if (req.quickCheckin) {
         setPendingCheckin({
           title: '',
@@ -134,20 +143,22 @@ export const App: React.FC = () => {
     };
   }, [clipboardBannerText]);
 
-  // 打开应用自动静默刷新一次 + 静默检查 Windows 更新（与 Android v1.3 100% 对齐）
+  // 打开应用自动静默刷新一次 + 静默检查 Windows 更新（与 Android 100% 对齐）
   useEffect(() => {
     if (!loaded || launchSyncedRef.current) return;
     launchSyncedRef.current = true;
+    let cancelled = false;
+    let updateTimer: number | null = null;
 
     (async () => {
       setIsSyncingLectures(true);
       try {
         const res = await window.xtuDesktop.syncLectures(false);
-        setLastLectureRefreshOk(res.ok);
+        if (!cancelled) setLastLectureRefreshOk(res.ok);
       } catch {
-        setLastLectureRefreshOk(false);
+        if (!cancelled) setLastLectureRefreshOk(false);
       } finally {
-        setIsSyncingLectures(false);
+        if (!cancelled) setIsSyncingLectures(false);
       }
 
       try {
@@ -156,11 +167,13 @@ export const App: React.FC = () => {
         // silent on launch
       }
 
+      if (cancelled) return;
       // 延迟 2 秒静默查更新（若用户未跳过该版本则弹窗提示）
-      window.setTimeout(async () => {
+      updateTimer = window.setTimeout(async () => {
+        if (cancelled) return;
         try {
           const info = await window.xtuDesktop.checkForUpdate();
-          if (info && info.versionName !== bundle.settings.skippedUpdateVersion) {
+          if (!cancelled && info && info.versionName !== bundle.settings.skippedUpdateVersion) {
             setUpdateState({ kind: 'available', info });
           }
         } catch {
@@ -168,6 +181,11 @@ export const App: React.FC = () => {
         }
       }, 2000);
     })();
+
+    return () => {
+      cancelled = true;
+      if (updateTimer) window.clearTimeout(updateTimer);
+    };
   }, [loaded, bundle.settings.skippedUpdateVersion]);
 
   /* ---------- 业务动作 ---------- */
@@ -345,10 +363,37 @@ export const App: React.FC = () => {
 
   const onboardingVisible = loaded && !bundle.settings.onboardingCompleted;
 
-  // 严格避让规则：在「打卡」页或任意二级弹窗打开时不显示顶部剪贴板征文横幅
+  const unreadNoticeCount = useMemo(
+    () => bundle.notices.filter((n) => !n.isRead).length,
+    [bundle.notices]
+  );
+
+  const currentYearInfo = useMemo(() => defaultYearForDate(), []);
+  const { checkinCompletedCount, checkinTargetCount, checkedInLectureIds, checkedInTitles } = useMemo(() => {
+    const curYearCheckins = bundle.checkins.filter((c) => c.yearCode === currentYearInfo.yearCode);
+    const completed = bundle.settings.countVerifiedOnly
+      ? curYearCheckins.filter((c) => c.verifyStatus === 'VERIFIED').length
+      : curYearCheckins.length;
+    const goal = bundle.goals.find((g) => g.yearCode === currentYearInfo.yearCode);
+    const target = Math.max(1, goal?.targetCount ?? bundle.settings.defaultTargetCount ?? 8);
+    const ids = new Set<string>();
+    const titles = new Set<string>();
+    for (const c of bundle.checkins) {
+      if (c.lectureId) ids.add(c.lectureId);
+      if (c.title) titles.add(c.title.trim().toLowerCase());
+    }
+    return {
+      checkinCompletedCount: completed,
+      checkinTargetCount: target,
+      checkedInLectureIds: ids,
+      checkedInTitles: titles,
+    };
+  }, [bundle.checkins, bundle.goals, bundle.settings.countVerifiedOnly, bundle.settings.defaultTargetCount, currentYearInfo.yearCode]);
+
+  // 严格避让规则：在二级「打卡」页或任意二级弹窗打开时不显示顶部剪贴板征文横幅
   const shouldShowClipboardBanner =
     Boolean(clipboardBannerText) &&
-    currentTab !== 'CHECKIN' &&
+    !checkinPageOpen &&
     !settingsOpen &&
     manualCfpSeed === null &&
     pendingCheckin === null &&
@@ -368,7 +413,11 @@ export const App: React.FC = () => {
           <GlassSideRail
             currentTab={currentTab}
             iconOnly={bundle.settings.dockIconOnly}
-            onSelectTab={(tab) => setCurrentTab(tab)}
+            unreadNoticeCount={unreadNoticeCount}
+            onSelectTab={(tab) => {
+              setCheckinPageOpen(false);
+              setCurrentTab(tab);
+            }}
             onOpenSettings={() => {
               setFocusApiSection(false);
               setSettingsOpen(true);
@@ -376,21 +425,41 @@ export const App: React.FC = () => {
           />
 
           <main
-            key={currentTab}
+            key={checkinPageOpen ? 'CHECKIN_SUBPAGE' : currentTab}
             className="tab-stage-enter"
             style={{ flex: 1, minWidth: 0, minHeight: 0, display: 'flex', flexDirection: 'column' }}
           >
-            {currentTab === 'LECTURES' && (
+            {checkinPageOpen ? (
+              <CheckinPage
+                checkins={bundle.checkins}
+                goals={bundle.goals}
+                defaultTargetCount={bundle.settings.defaultTargetCount}
+                countVerifiedOnly={bundle.settings.countVerifiedOnly}
+                pendingPrefill={pendingCheckin}
+                onConsumePrefill={() => setPendingCheckin(null)}
+                onBack={() => setCheckinPageOpen(false)}
+                onCommitCheckin={handleCommitCheckin}
+                onUpdateCheckin={handleUpdateCheckin}
+                onDeleteCheckin={handleDeleteCheckin}
+                onExportZip={handleExportYearZip}
+                onToast={showToast}
+              />
+            ) : currentTab === 'LECTURES' ? (
               <LecturesPage
                 lectures={bundle.lectures}
                 isSyncing={isSyncingLectures}
                 lastRefreshSucceeded={lastLectureRefreshOk}
                 hasByokKey={Boolean(bundle.settings.byokApiKey)}
                 isBusy={isBusy}
+                checkinCompletedCount={checkinCompletedCount}
+                checkinTargetCount={checkinTargetCount}
+                checkedInLectureIds={checkedInLectureIds}
+                checkedInTitles={checkedInTitles}
                 onOpenSettings={() => {
                   setFocusApiSection(false);
                   setSettingsOpen(true);
                 }}
+                onOpenCheckinPage={() => setCheckinPageOpen(true)}
                 onRefresh={handleRefreshLectures}
                 onToggleInterested={async (id) => {
                   const next = await window.xtuDesktop.toggleLectureInterested(id);
@@ -406,13 +475,54 @@ export const App: React.FC = () => {
                     eventDate: item.lecture.eventTime.slice(0, 10) || formatIsoDate(new Date()),
                     location: item.lecture.location,
                   });
-                  setCurrentTab('CHECKIN');
+                  setCheckinPageOpen(true);
                 }}
                 onToast={showToast}
               />
-            )}
-
-            {currentTab === 'CFPS' && (
+            ) : currentTab === 'AFFAIRS' ? (
+              <AffairsPage
+                notices={bundle.notices}
+                rules={bundle.rules}
+                isSyncing={isSyncingLectures}
+                lastRefreshSucceeded={lastLectureRefreshOk}
+                onOpenSettings={() => {
+                  setFocusApiSection(false);
+                  setSettingsOpen(true);
+                }}
+                onRefresh={handleRefreshLectures}
+                onMarkNoticeRead={async (id) => {
+                  const next = await window.xtuDesktop.markNoticeRead(id);
+                  setBundle(next);
+                }}
+                onToggleNoticeBookmark={async (id) => {
+                  const next = await window.xtuDesktop.toggleNoticeBookmark(id);
+                  setBundle(next);
+                }}
+                onToggleNoticePin={async (id) => {
+                  const res = await window.xtuDesktop.toggleNoticePin(id);
+                  setBundle(res.state);
+                  showToast(res.pinned ? '已置顶该条通知公告' : '已取消置顶', 'info');
+                }}
+                onMarkAllNoticesRead={async () => {
+                  const res = await window.xtuDesktop.markAllNoticesRead();
+                  setBundle(res.state);
+                  if (res.count > 0) showToast(`已将 ${res.count} 条通知标为已读`, 'success');
+                }}
+                onMarkRuleRead={async (id) => {
+                  const next = await window.xtuDesktop.markRuleRead(id);
+                  setBundle(next);
+                }}
+                onToggleRuleBookmark={async (id) => {
+                  const next = await window.xtuDesktop.toggleRuleBookmark(id);
+                  setBundle(next);
+                }}
+                onToggleRulePin={async (id) => {
+                  const res = await window.xtuDesktop.toggleRulePin(id);
+                  setBundle(res.state);
+                  showToast(res.pinned ? '已置顶该条规章制度' : '已取消置顶', 'info');
+                }}
+              />
+            ) : (
               <CfpsPage
                 cfps={bundle.cfps}
                 isSyncing={isSyncingCfps}
@@ -430,6 +540,11 @@ export const App: React.FC = () => {
                   const next = await window.xtuDesktop.updateCfpTrack(id, status, note);
                   setBundle(next);
                 }}
+                onUpdateDisciplineTags={async (id, tags: string[]) => {
+                  const next = await window.xtuDesktop.updateCfpDisciplineTags(id, tags);
+                  setBundle(next);
+                  showToast(`已更新学科方向：${tags.join('、')}`, 'success');
+                }}
                 onAddCalendar={handleAddCfpCalendar}
                 onSaveManualCfp={handleSaveManualCfp}
                 onDeleteManualCfp={async (id) => {
@@ -437,26 +552,6 @@ export const App: React.FC = () => {
                   setBundle(next);
                   showToast('已删除手工收录的征文', 'info');
                 }}
-                onToast={showToast}
-              />
-            )}
-
-            {currentTab === 'CHECKIN' && (
-              <CheckinPage
-                checkins={bundle.checkins}
-                goals={bundle.goals}
-                defaultTargetCount={bundle.settings.defaultTargetCount}
-                countVerifiedOnly={bundle.settings.countVerifiedOnly}
-                pendingPrefill={pendingCheckin}
-                onConsumePrefill={() => setPendingCheckin(null)}
-                onOpenSettings={() => {
-                  setFocusApiSection(false);
-                  setSettingsOpen(true);
-                }}
-                onCommitCheckin={handleCommitCheckin}
-                onUpdateCheckin={handleUpdateCheckin}
-                onDeleteCheckin={handleDeleteCheckin}
-                onExportZip={handleExportYearZip}
                 onToast={showToast}
               />
             )}

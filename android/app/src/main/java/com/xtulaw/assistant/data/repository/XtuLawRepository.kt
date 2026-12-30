@@ -2,6 +2,7 @@ package com.xtulaw.assistant.data.repository
 
 import android.content.Context
 import android.net.Uri
+import androidx.room.withTransaction
 import com.xtulaw.assistant.BuildConfig
 import com.xtulaw.assistant.data.export.BackupRestoreResult
 import com.xtulaw.assistant.data.export.CheckinArchiveManager
@@ -11,11 +12,17 @@ import com.xtulaw.assistant.data.local.AppDatabase
 import com.xtulaw.assistant.data.local.AppSettings
 import com.xtulaw.assistant.data.local.CachedCfpEntity
 import com.xtulaw.assistant.data.local.CachedLectureEntity
+import com.xtulaw.assistant.data.local.CachedNoticeEntity
+import com.xtulaw.assistant.data.local.CachedRuleEntity
 import com.xtulaw.assistant.data.local.CfpUserStateEntity
 import com.xtulaw.assistant.data.local.CfpWithState
 import com.xtulaw.assistant.data.local.LectureCheckinEntity
 import com.xtulaw.assistant.data.local.LectureUserStateEntity
 import com.xtulaw.assistant.data.local.LectureWithState
+import com.xtulaw.assistant.data.local.NoticeUserStateEntity
+import com.xtulaw.assistant.data.local.NoticeWithState
+import com.xtulaw.assistant.data.local.RuleUserStateEntity
+import com.xtulaw.assistant.data.local.RuleWithState
 import com.xtulaw.assistant.data.local.SecureSettingsStore
 import com.xtulaw.assistant.data.local.TrackStatus
 import com.xtulaw.assistant.data.remote.AppUpdateInfo
@@ -30,6 +37,7 @@ import com.xtulaw.assistant.data.remote.YuanbaoSearchClient
 import com.xtulaw.assistant.domain.AcademicYearRule
 import com.xtulaw.assistant.domain.CfpAudienceFilter
 import com.xtulaw.assistant.domain.ExistingPhotoFingerprint
+import com.xtulaw.assistant.domain.LawDisciplineClassifier
 import com.xtulaw.assistant.domain.PhotoVerifier
 import com.xtulaw.assistant.domain.ProcessedPhotoResult
 import com.xtulaw.assistant.widget.WidgetUpdater
@@ -51,9 +59,13 @@ class XtuLawRepository(
     private val lectureDao = db.lectureDao()
     private val cfpDao = db.cfpDao()
     private val checkinDao = db.checkinDao()
+    private val noticeDao = db.noticeDao()
+    private val ruleDao = db.ruleDao()
 
     val lecturesFlow: Flow<List<LectureWithState>> = lectureDao.observeAllWithState()
     val cfpsFlow: Flow<List<CfpWithState>> = cfpDao.observeAllWithState()
+    val noticesFlow: Flow<List<NoticeWithState>> = noticeDao.observeAllWithState()
+    val rulesFlow: Flow<List<RuleWithState>> = ruleDao.observeAllWithState()
     val goalsFlow: Flow<List<AcademicYearGoalEntity>> = checkinDao.observeAllGoals()
     val allCheckinsFlow: Flow<List<LectureCheckinEntity>> = checkinDao.observeAll()
     val settingsFlow: Flow<AppSettings> = settingsStore.settingsFlow
@@ -75,6 +87,21 @@ class XtuLawRepository(
             runCatching {
                 val seeded = JsonSyncClient.loadBundledCfps(context)
                 if (seeded.items.isNotEmpty()) cfpDao.upsertAll(seeded.items)
+            }
+        } else {
+            // 升级后首次启动立即按最新地域/纯法学/受众硬规则清理历史旧缓存（绝不删除用户手动录入或已追踪的征文）
+            runCatching { pruneIneligibleUntrackedRemoteCfps() }
+        }
+        if (noticeDao.count() == 0) {
+            runCatching {
+                val seeded = JsonSyncClient.loadBundledNotices(context)
+                if (seeded.items.isNotEmpty()) noticeDao.upsertAll(seeded.items)
+            }
+        }
+        if (ruleDao.count() == 0) {
+            runCatching {
+                val seeded = JsonSyncClient.loadBundledRules(context)
+                if (seeded.items.isNotEmpty()) ruleDao.upsertAll(seeded.items)
             }
         }
         val currentYear = AcademicYearRule.defaultYearForDate()
@@ -101,9 +128,11 @@ class XtuLawRepository(
         val settings = settingsStore.currentSettings()
         var lectureCount = 0
         var cfpCount = 0
+        var noticeCount = 0
+        var ruleCount = 0
         val sources = mutableListOf<String>()
 
-        suspend fun pullFromMirrors() = withTimeoutOrNull(10_000L) {
+        suspend fun pullFromMirrors() = withTimeoutOrNull(12_000L) {
             if (settings.dataRepoSlug.isBlank()) return@withTimeoutOrNull
             coroutineScope {
                 val lecDeferred = async {
@@ -111,6 +140,12 @@ class XtuLawRepository(
                 }
                 val cfpDeferred = async {
                     runCatching { JsonSyncClient.fetchCfpsFromMirrors(settings.dataRepoSlug) }.getOrNull()
+                }
+                val noticeDeferred = async {
+                    runCatching { JsonSyncClient.fetchNoticesFromMirrors(settings.dataRepoSlug) }.getOrNull()
+                }
+                val ruleDeferred = async {
+                    runCatching { JsonSyncClient.fetchRulesFromMirrors(settings.dataRepoSlug) }.getOrNull()
                 }
                 lecDeferred.await()?.let { res ->
                     mergeLecturesProtectingParsedSchedule(res.items)
@@ -122,43 +157,87 @@ class XtuLawRepository(
                     pruneIneligibleUntrackedRemoteCfps()
                     cfpCount = res.items.size
                 }
+                noticeDeferred.await()?.let { res ->
+                    mergeNoticesProtectingContent(res.items)
+                    noticeCount = res.items.size
+                }
+                ruleDeferred.await()?.let { res ->
+                    mergeRulesProtectingContent(res.items)
+                    ruleCount = res.items.size
+                }
             }
         }
 
-        suspend fun pullFromDirectWebsite(maxPages: Int) = withTimeoutOrNull(14_000L) {
-            val cachedIds = lectureDao.getIdsWithPoster().toSet()
-            val direct = runCatching {
-                JsonSyncClient.crawlXtuLawDirectly(
-                    maxPages = maxPages,
-                    cachedIdsWithPoster = cachedIds
-                )
-            }.getOrNull()
-            if (direct != null && direct.items.isNotEmpty()) {
-                mergeLecturesProtectingParsedSchedule(direct.items)
-                lectureCount = direct.items.size
-                sources.add(direct.sourceLabel)
+        suspend fun pullFromDirectWebsite(maxPages: Int) = withTimeoutOrNull(18_000L) {
+            coroutineScope {
+                val lecDeferred = if (lectureCount == 0) {
+                    async {
+                        val cachedIds = lectureDao.getIdsWithPoster().toSet()
+                        runCatching {
+                            JsonSyncClient.crawlXtuLawDirectly(
+                                maxPages = maxPages,
+                                cachedIdsWithPoster = cachedIds
+                            )
+                        }.getOrNull()
+                    }
+                } else null
+                // 通知公告与规章制度官网直连增量兜底（绝不覆盖 notice_user_state / rule_user_state）
+                val noticeDeferred = if (noticeCount == 0) {
+                    async {
+                        val cachedNoticeIds = noticeDao.getIdsWithContent().toSet()
+                        runCatching {
+                            JsonSyncClient.crawlNoticesDirectly(maxPages = maxPages, cachedIdsWithContent = cachedNoticeIds)
+                        }.getOrNull()
+                    }
+                } else null
+                val ruleDeferred = if (ruleCount == 0) {
+                    async {
+                        val cachedRuleIds = ruleDao.getIdsWithContent().toSet()
+                        runCatching {
+                            JsonSyncClient.crawlRulesDirectly(maxPages = 1, cachedIdsWithContent = cachedRuleIds)
+                        }.getOrNull()
+                    }
+                } else null
+
+                lecDeferred?.await()?.takeIf { it.items.isNotEmpty() }?.let { direct ->
+                    mergeLecturesProtectingParsedSchedule(direct.items)
+                    lectureCount = direct.items.size
+                    sources.add(direct.sourceLabel)
+                }
+                noticeDeferred?.await()?.takeIf { it.items.isNotEmpty() }?.let { directNotices ->
+                    mergeNoticesProtectingContent(directNotices.items)
+                    noticeCount = directNotices.items.size
+                    sources.add(directNotices.sourceLabel)
+                }
+                ruleDeferred?.await()?.takeIf { it.items.isNotEmpty() }?.let { directRules ->
+                    mergeRulesProtectingContent(directRules.items)
+                    ruleCount = directRules.items.size
+                    sources.add(directRules.sourceLabel)
+                }
             }
         }
 
         if (preferDirectWebsite) {
             pullFromDirectWebsite(maxPages = 2)
-            if (lectureCount == 0) {
+            if (lectureCount == 0 || noticeCount == 0 || ruleCount == 0) {
                 pullFromMirrors()
             }
         } else {
             pullFromMirrors()
-            if (lectureCount == 0 && settings.directCrawlFallback) {
+            if ((lectureCount == 0 || noticeCount == 0 || ruleCount == 0) && settings.directCrawlFallback) {
                 pullFromDirectWebsite(maxPages = 1)
             }
         }
 
-        val summary = if (lectureCount > 0 || cfpCount > 0) {
+        val summary = if (lectureCount > 0 || cfpCount > 0 || noticeCount > 0 || ruleCount > 0) {
             val label = sources.firstOrNull() ?: "湘大官网直连"
             settingsStore.recordSyncResult(label)
             WidgetUpdater.requestRefreshAsync(context)
             buildString {
                 append("同步成功（$label）：更新 $lectureCount 场讲座")
                 if (cfpCount > 0) append("、$cfpCount 条征文")
+                if (noticeCount > 0) append("、$noticeCount 条公告")
+                if (ruleCount > 0) append("、$ruleCount 项制度")
             }
         } else {
             "当前网络受限或镜像未配置，继续展示本地离线数据"
@@ -168,19 +247,80 @@ class XtuLawRepository(
 
     private suspend fun pruneIneligibleUntrackedRemoteCfps() {
         val all = cfpDao.getAllWithState()
+        val staleCutoffIso = LocalDate.now().minusDays(14).toString()
+        val surviving = mutableListOf<CfpWithState>()
+        val sanitizedUpdates = mutableListOf<CachedCfpEntity>()
+
         for (item in all) {
-            if (item.cfp.isManualWechat || item.trackStatus != TrackStatus.NONE) continue
+            val hasCustomTags = !item.userState?.customDisciplineTags.isNullOrBlank()
+            if (item.cfp.isManualWechat || item.trackStatus != TrackStatus.NONE) {
+                // 绝不删除用户手工录入或已追踪条目；若用户未手动定制学科，仅自动纠正历史 AI 误标（如把行政法误标为民商法）
+                if (!hasCustomTags) {
+                    val repairedTags = LawDisciplineClassifier.classifyAsCsv(
+                        title = item.cfp.title,
+                        organizer = item.cfp.organizer,
+                        requirements = item.cfp.requirements,
+                        candidateTagsCsv = item.cfp.disciplineTags
+                    )
+                    if (repairedTags != item.cfp.disciplineTags) {
+                        val updated = item.cfp.copy(disciplineTags = repairedTags)
+                        sanitizedUpdates.add(updated)
+                        surviving.add(item.copy(cfp = updated))
+                        continue
+                    }
+                }
+                surviving.add(item)
+                continue
+            }
+            // 清理超过 14 天已过期的未追踪远端征文（近 14 天内过期的仍保留以便灰化标识回顾）
+            val dl = item.cfp.deadline
+            if (!dl.isNullOrBlank() && dl.matches(Regex("\\d{4}-\\d{2}-\\d{2}")) && dl < staleCutoffIso) {
+                cfpDao.deleteCfp(item.cfp.id)
+                continue
+            }
+            val cleanTitle = CfpAudienceFilter.sanitizeDisplayText(item.cfp.title)
+            val cleanOrg = CfpAudienceFilter.sanitizeDisplayText(item.cfp.organizer)
+            val cleanReq = CfpAudienceFilter.sanitizeRequirements(item.cfp.requirements)
+            val cleanEmail = CfpAudienceFilter.sanitizeEmail(item.cfp.email)
             val eval = CfpAudienceFilter.evaluate(
-                title = item.cfp.title,
-                organizer = item.cfp.organizer,
-                requirements = item.cfp.requirements,
+                title = cleanTitle,
+                organizer = cleanOrg,
+                requirements = cleanReq,
                 sourceUrl = item.cfp.sourceUrl,
-                deadline = item.cfp.deadline,
+                deadline = dl,
+                email = cleanEmail,
                 llmAudience = item.cfp.targetAudience
             )
             if (!eval.eligible) {
                 cfpDao.deleteCfp(item.cfp.id)
+            } else {
+                val repairedTags = LawDisciplineClassifier.classifyAsCsv(
+                    title = cleanTitle,
+                    organizer = cleanOrg,
+                    requirements = cleanReq,
+                    candidateTagsCsv = item.cfp.disciplineTags
+                )
+                val cleaned = item.cfp.copy(
+                    title = cleanTitle,
+                    organizer = cleanOrg,
+                    requirements = cleanReq,
+                    email = cleanEmail,
+                    disciplineTags = repairedTags,
+                    targetAudience = item.cfp.targetAudience.ifBlank { eval.targetAudience }
+                )
+                if (cleaned != item.cfp) {
+                    sanitizedUpdates.add(cleaned)
+                }
+                surviving.add(item.copy(cfp = cleaned))
             }
+        }
+        if (sanitizedUpdates.isNotEmpty()) {
+            cfpDao.upsertAll(sanitizedUpdates)
+        }
+        // 跨源语义去重：自动合并清理历史缓存中同一征文的多源重复副本（绝不删除用户手工录入或已追踪条目）
+        val duplicateIds = CfpAudienceFilter.findDuplicateIdsToPrune(surviving)
+        for (dupId in duplicateIds) {
+            cfpDao.deleteCfp(dupId)
         }
     }
 
@@ -210,6 +350,91 @@ class XtuLawRepository(
             }
         }
         lectureDao.upsertAll(merged)
+    }
+
+    private suspend fun mergeNoticesProtectingContent(incoming: List<CachedNoticeEntity>) {
+        if (incoming.isEmpty()) return
+        val merged = incoming.map { item ->
+            val prev = noticeDao.getById(item.id)
+            if (prev == null) item
+            else item.copy(
+                summary = item.summary.ifBlank { prev.summary },
+                contentHtml = item.contentHtml.ifBlank { prev.contentHtml },
+                attachmentsJson = if (item.attachmentsJson.length > 2) item.attachmentsJson else prev.attachmentsJson
+            )
+        }
+        db.withTransaction {
+            noticeDao.clearAllPinned()
+            noticeDao.upsertAll(merged)
+        }
+    }
+
+    private suspend fun mergeRulesProtectingContent(incoming: List<CachedRuleEntity>) {
+        if (incoming.isEmpty()) return
+        val merged = incoming.map { item ->
+            val prev = ruleDao.getById(item.id)
+            if (prev == null) item
+            else item.copy(
+                summary = item.summary.ifBlank { prev.summary },
+                contentHtml = item.contentHtml.ifBlank { prev.contentHtml },
+                attachmentsJson = if (item.attachmentsJson.length > 2) item.attachmentsJson else prev.attachmentsJson
+            )
+        }
+        db.withTransaction {
+            ruleDao.clearAllPinned()
+            ruleDao.upsertAll(merged)
+        }
+    }
+
+    suspend fun markNoticeRead(noticeId: String) = withContext(Dispatchers.IO) {
+        val cur = noticeDao.getUserState(noticeId) ?: NoticeUserStateEntity(noticeId = noticeId)
+        if (!cur.isRead) {
+            noticeDao.upsertUserState(cur.copy(isRead = true, updatedAt = System.currentTimeMillis()))
+        }
+    }
+
+    suspend fun toggleNoticeBookmarked(noticeId: String) = withContext(Dispatchers.IO) {
+        val cur = noticeDao.getUserState(noticeId) ?: NoticeUserStateEntity(noticeId = noticeId)
+        noticeDao.upsertUserState(cur.copy(isBookmarked = !cur.isBookmarked, updatedAt = System.currentTimeMillis()))
+    }
+
+    suspend fun toggleNoticePinned(noticeId: String): Boolean = withContext(Dispatchers.IO) {
+        val cur = noticeDao.getUserState(noticeId) ?: NoticeUserStateEntity(noticeId = noticeId)
+        val next = !cur.isUserPinned
+        noticeDao.upsertUserState(cur.copy(isUserPinned = next, updatedAt = System.currentTimeMillis()))
+        next
+    }
+
+    suspend fun markAllNoticesRead(): Int = withContext(Dispatchers.IO) {
+        val all = noticeDao.getAllWithState()
+        val now = System.currentTimeMillis()
+        val updates = all.filter { !it.isRead }.map { item ->
+            val cur = item.userState ?: NoticeUserStateEntity(noticeId = item.notice.id)
+            cur.copy(isRead = true, updatedAt = now)
+        }
+        if (updates.isNotEmpty()) {
+            noticeDao.upsertUserStates(updates)
+        }
+        updates.size
+    }
+
+    suspend fun markRuleRead(ruleId: String) = withContext(Dispatchers.IO) {
+        val cur = ruleDao.getUserState(ruleId) ?: RuleUserStateEntity(ruleId = ruleId)
+        if (!cur.isRead) {
+            ruleDao.upsertUserState(cur.copy(isRead = true, updatedAt = System.currentTimeMillis()))
+        }
+    }
+
+    suspend fun toggleRuleBookmarked(ruleId: String) = withContext(Dispatchers.IO) {
+        val cur = ruleDao.getUserState(ruleId) ?: RuleUserStateEntity(ruleId = ruleId)
+        ruleDao.upsertUserState(cur.copy(isBookmarked = !cur.isBookmarked, updatedAt = System.currentTimeMillis()))
+    }
+
+    suspend fun toggleRulePinned(ruleId: String): Boolean = withContext(Dispatchers.IO) {
+        val cur = ruleDao.getUserState(ruleId) ?: RuleUserStateEntity(ruleId = ruleId)
+        val next = !cur.isUserPinned
+        ruleDao.upsertUserState(cur.copy(isUserPinned = next, updatedAt = System.currentTimeMillis()))
+        next
     }
 
     suspend fun toggleLectureInterested(lectureId: String) = withContext(Dispatchers.IO) {
@@ -300,6 +525,23 @@ class XtuLawRepository(
         WidgetUpdater.requestRefreshAsync(context)
     }
 
+    suspend fun updateCfpDisciplineTags(cfpId: String, tags: List<String>) = withContext(Dispatchers.IO) {
+        val cleanCsv = tags
+            .map { it.trim() }
+            .filter { it.isNotEmpty() }
+            .distinct()
+            .take(3)
+            .ifEmpty { listOf("法学综合") }
+            .joinToString(",")
+        val cur = cfpDao.getUserState(cfpId) ?: CfpUserStateEntity(cfpId = cfpId)
+        cfpDao.upsertUserState(
+            cur.copy(
+                customDisciplineTags = cleanCsv,
+                updatedAt = System.currentTimeMillis()
+            )
+        )
+    }
+
     suspend fun markCfpCalendarAdded(cfpId: String) = withContext(Dispatchers.IO) {
         val cur = cfpDao.getUserState(cfpId) ?: CfpUserStateEntity(cfpId = cfpId)
         cfpDao.upsertUserState(cur.copy(calendarAdded = true, updatedAt = System.currentTimeMillis()))
@@ -319,13 +561,23 @@ class XtuLawRepository(
         withContext(Dispatchers.IO) {
             val id = "manual_${UUID.randomUUID().toString().take(8)}"
             val now = System.currentTimeMillis()
+            val chosenTags = LawDisciplineClassifier.parseTagList(draft.disciplineTags)
+                .ifEmpty {
+                    LawDisciplineClassifier.classify(
+                        title = draft.title,
+                        organizer = draft.organizer,
+                        requirements = draft.requirements
+                    )
+                }
+                .take(3)
+                .joinToString(",")
             cfpDao.upsertOne(
                 CachedCfpEntity(
                     id = id,
                     title = draft.title.trim(),
                     category = draft.category.ifBlank { "会议" },
                     organizer = draft.organizer.trim(),
-                    disciplineTags = draft.disciplineTags.trim().ifBlank { "法学综合" },
+                    disciplineTags = chosenTags,
                     deadline = draft.deadline.trim().takeIf { it.matches(Regex("\\d{4}-\\d{2}-\\d{2}")) },
                     email = draft.email.trim(),
                     requirements = draft.requirements.trim(),
@@ -346,6 +598,7 @@ class XtuLawRepository(
                 CfpUserStateEntity(
                     cfpId = id,
                     trackStatus = initialTrackStatus,
+                    customDisciplineTags = chosenTags,
                     updatedAt = now
                 )
             )
@@ -503,6 +756,7 @@ class XtuLawRepository(
             val items = YuanbaoSearchClient.fetchLatestLawCfps(settings)
             if (items.isNotEmpty()) {
                 cfpDao.upsertAll(items)
+                pruneIneligibleUntrackedRemoteCfps()
                 settingsStore.recordSyncResult("元宝搜索直连")
                 WidgetUpdater.requestRefreshAsync(context)
                 return@withContext "已通过元宝搜索更新 ${items.size} 条最新法学征文"
@@ -512,6 +766,7 @@ class XtuLawRepository(
         if (settings.dataRepoSlug.isNotBlank()) {
             JsonSyncClient.fetchCfpsFromMirrors(settings.dataRepoSlug)?.let { res ->
                 cfpDao.upsertAll(res.items)
+                pruneIneligibleUntrackedRemoteCfps()
                 settingsStore.recordSyncResult(res.sourceLabel)
                 WidgetUpdater.requestRefreshAsync(context)
                 return@withContext "已从云端同步 ${res.items.size} 条法学征文"

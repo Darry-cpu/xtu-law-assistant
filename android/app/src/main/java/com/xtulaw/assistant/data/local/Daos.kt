@@ -122,3 +122,70 @@ interface CheckinDao {
     @Query("DELETE FROM lecture_checkins WHERE id = :id")
     suspend fun deleteById(id: Long)
 }
+
+@Dao
+interface NoticeDao {
+    @Transaction
+    @Query("SELECT * FROM cached_notices ORDER BY publishDate DESC, id DESC")
+    fun observeAllWithState(): Flow<List<NoticeWithState>>
+
+    @Transaction
+    @Query("SELECT * FROM cached_notices ORDER BY publishDate DESC, id DESC")
+    suspend fun getAllWithState(): List<NoticeWithState>
+
+    @Query("SELECT * FROM cached_notices WHERE id = :id LIMIT 1")
+    suspend fun getById(id: String): CachedNoticeEntity?
+
+    @Query("SELECT id FROM cached_notices WHERE contentHtml != '' OR summary != ''")
+    suspend fun getIdsWithContent(): List<String>
+
+    @Query("SELECT COUNT(*) FROM cached_notices")
+    suspend fun count(): Int
+
+    @Query("UPDATE cached_notices SET isPinned = 0 WHERE isPinned = 1")
+    suspend fun clearAllPinned()
+
+    @Upsert
+    suspend fun upsertAll(items: List<CachedNoticeEntity>)
+
+    @Upsert
+    suspend fun upsertUserState(state: NoticeUserStateEntity)
+
+    @Upsert
+    suspend fun upsertUserStates(states: List<NoticeUserStateEntity>)
+
+    @Query("SELECT * FROM notice_user_state WHERE noticeId = :noticeId LIMIT 1")
+    suspend fun getUserState(noticeId: String): NoticeUserStateEntity?
+}
+
+@Dao
+interface RuleDao {
+    @Transaction
+    @Query("SELECT * FROM cached_rules ORDER BY publishDate DESC, id DESC")
+    fun observeAllWithState(): Flow<List<RuleWithState>>
+
+    @Transaction
+    @Query("SELECT * FROM cached_rules ORDER BY publishDate DESC, id DESC")
+    suspend fun getAllWithState(): List<RuleWithState>
+
+    @Query("SELECT * FROM cached_rules WHERE id = :id LIMIT 1")
+    suspend fun getById(id: String): CachedRuleEntity?
+
+    @Query("SELECT id FROM cached_rules WHERE contentHtml != '' OR summary != ''")
+    suspend fun getIdsWithContent(): List<String>
+
+    @Query("SELECT COUNT(*) FROM cached_rules")
+    suspend fun count(): Int
+
+    @Query("UPDATE cached_rules SET isPinned = 0 WHERE isPinned = 1")
+    suspend fun clearAllPinned()
+
+    @Upsert
+    suspend fun upsertAll(items: List<CachedRuleEntity>)
+
+    @Upsert
+    suspend fun upsertUserState(state: RuleUserStateEntity)
+
+    @Query("SELECT * FROM rule_user_state WHERE ruleId = :ruleId LIMIT 1")
+    suspend fun getUserState(ruleId: String): RuleUserStateEntity?
+}

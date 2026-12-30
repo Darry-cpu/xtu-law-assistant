@@ -173,8 +173,9 @@ export async function processAndSaveCheckinPhoto(params: {
 }
 
 function csvEscape(v: string): string {
-  if (/[",\r\n]/.test(v)) return `"${v.replace(/"/g, '""')}"`;
-  return v;
+  const safe = /^[=+\-@\t\r]/.test(v) ? `'${v}` : v;
+  if (/[",\r\n]/.test(safe)) return `"${safe.replace(/"/g, '""')}"`;
+  return safe;
 }
 
 function htmlEscape(v: string): string {
@@ -344,6 +345,9 @@ export async function restoreFromBackupZip(
   let importedCheckins = 0;
   let restoredPhotos = 0;
   const MAX_ENTRY_BYTES = 20 * 1024 * 1024;
+  const MAX_TOTAL_BYTES = 80 * 1024 * 1024;
+  const MAX_PHOTOS = 100;
+  let totalPhotoBytes = 0;
 
   for (let i = 0; i < arr.length; i++) {
     const o = arr[i];
@@ -358,11 +362,23 @@ export async function restoreFromBackupZip(
 
     let savedPath = '';
     const entryName = String(o.zipPhotoEntry ?? '').trim();
-    if (entryName && entryName.startsWith('photos/') && !entryName.includes('..')) {
+    if (
+      entryName &&
+      entryName.startsWith('photos/') &&
+      !entryName.includes('..') &&
+      !entryName.includes('\\') &&
+      !entryName.startsWith('photos//') &&
+      restoredPhotos < MAX_PHOTOS
+    ) {
       const f = zip.file(entryName);
       if (f && !f.dir) {
         const photoBuf = await f.async('nodebuffer');
-        if (photoBuf.length > 0 && photoBuf.length <= MAX_ENTRY_BYTES) {
+        if (
+          photoBuf.length > 0 &&
+          photoBuf.length <= MAX_ENTRY_BYTES &&
+          totalPhotoBytes + photoBuf.length <= MAX_TOTAL_BYTES
+        ) {
+          totalPhotoBytes += photoBuf.length;
           savedPath = join(store.photosDir, `restored_${Date.now()}_${i}.jpg`);
           writeFileSync(savedPath, photoBuf);
           restoredPhotos++;

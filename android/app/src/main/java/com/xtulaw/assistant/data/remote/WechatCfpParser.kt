@@ -10,6 +10,7 @@ import androidx.exifinterface.media.ExifInterface
 import com.xtulaw.assistant.data.local.AppSettings
 import com.xtulaw.assistant.data.local.SecureSettingsStore
 import com.xtulaw.assistant.domain.CfpAudienceFilter
+import com.xtulaw.assistant.domain.LawDisciplineClassifier
 import org.json.JSONArray
 import org.json.JSONObject
 import org.jsoup.Jsoup
@@ -27,6 +28,12 @@ data class ParsedCfpDraft(
     val sourceUrl: String = "",
     val parseMethodNote: String = "",
     val targetAudience: String = ""
+)
+
+data class JudgedCfpResult(
+    val eligible: Boolean,
+    val draft: ParsedCfpDraft,
+    val rejectReason: String = ""
 )
 
 /**
@@ -132,6 +139,57 @@ object WechatCfpParser {
     }
 
     /**
+     * 供元宝搜索批量结果按需调用的纯文本 AI 六维准入裁判（湘大在读法学硕士专属，自动剔除校内限投/律协专场/新闻回顾）
+     */
+    fun judgeYuanbaoCfpWithByok(
+        combinedText: String,
+        sourceUrl: String,
+        settings: AppSettings
+    ): JudgedCfpResult {
+        val cleanKey = SecureSettingsStore.sanitizeApiKey(settings.byokApiKey)
+        val prompt = """
+            你是严格的法学学术征文准入裁判（唯一服务对象：中国湖南【湘潭大学】在读法学硕士研究生）。
+            请阅读原文并核查 5 项条件，任一不符则输出 valid=false：
+            1. 正在公开征集学术论文（已召开会议新闻、获奖通报、期刊目录、SEO问答页一律 false）；
+            2. 主办方位于中国大陆、中国香港或中国澳门（台湾及海外高校即使被国内转发也一律 false）；
+            3. 纯法学学科（排除管理/经济/历史/哲学/泛人文社科）；
+            4. 开放范围包含湘潭大学学生（排除“仅限本校/全校学生”的外校校内征文、外校转发通道）；
+            5. 硕士研究生可投稿（排除地方律协面向执业律师、仅限博士/高级职称/本科生；正文未写明限制则保留且 target_audience 填 "待确认"）。
+            仅输出一个合法 JSON 对象，字段填真实提取内容（严禁原样抄写提示词）：
+            {"valid":true,"reject_reason":"","title":"","category":"会议|期刊|比赛","organizer":"","discipline_tags":[],"deadline":"YYYY-MM-DD 或空串","email":"","requirements":"简述字数/引注/参与对象要求","target_audience":"研究生可投|在校学生|不限对象|待确认"}
+            学科标签 discipline_tags 必须根据原文从 [宪法行政法, 民商法, 刑法, 诉讼法, 数字法, 经济法, 知识产权, 国际法, 环境资源法, 社会法, 法理法史, 法学综合] 中如实选 1~3 个（无法细分填["法学综合"]，严禁一律填民商法！）。
+            原文：
+            ${combinedText.take(3500)}
+        """.trimIndent()
+
+        val reqBody = JSONObject()
+            .put("model", settings.byokTextModel)
+            .put("temperature", 0.1)
+            .put("messages", JSONArray().put(JSONObject().put("role", "user").put("content", prompt)))
+
+        val resp = JsonSyncClient.httpPostJson(
+            endpoint = JsonSyncClient.resolveChatCompletionsEndpoint(settings.byokBaseUrl),
+            apiKey = cleanKey,
+            jsonBody = reqBody.toString(),
+            timeoutMs = 25_000
+        )
+        val content = JsonSyncClient.extractChatCompletionContent(resp)
+        val jsonStr = JsonSyncClient.extractJsonObjectText(content)
+            ?: throw IllegalStateException("模型未返回有效 JSON")
+        val obj = JSONObject(jsonStr)
+        val valid = obj.optBoolean("valid", true)
+        if (!valid) {
+            return JudgedCfpResult(
+                eligible = false,
+                draft = ParsedCfpDraft(sourceUrl = sourceUrl),
+                rejectReason = obj.optString("reject_reason", "AI 判定不符合湘大法学硕士投稿条件")
+            )
+        }
+        val draft = parseAiResponseJson(resp, sourceUrl = sourceUrl, methodNote = "已由 BYOK 大模型精审", fullSourceText = combinedText)
+        return JudgedCfpResult(eligible = true, draft = draft)
+    }
+
+    /**
      * 供元宝搜索批量结果按需调用的纯文本 AI 提取（不重复发网页抓取请求）
      */
     fun parseTextDirectlyWithByok(
@@ -207,7 +265,8 @@ object WechatCfpParser {
         val prompt = """
             你是法学征文截图识别助手。请从图片中提取会议/期刊/比赛征文的关键信息。
             仅输出一个合法 JSON 对象，不要包含额外解释：
-            {"title":"","category":"会议|期刊|比赛","organizer":"","discipline_tags":["民商法"],"deadline":"YYYY-MM-DD 或空串","email":"","requirements":"100字以内字数/体例/命名要求","target_audience":"研究生可投|在校学生|不限对象|待确认"}
+            {"title":"","category":"会议|期刊|比赛","organizer":"","discipline_tags":[],"deadline":"YYYY-MM-DD 或空串","email":"","requirements":"100字以内字数/体例/命名要求","target_audience":"研究生可投|在校学生|不限对象|待确认"}
+            学科标签 discipline_tags 必须根据图片实际主题从 [宪法行政法, 民商法, 刑法, 诉讼法, 数字法, 经济法, 知识产权, 国际法, 环境资源法, 社会法, 法理法史, 法学综合] 中选 1~3 个（如行政法学会选["宪法行政法"]，无法细分填["法学综合"]，严禁默认填民商法！）。
             规则：未写明截稿日期必须填空串，禁止编造！未写明身份限制时 target_audience 填 "待确认"。
         """.trimIndent()
 
@@ -290,9 +349,12 @@ object WechatCfpParser {
      * 离线纯正则抽取（零网络、零 Key 也能即时工作）
      */
     fun parseOfflineRegex(text: String, sourceUrl: String = "", preferredTitle: String = ""): ParsedCfpDraft {
-        val clean = text.replace(Regex("[\\r\\n]+"), "\n").trim()
+        val clean = text
+            .replace(Regex("\\*{1,3}|__|#{1,6}\\s*"), "")
+            .replace(Regex("[\\r\\n]+"), "\n")
+            .trim()
         val candidateLines = clean.lineSequence()
-            .map { it.trim().removePrefix("标题：") }
+            .map { CfpAudienceFilter.sanitizeDisplayText(it.trim().removePrefix("标题：")) }
             .filter { line ->
                 line.length >= 6 &&
                     !line.startsWith("http", ignoreCase = true) &&
@@ -307,7 +369,7 @@ object WechatCfpParser {
             ?: candidateLines.firstOrNull { it.length >= 8 }
             ?: candidateLines.firstOrNull()
             ?: ""
-        val title = preferredTitle.ifBlank { bestTitleLine }.take(80)
+        val title = CfpAudienceFilter.sanitizeDisplayText(preferredTitle.ifBlank { bestTitleLine }).take(80)
 
         val category = when {
             Regex("(?:期刊|学报|编辑部|法学评论|选题指南|常年征稿)").containsMatchIn(clean) -> "期刊"
@@ -318,24 +380,27 @@ object WechatCfpParser {
         val deadline = extractDeadlineIso(clean)
         val email = EMAIL_REGEX.find(clean)?.value.orEmpty()
         val orgMatch = Regex("(?:主办单位|主办方|主办|承办单位|指导单位)\\s*[:：]\\s*([^\\n。；;]{2,40})").find(clean)
-        val organizer = orgMatch?.groupValues?.get(1)?.trim().orEmpty()
+        val organizer = CfpAudienceFilter.sanitizeDisplayText(orgMatch?.groupValues?.get(1)).take(40)
 
-        val matchedTags = DISCIPLINE_KEYWORDS.entries
-            .filter { (_, kws) -> kws.any { clean.contains(it, ignoreCase = true) } }
-            .map { it.key }
-            .take(3)
-            .ifEmpty { listOf("法学综合") }
-
-        val reqMatch = Regex("(?:字数|体例|引注|邮件主题|命名|投稿要求)[^\\n。]{0,90}").find(clean)?.value.orEmpty()
+        val reqMatch = CfpAudienceFilter.sanitizeRequirements(
+            Regex("(?:字数|体例|引注|邮件主题|命名|投稿要求)[^\\n。]{0,90}").find(clean)?.value.orEmpty()
+        )
+        val finalReq = reqMatch.ifBlank { CfpAudienceFilter.sanitizeDisplayText(clean.replace(URL_REGEX, "")).take(120) }
+        val disciplineTags = LawDisciplineClassifier.classifyAsCsv(
+            title = title,
+            organizer = organizer,
+            requirements = finalReq,
+            fullText = clean
+        )
 
         return ParsedCfpDraft(
             title = title,
             category = category,
             organizer = organizer,
-            disciplineTags = matchedTags.joinToString(","),
+            disciplineTags = disciplineTags,
             deadline = deadline,
             email = email,
-            requirements = reqMatch.ifBlank { clean.replace(URL_REGEX, "").trim().take(120) },
+            requirements = finalReq,
             sourceUrl = sourceUrl,
             targetAudience = CfpAudienceFilter.inferLabelForManual(title = title, organizer = organizer, text = clean)
         )
@@ -388,7 +453,8 @@ object WechatCfpParser {
     ): ParsedCfpDraft {
         val prompt = """
             请从下面法学征文通知中抽取结构化信息，仅输出一个合法 JSON 对象：
-            {"title":"","category":"会议|期刊|比赛","organizer":"","discipline_tags":["民商法"],"deadline":"YYYY-MM-DD 或空串","email":"","requirements":"100字以内字数/引注/邮件命名要求","target_audience":"研究生可投|在校学生|不限对象|待确认"}
+            {"title":"","category":"会议|期刊|比赛","organizer":"","discipline_tags":[],"deadline":"YYYY-MM-DD 或空串","email":"","requirements":"100字以内字数/引注/邮件命名要求","target_audience":"研究生可投|在校学生|不限对象|待确认"}
+            学科标签 discipline_tags 必须根据原文从 [宪法行政法, 民商法, 刑法, 诉讼法, 数字法, 经济法, 知识产权, 国际法, 环境资源法, 社会法, 法理法史, 法学综合] 中如实选 1~3 个（无法细分填["法学综合"]，严禁一律填民商法！）。
             规则：未写明截稿日期必须填空串，严禁猜测！未写明身份限制时 target_audience 填 "待确认"。
             原文：
             ${combinedText.take(3500)}
@@ -405,10 +471,15 @@ object WechatCfpParser {
             jsonBody = reqBody.toString(),
             timeoutMs = 30_000
         )
-        return parseAiResponseJson(resp, sourceUrl = sourceUrl, methodNote = "已由 BYOK 大模型解析")
+        return parseAiResponseJson(resp, sourceUrl = sourceUrl, methodNote = "已由 BYOK 大模型解析", fullSourceText = combinedText)
     }
 
-    private fun parseAiResponseJson(respText: String, sourceUrl: String, methodNote: String): ParsedCfpDraft {
+    private fun parseAiResponseJson(
+        respText: String,
+        sourceUrl: String,
+        methodNote: String,
+        fullSourceText: String = ""
+    ): ParsedCfpDraft {
         val content = JsonSyncClient.extractChatCompletionContent(respText)
         val jsonStr = JsonSyncClient.extractJsonObjectText(content)
             ?: throw IllegalStateException("模型未返回有效 JSON：${content.take(100)}")
@@ -417,31 +488,41 @@ object WechatCfpParser {
         fun opt(k: String) = obj.optString(k, "").takeIf { it.isNotEmpty() && it != "null" }.orEmpty().trim()
         val cat = opt("category").let { if (it in listOf("会议", "期刊", "比赛")) it else "会议" }
         val tagsArr = obj.optJSONArray("discipline_tags")
-        val tags = buildList {
+        val rawLlmTags = buildList {
             if (tagsArr != null) {
                 for (i in 0 until tagsArr.length()) {
                     val t = tagsArr.optString(i).trim()
                     if (t.isNotEmpty() && t != "null") add(t)
                 }
             }
-        }.ifEmpty { listOf("法学综合") }.joinToString(",")
+        }
         val rawDl = opt("deadline")
         val dl = if (rawDl.matches(Regex("\\d{4}-\\d{2}-\\d{2}"))) rawDl else ""
 
+        val cleanTitle = CfpAudienceFilter.sanitizeDisplayText(opt("title"))
+        val cleanOrg = CfpAudienceFilter.sanitizeDisplayText(opt("organizer"))
+        val cleanReq = CfpAudienceFilter.sanitizeRequirements(opt("requirements"))
+        val verifiedTags = LawDisciplineClassifier.classify(
+            title = cleanTitle,
+            organizer = cleanOrg,
+            requirements = cleanReq,
+            fullText = fullSourceText,
+            candidateTags = rawLlmTags
+        ).joinToString(",")
         return ParsedCfpDraft(
-            title = opt("title"),
+            title = cleanTitle,
             category = cat,
-            organizer = opt("organizer"),
-            disciplineTags = tags,
+            organizer = cleanOrg,
+            disciplineTags = verifiedTags,
             deadline = dl,
-            email = opt("email"),
-            requirements = opt("requirements"),
+            email = CfpAudienceFilter.sanitizeEmail(opt("email")),
+            requirements = cleanReq,
             sourceUrl = sourceUrl,
             parseMethodNote = methodNote,
             targetAudience = CfpAudienceFilter.inferLabelForManual(
-                title = opt("title"),
-                organizer = opt("organizer"),
-                text = opt("requirements"),
+                title = cleanTitle,
+                organizer = cleanOrg,
+                text = cleanReq,
                 llmAudience = opt("target_audience")
             )
         )

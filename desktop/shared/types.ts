@@ -1,4 +1,4 @@
-export type MainTab = 'LECTURES' | 'CFPS' | 'CHECKIN';
+export type MainTab = 'LECTURES' | 'AFFAIRS' | 'CFPS';
 
 export type ThemeMode = 'system' | 'light' | 'dark';
 
@@ -73,6 +73,7 @@ export interface CfpUserState {
   calendarAdded: boolean;
   lastNotifiedStage: number; // 999 = never, 7, 3, 1
   updatedAt: number;
+  customDisciplineTags?: string;
 }
 
 export interface CfpWithState {
@@ -81,6 +82,73 @@ export interface CfpWithState {
   trackStatus: TrackStatus;
   personalNote: string;
   calendarAdded: boolean;
+  effectiveDisciplineTags: string;
+}
+
+export interface DocumentAttachment {
+  name: string;
+  url: string;
+  ext: string;
+}
+
+export interface CachedNotice {
+  id: string;
+  title: string;
+  publishDate: string;
+  isPinned: boolean;
+  tags: string; // comma separated
+  summary: string;
+  contentHtml: string;
+  attachments: DocumentAttachment[];
+  sourceUrl: string;
+  isExternal: boolean;
+  syncedAt: number;
+}
+
+export interface NoticeUserState {
+  noticeId: string;
+  isRead: boolean;
+  isBookmarked: boolean;
+  isUserPinned: boolean;
+  updatedAt: number;
+}
+
+export interface NoticeWithState {
+  notice: CachedNotice;
+  userState: NoticeUserState | null;
+  isRead: boolean;
+  isBookmarked: boolean;
+  isUserPinned: boolean;
+}
+
+export interface CachedRule {
+  id: string;
+  title: string;
+  publishDate: string;
+  isPinned: boolean;
+  tags: string; // comma separated
+  summary: string;
+  contentHtml: string;
+  attachments: DocumentAttachment[];
+  sourceUrl: string;
+  isExternal: boolean;
+  syncedAt: number;
+}
+
+export interface RuleUserState {
+  ruleId: string;
+  isRead: boolean;
+  isBookmarked: boolean;
+  isUserPinned: boolean;
+  updatedAt: number;
+}
+
+export interface RuleWithState {
+  rule: CachedRule;
+  userState: RuleUserState | null;
+  isRead: boolean;
+  isBookmarked: boolean;
+  isUserPinned: boolean;
 }
 
 export interface AcademicYearGoal {
@@ -225,6 +293,8 @@ export interface AppStateBundle {
   versionName: string;
   lectures: LectureWithState[];
   cfps: CfpWithState[];
+  notices: NoticeWithState[];
+  rules: RuleWithState[];
   goals: AcademicYearGoal[];
   checkins: LectureCheckin[];
   settings: AppSettings;

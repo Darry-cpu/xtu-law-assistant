@@ -103,10 +103,10 @@ import kotlinx.coroutines.launch
 
 /**
  * 4 页沉浸式新手引导动画（全屏平滑呈现，可随时在「设置」中重看）：
- * 第 1 页：湘大法学讲座雷达与日历联动
- * 第 2 页：学年 8 次集章拍照打卡与一键导出材料包
+ * 第 1 页：底部「讲座 / 院务 / 征文」三大频道与湘大讲座雷达
+ * 第 2 页：讲座页右上角进入「学年 8 次集章拍照打卡」与一键导出材料包
  * 第 3 页：全网法学征文追踪 + 微信复制一键录入演示动画
- * 第 4 页：30 秒免费配置元宝搜索 & 智谱 AI 接口手把手指引（支持一键跳转配置页）
+ * 第 4 页：零配置开箱即用 + 进阶专属密钥/室友口令引导
  */
 @Composable
 fun OnboardingOverlay(
@@ -340,7 +340,7 @@ private fun SlideWelcomeLectures() {
         )
         Spacer(Modifier.height(8.dp))
         Text(
-            text = "自动汇总湘潭大学法学学部学术讲座，高清海报随时看，重要场次一键写入手机日历绝不漏听。",
+            text = "底部「讲座 · 院务 · 征文」三大频道，一站聚合湘大法学讲座预告、学院通知公告与离线规章制度。",
             style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             textAlign = TextAlign.Center
@@ -350,7 +350,7 @@ private fun SlideWelcomeLectures() {
 
         GlassCard(cornerRadius = 20.dp, modifier = Modifier.fillMaxWidth()) {
             Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                GuideFeatureLine(Icons.Default.Search, "启动自动同步 · 下拉即刷新", "打开软件自动同步最新讲座，列表轻轻下拉即可 2 秒刷新韶风讲坛")
+                GuideFeatureLine(Icons.Default.Search, "讲座与院务双轨同步", "启动自动同步最新讲座与学院通知，院务页内全量规章制度支持离线检索与附件下载")
                 GuideFeatureLine(Icons.Default.CalendarMonth, "免权限加系统日历", "开讲前由手机原生系统日历准点闹钟提醒，不怕杀后台")
             }
         }
@@ -470,7 +470,7 @@ private fun SlideAcademicCheckin() {
         )
         Spacer(Modifier.height(8.dp))
         Text(
-            text = "支持关联官网讲座或手动补录场外讲座，照片本地自动压缩留证，绝不占用过多空间。",
+            text = "打卡入口就在「讲座」页右上角进度胶囊和每张讲座卡片上，已打卡讲座自动亮起「已参加」徽章。",
             style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             textAlign = TextAlign.Center
@@ -480,7 +480,7 @@ private fun SlideAcademicCheckin() {
 
         GlassCard(cornerRadius = 20.dp, modifier = Modifier.fillMaxWidth()) {
             Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                GuideFeatureLine(Icons.Default.CameraAlt, "拍照或相册补传", "自动校验照片时间与重复，异常仅提示绝不卡死提交")
+                GuideFeatureLine(Icons.Default.CameraAlt, "拍照或相册补传 · 桌面小部件直达", "自动校验照片 EXIF 与重复度，支持手动补录及桌面小部件一键进入集章页")
                 GuideFeatureLine(Icons.Default.FileDownload, "期末一键导出 ZIP", "内含 Excel 汇总表、图文可打印页、JPG 照片及换机备份")
             }
         }
@@ -614,7 +614,7 @@ private fun SlideApiSetupGuide() {
                     Text("不注册、不实名、免填密钥直接用", style = MaterialTheme.typography.titleSmall)
                 }
                 Text(
-                    text = "✓ 自动同步湘大法学官网最新讲座与云端法学征文\n✓ 内置本地离线中文 OCR，免 Key 识别讲座海报与微信征文长图\n✓ 8 次听讲集章拍照打卡、防伪校验与一键导出 ZIP 材料包",
+                    text = "✓ 自动同步湘大法学官网最新讲座、学院通知公告与离线规章制度\n✓ 内置本地离线中文 OCR，免 Key 识别讲座海报与微信征文长图\n✓ 讲座页右上角一键进入 8 次集章打卡，防伪校验并导出 ZIP 证明包",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurface
                 )

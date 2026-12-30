@@ -17,18 +17,22 @@ import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
@@ -48,6 +52,7 @@ import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.ContentPaste
 import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Email
 import androidx.compose.material.icons.filled.ExpandLess
 import androidx.compose.material.icons.filled.ExpandMore
@@ -90,6 +95,7 @@ import com.xtulaw.assistant.data.local.CfpWithState
 import com.xtulaw.assistant.data.local.TrackStatus
 import com.xtulaw.assistant.data.remote.ParsedCfpDraft
 import com.xtulaw.assistant.domain.CfpAudienceFilter
+import com.xtulaw.assistant.domain.LawDisciplineClassifier
 import com.xtulaw.assistant.domain.LawFuzzySearch
 import com.xtulaw.assistant.domain.LectureStatusResolver
 import com.xtulaw.assistant.ui.common.BiliPaiPullToRefreshBox
@@ -97,9 +103,12 @@ import com.xtulaw.assistant.ui.common.GlassCard
 import com.xtulaw.assistant.ui.common.GlassCircleIconButton
 import com.xtulaw.assistant.ui.common.LiquidGlassSurface
 import com.xtulaw.assistant.ui.common.LiquidSegmentedTabs
+import com.xtulaw.assistant.ui.common.LocalIsTabletSheet
 import com.xtulaw.assistant.ui.common.QuickActionCircle
 import com.xtulaw.assistant.ui.common.SoftPillBadge
 import com.xtulaw.assistant.ui.common.SystemIntents
+import com.xtulaw.assistant.ui.common.adaptiveNavigationBarsPadding
+import com.xtulaw.assistant.ui.common.adaptiveStatusBarsPadding
 import com.xtulaw.assistant.ui.common.bounceClickable
 import com.xtulaw.assistant.ui.theme.MintGreen
 import com.xtulaw.assistant.ui.theme.SoftAmber
@@ -163,7 +172,7 @@ fun CfpsScreen(
                     searchQuery,
                     item.cfp.title,
                     item.cfp.organizer,
-                    item.cfp.disciplineTags,
+                    item.effectiveDisciplineTags,
                     item.cfp.category,
                     item.cfp.requirements,
                     item.cfp.targetAudience
@@ -194,20 +203,31 @@ fun CfpsScreen(
             .fillMaxSize()
             .statusBarsPadding()
     ) {
-        // 顶部 BiliPai 风格：液态玻璃设置按钮 + 搜索胶囊 + 添加征文按钮
+        // 顶部 BiliPai 风格：手机端显示设置图标，平板端显示频道标题 + 搜索胶囊 + 录入征文胶囊按钮
+        val horizontalPad = if (isWideScreen) 20.dp else 16.dp
         Row(
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(10.dp),
+            horizontalArrangement = Arrangement.spacedBy(if (isWideScreen) 12.dp else 10.dp),
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 16.dp, vertical = 10.dp)
+                .padding(horizontal = horizontalPad, vertical = if (isWideScreen) 12.dp else 10.dp)
         ) {
-            GlassCircleIconButton(
-                icon = Icons.Outlined.Settings,
-                contentDescription = "设置",
-                onClick = onOpenSettings,
-                size = 40.dp
-            )
+            if (isWideScreen) {
+                Text(
+                    text = "法学征文",
+                    style = MaterialTheme.typography.headlineSmall.copy(fontSize = 21.sp),
+                    fontWeight = FontWeight.Bold,
+                    color = MaterialTheme.colorScheme.onBackground,
+                    maxLines = 1
+                )
+            } else {
+                GlassCircleIconButton(
+                    icon = Icons.Outlined.Settings,
+                    contentDescription = "设置",
+                    onClick = onOpenSettings,
+                    size = 40.dp
+                )
+            }
 
             LiquidGlassSurface(
                 shape = CircleShape,
@@ -263,34 +283,83 @@ fun CfpsScreen(
                 }
             }
 
-            // 醒目清爽的添加征文圆形按钮（下拉列表即可直接触发元宝搜索刷新）
-            Box(
-                contentAlignment = Alignment.Center,
-                modifier = Modifier
-                    .size(40.dp)
-                    .clip(CircleShape)
-                    .background(MaterialTheme.colorScheme.primary)
-                    .bounceClickable(pressedScale = 0.88f, haptic = true) { onOpenManualDialog("") }
-            ) {
-                Icon(Icons.Default.Add, contentDescription = "添加征文", tint = Color.White, modifier = Modifier.size(21.dp))
+            // 添加征文按钮：平板端升级为与「集章/全部已读」等高的胶囊按钮，手机端保持醒目圆形
+            if (isWideScreen) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(5.dp),
+                    modifier = Modifier
+                        .height(42.dp)
+                        .clip(CircleShape)
+                        .background(MaterialTheme.colorScheme.primary)
+                        .bounceClickable(pressedScale = 0.92f, haptic = true) { onOpenManualDialog("") }
+                        .padding(horizontal = 14.dp)
+                ) {
+                    Icon(Icons.Default.Add, contentDescription = "录入征文", tint = Color.White, modifier = Modifier.size(17.dp))
+                    Text(
+                        text = "录入征文",
+                        fontSize = 12.5.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        color = Color.White,
+                        maxLines = 1
+                    )
+                }
+            } else {
+                Box(
+                    contentAlignment = Alignment.Center,
+                    modifier = Modifier
+                        .size(40.dp)
+                        .clip(CircleShape)
+                        .background(MaterialTheme.colorScheme.primary)
+                        .bounceClickable(pressedScale = 0.88f, haptic = true) { onOpenManualDialog("") }
+                ) {
+                    Icon(Icons.Default.Add, contentDescription = "添加征文", tint = Color.White, modifier = Modifier.size(21.dp))
+                }
             }
         }
 
-        // 一行清爽分段胶囊（全部 · 会议 · 期刊 · 比赛 · 我的）
-        Box(
-            contentAlignment = Alignment.Center,
-            modifier = Modifier
-                .fillMaxWidth()
-                .horizontalScroll(rememberScrollState())
-                .padding(horizontal = 16.dp, vertical = 4.dp)
-        ) {
-            LiquidSegmentedTabs(
-                items = CfpSegment.entries,
-                selected = segment,
-                labelOf = { it.label },
-                onSelect = { segment = it },
-                tabMinWidth = 60.dp
-            )
+        // 分段胶囊（全部 · 会议 · 期刊 · 比赛 · 我的）：平板左对齐 + 右侧统计提示
+        if (isWideScreen) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = horizontalPad, vertical = 4.dp)
+            ) {
+                Box(modifier = Modifier.horizontalScroll(rememberScrollState())) {
+                    LiquidSegmentedTabs(
+                        items = CfpSegment.entries,
+                        selected = segment,
+                        labelOf = { it.label },
+                        onSelect = { segment = it },
+                        tabMinWidth = 60.dp
+                    )
+                }
+                Spacer(Modifier.width(12.dp))
+                Text(
+                    text = "征稿中 ${activeList.size} 项",
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1
+                )
+            }
+        } else {
+            Box(
+                contentAlignment = Alignment.Center,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .horizontalScroll(rememberScrollState())
+                    .padding(horizontal = 16.dp, vertical = 4.dp)
+            ) {
+                LiquidSegmentedTabs(
+                    items = CfpSegment.entries,
+                    selected = segment,
+                    labelOf = { it.label },
+                    onSelect = { segment = it },
+                    tabMinWidth = 60.dp
+                )
+            }
         }
 
         if (expandedDiscipline != null && searchQuery.isNotBlank()) {
@@ -349,21 +418,22 @@ fun CfpsScreen(
                     }
                 } else {
                     LazyVerticalGrid(
-                        columns = if (isWideScreen) GridCells.Adaptive(minSize = 350.dp) else GridCells.Fixed(1),
+                        columns = if (isWideScreen) GridCells.Adaptive(minSize = 250.dp) else GridCells.Fixed(1),
                         contentPadding = PaddingValues(
-                            start = 16.dp,
-                            end = 16.dp,
+                            start = horizontalPad,
+                            end = horizontalPad,
                             top = 10.dp,
-                            bottom = if (isWideScreen) 32.dp else 112.dp
+                            bottom = if (isWideScreen) 28.dp else 112.dp
                         ),
-                        horizontalArrangement = Arrangement.spacedBy(12.dp),
-                        verticalArrangement = Arrangement.spacedBy(12.dp),
+                        horizontalArrangement = Arrangement.spacedBy(if (isWideScreen) 14.dp else 12.dp),
+                        verticalArrangement = Arrangement.spacedBy(if (isWideScreen) 14.dp else 12.dp),
                         modifier = Modifier.fillMaxSize()
                     ) {
                         items(activeList, key = { it.first.cfp.id }) { (item, daysLeft) ->
                             CleanCfpCard(
                                 item = item,
                                 daysLeft = daysLeft,
+                                compactGrid = isWideScreen,
                                 onClick = { onOpenDetail(item.cfp.id) },
                                 modifier = Modifier.animateItem()
                             )
@@ -398,6 +468,7 @@ fun CfpsScreen(
                                     CleanCfpCard(
                                         item = item,
                                         daysLeft = daysLeft,
+                                        compactGrid = isWideScreen,
                                         onClick = { onOpenDetail(item.cfp.id) },
                                         modifier = Modifier.animateItem()
                                     )
@@ -423,10 +494,12 @@ fun CfpsScreen(
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun CleanCfpCard(
     item: CfpWithState,
     daysLeft: Long?,
+    compactGrid: Boolean = false,
     onClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -448,27 +521,29 @@ private fun CleanCfpCard(
         onClick = onClick,
         modifier = modifier
             .fillMaxWidth()
+            .then(if (compactGrid) Modifier.heightIn(min = 130.dp) else Modifier)
             .alpha(if (isExpired) 0.56f else 1f)
     ) {
         Row(
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(14.dp),
+            horizontalArrangement = Arrangement.spacedBy(if (compactGrid) 11.dp else 14.dp),
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(14.dp)
+                .align(Alignment.Center)
+                .padding(if (compactGrid) 13.dp else 14.dp)
         ) {
             // 左侧醒目优雅的倒计时块
             Column(
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.Center,
                 modifier = Modifier
-                    .size(width = 64.dp, height = 68.dp)
+                    .size(width = if (compactGrid) 56.dp else 64.dp, height = if (compactGrid) 64.dp else 68.dp)
                     .clip(RoundedCornerShape(14.dp))
                     .background(accentBg)
             ) {
                 Text(
                     text = dayNum,
-                    fontSize = 17.sp,
+                    fontSize = if (compactGrid) 15.sp else 17.sp,
                     fontWeight = FontWeight.Bold,
                     color = accentFg,
                     maxLines = 1
@@ -496,9 +571,10 @@ private fun CleanCfpCard(
                         MaterialTheme.colorScheme.primaryContainer to MaterialTheme.colorScheme.primary
                     else -> MaterialTheme.colorScheme.surfaceVariant to MaterialTheme.colorScheme.onSurfaceVariant
                 }
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalArrangement = Arrangement.spacedBy(4.dp),
+                    modifier = Modifier.fillMaxWidth()
                 ) {
                     SoftPillBadge(
                         text = cfp.category,
@@ -510,16 +586,16 @@ private fun CleanCfpCard(
                         containerColor = audBg,
                         contentColor = audFg
                     )
-                    cfp.tagList.firstOrNull()?.let { tag ->
+                    item.effectiveTagList.firstOrNull()?.let { tag ->
                         Text(
                             text = tag,
                             style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.align(Alignment.CenterVertically)
                         )
                     }
-                    Spacer(Modifier.weight(1f))
                     if (item.trackStatus != TrackStatus.NONE) {
                         SoftPillBadge(
                             text = TrackStatus.labelOf(item.trackStatus),
@@ -531,8 +607,9 @@ private fun CleanCfpCard(
 
                 Text(
                     text = cfp.title,
-                    style = MaterialTheme.typography.titleMedium,
+                    style = if (compactGrid) MaterialTheme.typography.titleSmall.copy(fontSize = 14.5.sp, lineHeight = 20.sp) else MaterialTheme.typography.titleMedium,
                     color = if (isExpired) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.onSurface,
+                    minLines = if (compactGrid) 2 else 1,
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis
                 )
@@ -558,11 +635,13 @@ private data class Quad<A, B, C, D>(val a: A, val b: B, val c: C, val d: D)
  * 沉浸式全屏「征文二级详情页」—— 告别弹框！
  * 渐变倒计时头卡 + 一键切换投稿状态条 + 圆形动作栏 + 投稿要求 + 随手备忘。
  */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun CfpDetailPage(
     item: CfpWithState,
     onBack: () -> Unit,
     onUpdateTrack: (String, String) -> Unit,
+    onUpdateDisciplineTags: (List<String>) -> Unit,
     onCalendarAdded: () -> Unit,
     onDeleteManual: () -> Unit,
     onToast: (String) -> Unit
@@ -574,6 +653,7 @@ fun CfpDetailPage(
     val daysLeft = LectureStatusResolver.daysUntilDeadline(cfp.deadline)
     var note by remember(item.cfp.id, item.personalNote) { mutableStateOf(item.personalNote) }
     var confirmDelete by remember { mutableStateOf(false) }
+    var showEditDiscipline by remember { mutableStateOf(false) }
 
     val heroGradient = when {
         daysLeft != null && daysLeft in 0..7 -> Brush.linearGradient(listOf(Color(0xFFFF5E57), Color(0xFFFF8A65)))
@@ -585,8 +665,8 @@ fun CfpDetailPage(
         modifier = Modifier
             .fillMaxSize()
             .background(MaterialTheme.colorScheme.background)
-            .statusBarsPadding()
-            .navigationBarsPadding()
+            .adaptiveStatusBarsPadding(sheetTopPadding = 8.dp)
+            .adaptiveNavigationBarsPadding(sheetBottomPadding = 8.dp)
     ) {
         // 顶栏
         Row(
@@ -634,10 +714,10 @@ fun CfpDetailPage(
             ) {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     val detailAudience = cfp.targetAudience.ifBlank { CfpAudienceFilter.UNCONFIRMED }
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        modifier = Modifier.horizontalScroll(rememberScrollState())
+                    FlowRow(
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        verticalArrangement = Arrangement.spacedBy(6.dp),
+                        modifier = Modifier.fillMaxWidth()
                     ) {
                         SoftPillBadge(
                             text = cfp.category,
@@ -649,12 +729,24 @@ fun CfpDetailPage(
                             containerColor = Color.White.copy(alpha = 0.28f),
                             contentColor = Color.White
                         )
-                        cfp.tagList.take(3).forEach { tag ->
+                        item.effectiveTagList.take(3).forEach { tag ->
                             SoftPillBadge(
                                 text = tag,
                                 containerColor = Color.White.copy(alpha = 0.18f),
                                 contentColor = Color.White
                             )
+                        }
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(3.dp),
+                            modifier = Modifier
+                                .clip(CircleShape)
+                                .background(Color.White.copy(alpha = 0.22f))
+                                .bounceClickable(haptic = true) { showEditDiscipline = true }
+                                .padding(horizontal = 9.dp, vertical = 4.dp)
+                        ) {
+                            Icon(Icons.Default.Edit, contentDescription = "修改学科", tint = Color.White, modifier = Modifier.size(12.dp))
+                            Text("改学科", style = MaterialTheme.typography.labelSmall, color = Color.White)
                         }
                     }
                     Text(
@@ -740,41 +832,48 @@ fun CfpDetailPage(
                 }
             }
 
-            // 3. BiliPai 风格圆形快捷动作栏
-            Row(
-                horizontalArrangement = Arrangement.SpaceEvenly,
+            // 3. BiliPai 风格圆形快捷动作栏（平板宽浮窗内限宽居中，比例协调）
+            Box(
+                contentAlignment = Alignment.Center,
                 modifier = Modifier.fillMaxWidth()
             ) {
-                if (cfp.email.isNotBlank()) {
-                    QuickActionCircle(
-                        icon = Icons.Default.Email,
-                        label = "复制邮箱",
-                        active = true,
-                        onClick = {
-                            SystemIntents.copyToClipboard(context, "投稿邮箱", cfp.email)
-                            onToast("已复制：${cfp.email}")
-                        }
-                    )
-                }
-                QuickActionCircle(
-                    icon = Icons.Default.CalendarMonth,
-                    label = if (item.calendarAdded) "已加日历" else "日历提醒",
-                    active = item.calendarAdded,
-                    accentColor = MintGreen,
-                    onClick = {
-                        if (SystemIntents.addCfpDeadlineToCalendar(context, cfp)) {
-                            onCalendarAdded()
-                        } else {
-                            onToast("未检测到系统日历")
-                        }
+                Row(
+                    horizontalArrangement = Arrangement.SpaceEvenly,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .widthIn(max = 420.dp)
+                ) {
+                    if (cfp.email.isNotBlank()) {
+                        QuickActionCircle(
+                            icon = Icons.Default.Email,
+                            label = "复制邮箱",
+                            active = true,
+                            onClick = {
+                                SystemIntents.copyToClipboard(context, "投稿邮箱", cfp.email)
+                                onToast("已复制：${cfp.email}")
+                            }
+                        )
                     }
-                )
-                if (cfp.sourceUrl.isNotBlank()) {
                     QuickActionCircle(
-                        icon = Icons.Default.OpenInBrowser,
-                        label = "查看原文",
-                        onClick = { SystemIntents.openUrl(context, cfp.sourceUrl) }
+                        icon = Icons.Default.CalendarMonth,
+                        label = if (item.calendarAdded) "已加日历" else "日历提醒",
+                        active = item.calendarAdded,
+                        accentColor = MintGreen,
+                        onClick = {
+                            if (SystemIntents.addCfpDeadlineToCalendar(context, cfp)) {
+                                onCalendarAdded()
+                            } else {
+                                onToast("未检测到系统日历")
+                            }
+                        }
                     )
+                    if (cfp.sourceUrl.isNotBlank()) {
+                        QuickActionCircle(
+                            icon = Icons.Default.OpenInBrowser,
+                            label = "查看原文",
+                            onClick = { SystemIntents.openUrl(context, cfp.sourceUrl) }
+                        )
+                    }
                 }
             }
 
@@ -803,6 +902,40 @@ fun CfpDetailPage(
                             containerColor = detailAudBg,
                             contentColor = detailAudFg
                         )
+                    }
+                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Text("学科方向", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Row(
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            modifier = Modifier
+                                .weight(1f)
+                                .horizontalScroll(rememberScrollState())
+                        ) {
+                            item.effectiveTagList.ifEmpty { listOf("法学综合") }.forEach { tag ->
+                                SoftPillBadge(
+                                    text = tag,
+                                    containerColor = MaterialTheme.colorScheme.primaryContainer,
+                                    contentColor = MaterialTheme.colorScheme.primary
+                                )
+                            }
+                        }
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(3.dp),
+                            modifier = Modifier
+                                .clip(CircleShape)
+                                .background(MaterialTheme.colorScheme.surfaceVariant)
+                                .bounceClickable(haptic = true) { showEditDiscipline = true }
+                                .padding(horizontal = 10.dp, vertical = 5.dp)
+                        ) {
+                            Icon(Icons.Default.Edit, contentDescription = "修改学科", tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(13.dp))
+                            Text("修改", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
+                        }
                     }
                     HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
                     if (cfp.organizer.isNotBlank()) {
@@ -886,6 +1019,17 @@ fun CfpDetailPage(
 
             Spacer(Modifier.height(16.dp))
         }
+    }
+
+    if (showEditDiscipline) {
+        EditDisciplineBottomSheet(
+            initialTags = item.effectiveTagList,
+            onDismiss = { showEditDiscipline = false },
+            onSave = { tags ->
+                showEditDiscipline = false
+                onUpdateDisciplineTags(tags)
+            }
+        )
     }
 
     if (confirmDelete) {
@@ -1125,6 +1269,45 @@ private fun AddCfpBottomSheet(
                 onSelect = { draft = draft.copy(category = it) }
             )
 
+            // 学科方向直选条（自动识别后可直接一键点选纠正，最多 3 个）
+            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                val selectedTags = LawDisciplineClassifier.parseTagList(draft.disciplineTags)
+                Text(
+                    text = "学科方向（可多选，最多 3 个 · 当前：${selectedTags.ifEmpty { listOf("法学综合") }.joinToString(" / ")}）",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .horizontalScroll(rememberScrollState())
+                ) {
+                    LawDisciplineClassifier.STANDARD_DISCIPLINES.forEach { tag ->
+                        val active = tag in selectedTags
+                        Box(
+                            modifier = Modifier
+                                .clip(CircleShape)
+                                .background(
+                                    if (active) MaterialTheme.colorScheme.primary
+                                    else MaterialTheme.colorScheme.surfaceVariant
+                                )
+                                .bounceClickable(pressedScale = 0.92f, haptic = true) {
+                                    val next = toggleDisciplineSelection(selectedTags, tag)
+                                    draft = draft.copy(disciplineTags = next.joinToString(","))
+                                }
+                                .padding(horizontal = 11.dp, vertical = 6.dp)
+                        ) {
+                            Text(
+                                text = tag,
+                                style = MaterialTheme.typography.labelSmall,
+                                color = if (active) Color.White else MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                    }
+                }
+            }
+
             TextButton(onClick = { showMoreFields = !showMoreFields }) {
                 Text(if (showMoreFields) "收起更多信息" else "补充主办方、标签或链接（选填）")
                 Icon(if (showMoreFields) Icons.Default.ExpandLess else Icons.Default.ExpandMore, null)
@@ -1178,6 +1361,127 @@ private fun AddCfpBottomSheet(
                     .height(48.dp)
             ) {
                 Text(if (saving) "正在保存…" else "保存到我的征文", style = MaterialTheme.typography.labelLarge)
+            }
+        }
+    }
+}
+
+private fun toggleDisciplineSelection(current: List<String>, clicked: String): List<String> {
+    if (clicked == "法学综合") return listOf("法学综合")
+    val withoutGeneral = current.filter { it != "法学综合" }.toMutableList()
+    if (clicked in withoutGeneral) {
+        withoutGeneral.remove(clicked)
+    } else if (withoutGeneral.size < 3) {
+        withoutGeneral.add(clicked)
+    } else {
+        withoutGeneral.removeAt(0)
+        withoutGeneral.add(clicked)
+    }
+    return withoutGeneral.ifEmpty { listOf("法学综合") }
+}
+
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
+@Composable
+private fun EditDisciplineBottomSheet(
+    initialTags: List<String>,
+    onDismiss: () -> Unit,
+    onSave: (List<String>) -> Unit
+) {
+    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    var selected by remember(initialTags) {
+        mutableStateOf(initialTags.filter { it.isNotBlank() }.ifEmpty { listOf("法学综合") })
+    }
+    var customInput by remember { mutableStateOf("") }
+
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        sheetState = sheetState,
+        shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
+        containerColor = MaterialTheme.colorScheme.surface
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .imePadding()
+                .padding(horizontal = 20.dp)
+                .padding(bottom = 28.dp),
+            verticalArrangement = Arrangement.spacedBy(14.dp)
+        ) {
+            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Text("修改征文学科方向", style = MaterialTheme.typography.titleLarge)
+                Text(
+                    text = "最多选择 3 个标签，保存后永久生效，云端同步刷新不会覆盖你的修改。",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+
+            FlowRow(
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                LawDisciplineClassifier.STANDARD_DISCIPLINES.forEach { tag ->
+                    val active = tag in selected
+                    Box(
+                        modifier = Modifier
+                            .clip(CircleShape)
+                            .background(
+                                if (active) MaterialTheme.colorScheme.primary
+                                else MaterialTheme.colorScheme.surfaceVariant
+                            )
+                            .bounceClickable(pressedScale = 0.92f, haptic = true) {
+                                selected = toggleDisciplineSelection(selected, tag)
+                            }
+                            .padding(horizontal = 13.dp, vertical = 8.dp)
+                    ) {
+                        Text(
+                            text = tag,
+                            style = MaterialTheme.typography.labelLarge,
+                            color = if (active) Color.White else MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                }
+            }
+
+            OutlinedTextField(
+                value = customInput,
+                onValueChange = { customInput = it },
+                label = { Text("补充自定义细分学科（选填，如 财税法）") },
+                singleLine = true,
+                shape = RoundedCornerShape(14.dp),
+                modifier = Modifier.fillMaxWidth()
+            )
+
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
+                OutlinedButton(
+                    onClick = onDismiss,
+                    shape = CircleShape,
+                    modifier = Modifier
+                        .weight(1f)
+                        .height(46.dp)
+                ) {
+                    Text("取消")
+                }
+                Button(
+                    onClick = {
+                        val customList = LawDisciplineClassifier.parseTagList(customInput)
+                        val merged = if (customList.isNotEmpty()) {
+                            (selected.filter { it != "法学综合" } + customList).distinct().take(3)
+                        } else {
+                            selected
+                        }
+                        onSave(merged.ifEmpty { listOf("法学综合") })
+                    },
+                    shape = CircleShape,
+                    modifier = Modifier
+                        .weight(1.4f)
+                        .height(46.dp)
+                ) {
+                    Icon(Icons.Default.Check, null, Modifier.size(16.dp))
+                    Spacer(Modifier.width(6.dp))
+                    Text("保存学科标签")
+                }
             }
         }
     }

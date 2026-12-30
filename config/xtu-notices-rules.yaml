@@ -1,0 +1,24 @@
+# 湘潭大学法学学部「通知公告」与「规章制度」博达站群抓取配置
+school:
+  base_url: https://fxxb.xtu.edu.cn
+  fallback_base_url: https://law.xtu.edu.cn
+  request_delay_ms: 350
+  timeout_ms: 15000
+  user_agent: "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36"
+
+notices:
+  # 通知公告（共约 31 页，高频更新 -> 每次增量抓取前 3 页，置顶旧日期绝不中止翻页）
+  list_url: https://fxxb.xtu.edu.cn/tzgg.htm
+  max_pages: 3
+  output_file: data/notices.json
+
+rules:
+  # 规章制度（共约 6 页 ~60 篇，低频工具书 -> 首次全量抓取全部 6 页，后续增量检查第 1 页）
+  list_url: https://fxxb.xtu.edu.cn/gzzd.htm
+  full_max_pages: 10
+  incremental_max_pages: 1
+  min_full_count: 45
+  output_file: data/rules.json
+
+output:
+  android_assets_dir: android/app/src/main/assets/data

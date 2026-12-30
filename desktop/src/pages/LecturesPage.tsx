@@ -4,6 +4,7 @@ import {
   Bookmark,
   Calendar,
   Camera,
+  CheckCircle2,
   Copy,
   ExternalLink,
   MapPin,
@@ -31,7 +32,12 @@ interface LecturesPageProps {
   lastRefreshSucceeded: boolean;
   hasByokKey: boolean;
   isBusy: boolean;
+  checkinCompletedCount: number;
+  checkinTargetCount: number;
+  checkedInLectureIds: Set<string>;
+  checkedInTitles: Set<string>;
   onOpenSettings: () => void;
+  onOpenCheckinPage: () => void;
   onRefresh: () => void;
   onToggleInterested: (id: string) => void;
   onParsePoster: (id: string) => void;
@@ -46,7 +52,12 @@ export const LecturesPage: React.FC<LecturesPageProps> = ({
   lastRefreshSucceeded,
   hasByokKey,
   isBusy,
+  checkinCompletedCount,
+  checkinTargetCount,
+  checkedInLectureIds,
+  checkedInTitles,
   onOpenSettings,
+  onOpenCheckinPage,
   onRefresh,
   onToggleInterested,
   onParsePoster,
@@ -158,6 +169,30 @@ export const LecturesPage: React.FC<LecturesPageProps> = ({
         </div>
 
         <button
+          className="liquid-glass bounce-btn"
+          title="打开本学年听讲集章打卡与材料包归档"
+          onClick={onOpenCheckinPage}
+          style={{
+            height: 40,
+            padding: '0 14px',
+            borderRadius: 999,
+            display: 'inline-flex',
+            alignItems: 'center',
+            gap: 6,
+            fontSize: 12.5,
+            fontWeight: 700,
+            color:
+              checkinCompletedCount >= checkinTargetCount ? 'var(--mint-text)' : 'var(--brand-primary)',
+            flexShrink: 0,
+          }}
+        >
+          <Camera size={15} />
+          <span>
+            {checkinCompletedCount}/{checkinTargetCount} 集章
+          </span>
+        </button>
+
+        <button
           className="glass-circle-btn"
           title="同步湘大官网最新讲座（也可在列表顶部下拉/滚轮上拉刷新）"
           onClick={onRefresh}
@@ -259,6 +294,8 @@ export const LecturesPage: React.FC<LecturesPageProps> = ({
             {items.map(({ item, status }) => {
               const l = item.lecture;
               const isEnded = status === 'ENDED';
+              const isCheckedIn =
+                checkedInLectureIds.has(l.id) || checkedInTitles.has(l.title.trim().toLowerCase());
               const pillTone =
                 status === 'ONGOING'
                   ? 'green'
@@ -400,14 +437,15 @@ export const LecturesPage: React.FC<LecturesPageProps> = ({
                         {[l.speaker, l.location || lectureCountdownText(l.eventTime, status)].filter(Boolean).join(' · ')}
                       </span>
                       <button
-                        className="soft-pill muted bounce-btn"
+                        className={`soft-pill bounce-btn ${isCheckedIn ? 'green' : 'muted'}`}
                         style={{ border: 'none', cursor: 'pointer', padding: '5px 11px' }}
                         onClick={(e) => {
                           e.stopPropagation();
                           onQuickCheckin(item);
                         }}
                       >
-                        <Camera size={13} /> {isEnded ? '补打卡' : '去打卡'}
+                        {isCheckedIn ? <CheckCircle2 size={13} /> : <Camera size={13} />}{' '}
+                        {isCheckedIn ? '已参加' : isEnded ? '补打卡' : '去打卡'}
                       </button>
                     </div>
                   </div>

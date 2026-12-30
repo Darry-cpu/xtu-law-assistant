@@ -14,7 +14,19 @@ import {
   sanitizeApiKey,
 } from '../dist-electron/shared/apiConfigShareCodec.js';
 import { expandedDisciplineLabel, matchLawFuzzyScore } from '../dist-electron/shared/lawFuzzySearch.js';
-import { evaluateCfpAudience } from '../dist-electron/shared/cfpAudienceFilter.js';
+import {
+  dedupeCachedCfps,
+  evaluateCfpAudience,
+  sanitizeDisplayText,
+  sanitizeRequirements,
+} from '../dist-electron/shared/cfpAudienceFilter.js';
+import { classifyLawDisciplines } from '../dist-electron/shared/lawDisciplineClassifier.js';
+import {
+  parseNoticesJsonPayload,
+  parseRulesJsonPayload,
+  tagNoticeByTitle,
+  tagRuleByTitle,
+} from '../dist-electron/electron/store.js';
 import { daysUntilDeadline, resolveLectureStatus } from '../dist-electron/shared/lectureStatus.js';
 import { extractDeadlineIso, looksLikeCfpClipboard, parseOfflineCfpRegex } from '../dist-electron/electron/cfpParser.js';
 import { extractLectureScheduleFromOcrText, normalizeWinRtChineseOcrText } from '../dist-electron/electron/ocr.js';
@@ -93,7 +105,7 @@ test('ApiConfigShareCodec: Android v1.3 XTULAW_CFG_V1 interoperability & clipboa
     byokApiKey: '',
   });
   assert.equal(c2?.kind, 'zhipuKey');
-  const c3 = detectClipboardCandidate('d84bf29b80c464f2f1662237b9604abcd', {
+  const c3 = detectClipboardCandidate('a0b1c2d3e4f5a0b1c2d3e4f5a0b1c2d3', {
     yuanbaoApiKey: '',
     byokApiKey: '',
   });
@@ -245,4 +257,203 @@ test('CfpAudienceFilter (desktop): enforces master/student/open rules consistent
   const openDefault = evaluateCfpAudience({ title: '《法学》2027重点选题征稿', requirements: '1.5万字以上' });
   assert.equal(openDefault.eligible, true);
   assert.equal(openDefault.targetAudience, '待确认');
+
+  // 地域与纯法学学科硬约束
+  assert.equal(
+    evaluateCfpAudience({
+      title: '香港大学法律学院商事仲裁征文启事',
+      organizer: '香港大学法律学院',
+      requirements: '面向法学硕博研究生',
+      sourceUrl: 'https://www.law.hku.hk/cfp',
+    }).eligible,
+    true
+  );
+  assert.equal(
+    evaluateCfpAudience({
+      title: '澳门大学法学院跨境数据法治研讨会征文',
+      organizer: '澳门大学法学院',
+      sourceUrl: 'https://fll.um.edu.mo/cfp',
+    }).eligible,
+    true
+  );
+  assert.equal(
+    evaluateCfpAudience({
+      title: '2027法律研討會徵稿',
+      sourceUrl: 'https://researcher.tw/cfp',
+    }).excludeKind,
+    'region'
+  );
+  assert.equal(
+    evaluateCfpAudience({
+      title: 'Call for Papers: UCL Journal of Law and Jurisprudence',
+      organizer: 'UCL',
+      sourceUrl: 'https://advocatecouncilofindia.org/ucl',
+    }).excludeKind,
+    'region'
+  );
+  assert.equal(
+    evaluateCfpAudience({
+      title: '改革开放以来的理论创新与实践经验总结',
+      organizer: '《管理世界》编委会、北京大学光华管理学院',
+      sourceUrl: 'http://www.mwm.net.cn/web/xq',
+    }).excludeKind,
+    'discipline'
+  );
+  assert.equal(
+    evaluateCfpAudience({
+      title: '第十六届中国地方志学术年会征文通知',
+      organizer: '中国地方志学会',
+      sourceUrl: 'https://www.cssn.cn/zjzg/1.shtml',
+    }).excludeKind,
+    'discipline'
+  );
+  assert.equal(
+    evaluateCfpAudience({
+      title: '“社文杯”粤港澳大湾区大学生(人文社科)学术征文比赛',
+      organizer: '香港法治发展交流协会、《大湾区社科前沿》编辑部',
+      sourceUrl: 'https://seiguan.com/callfs/8137.html',
+    }).excludeKind,
+    'discipline'
+  );
+
+  // 开放范围、地方律协与跨源语义去重
+  assert.equal(
+    evaluateCfpAudience({
+      title: '郑州大学关于组织参加大学生水利普法创意大赛的通知',
+      organizer: '共青团郑州大学委员会',
+      requirements: '面向全日制在校硕士研究生',
+      sourceUrl: 'https://www5.zzu.edu.cn/tuan/info/1022/21457.htm',
+    }).excludeKind,
+    'scope'
+  );
+  assert.equal(
+    evaluateCfpAudience({
+      title: '【刑诉专委】关于开展“刑事诉讼法修改草案专题交流会”主题征文及案例征集的通知',
+      organizer: '成都市律师协会',
+      requirements: '围绕刑事诉讼法修改草案提交主题征文',
+      sourceUrl: 'https://www.cdlawyers.org.cn/1',
+    }).excludeKind,
+    'audience'
+  );
+
+  const deduped = dedupeCachedCfps([
+    {
+      id: 'cfp_dup_news',
+      title: '关于开展第十五届全国大学生版权征文活动的通知',
+      category: '比赛',
+      organizer: '国家版权局',
+      disciplineTags: '知识产权',
+      deadline: '2027-03-15',
+      email: '',
+      requirements: '全国大学生版权征文',
+      sourceUrl: 'https://news.sohu.com/a/1',
+      publishDate: '2026-12-20',
+      isManualWechat: false,
+      syncedAt: 1,
+      targetAudience: '待确认',
+    },
+    {
+      id: 'cfp_copyright_15',
+      title: '第十五届全国大学生版权征文活动',
+      category: '比赛',
+      organizer: '国家版权局指导、中国版权协会主办',
+      disciplineTags: '知识产权',
+      deadline: '2027-03-15',
+      email: 'zhengwen@csccn.org.cn',
+      requirements: '面向全国高校本硕博在校生',
+      sourceUrl: 'https://www.ncac.gov.cn/',
+      publishDate: '2026-12-15',
+      isManualWechat: false,
+      syncedAt: 1,
+      targetAudience: '研究生可投',
+    },
+  ]);
+  assert.equal(deduped.length, 1);
+  assert.equal(deduped[0].id, 'cfp_copyright_15');
+
+  // 字段净化：去除 Markdown 星号、截断日期及提示词占位符
+  assert.equal(sanitizeDisplayText('**江苏省法学会   (2026-12'), '江苏省法学会');
+  assert.equal(sanitizeRequirements('100字以内字数/引注/邮件命名要求'), '');
+  assert.equal(sanitizeRequirements('投稿要求**'), '');
+});
+
+test('Desktop Notices & Rules parsing: tags, attachments & URL scheme safety', () => {
+  assert.deepEqual(tagNoticeByTitle('法学学部2027年硕士研究生招生综合成绩公示'), ['招生', '公示']);
+  assert.deepEqual(tagRuleByTitle('法学一级学科硕士学位授予标准'), ['硕士', '学位授予']);
+
+  const notices = parseNoticesJsonPayload(
+    JSON.stringify({
+      items: [
+        {
+          id: 'xtu_notice_8338',
+          title: '博士生招生考核成绩公示',
+          publish_date: '2026-12-28',
+          is_pinned: true,
+          tags: [],
+          summary: '考核成绩如下',
+          content_html: '<p>正文</p>',
+          attachments: [
+            { name: '成绩表.xlsx', url: 'https://fxxb.xtu.edu.cn/a.xlsx', ext: 'xlsx' },
+            { name: '恶意链接', url: 'javascript:alert(1)', ext: 'pdf' },
+          ],
+          source_url: 'https://fxxb.xtu.edu.cn/info/1091/8338.htm',
+          is_external: false,
+        },
+      ],
+    })
+  );
+  assert.equal(notices.length, 1);
+  assert.equal(notices[0].attachments.length, 1); // javascript: attachment stripped!
+  assert.equal(notices[0].attachments[0].ext, 'xlsx');
+  assert.match(notices[0].tags, /招生/);
+  assert.match(notices[0].tags, /公示/);
+
+  const rules = parseRulesJsonPayload(
+    JSON.stringify({
+      items: [
+        {
+          id: 'xtu_rule_8059',
+          title: '湘潭大学法学学部本科毕业论文管理手册',
+          publish_date: '2026-10-27',
+          is_pinned: false,
+          tags: [],
+          summary: '论文规范',
+          content_html: '<p>正文</p>',
+          attachments: [{ name: '模板.zip', url: 'https://fxxb.xtu.edu.cn/t.zip', ext: 'zip' }],
+          source_url: 'https://fxxb.xtu.edu.cn/info/1121/8059.htm',
+          is_external: false,
+        },
+      ],
+    })
+  );
+  assert.equal(rules.length, 1);
+  assert.match(rules[0].tags, /本科生/);
+  assert.match(rules[0].tags, /毕业论文/);
+});
+
+test('LawDisciplineClassifier (desktop): fixes hallucinated 民商法 and classifies accurately', () => {
+  assert.deepEqual(
+    classifyLawDisciplines({
+      title: '安徽省法学会行政法学研究会2027年学术年会征文通知',
+      organizer: '安徽省法学会行政法学研究会',
+      candidateTags: ['民商法'],
+    }),
+    ['宪法行政法']
+  );
+  assert.deepEqual(
+    classifyLawDisciplines({
+      title: '长江保护法治研究投稿指南',
+      organizer: '长江保护法治研究编辑部',
+      candidateTags: ['民商法'],
+    }),
+    ['环境资源法']
+  );
+  assert.deepEqual(
+    classifyLawDisciplines({
+      title: '《法眼》征稿启事',
+      organizer: '新法治报评论专栏',
+      candidateTags: ['民商法'],
+    }),
+    ['法学综合']
+  );
 });
