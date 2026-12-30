@@ -291,3 +291,55 @@ data class RuleWithState(
     val isBookmarked: Boolean get() = userState?.isBookmarked == true
     val isUserPinned: Boolean get() = userState?.isUserPinned == true
 }
+
+/**
+ * 11. 远端同步的「每日核心法学论文」缓存表（仅存纯题录与摘要字段，不含任何外部 URL，与用户状态表物理分离）
+ */
+@Entity(tableName = "cached_daily_papers")
+data class CachedDailyPaperEntity(
+    @PrimaryKey val id: String,
+    val pushDate: String,         // "YYYY-MM-DD"
+    val title: String,
+    val authors: String,          // 顿号/逗号分隔作者名单
+    val journal: String,          // 白名单标准刊名
+    val publishYear: Int,
+    val issue: String,
+    val abstractText: String,
+    val keywords: String,         // 逗号分隔关键词
+    val disciplineTags: String,   // 逗号分隔 12 学科标签
+    val syncedAt: Long
+) {
+    val authorList: List<String>
+        get() = authors.split(",", "、", "，").map { it.trim() }.filter { it.isNotEmpty() }
+
+    val keywordList: List<String>
+        get() = keywords.split(",", "、", "，", ";", "；").map { it.trim() }.filter { it.isNotEmpty() }
+
+    val tagList: List<String>
+        get() = disciplineTags.split(",", "、", "，").map { it.trim() }.filter { it.isNotEmpty() }
+}
+
+/**
+ * 12. 每日核心论文本地用户状态表（记录已读、收藏与个人阅读笔记，远端同步绝不覆盖）
+ */
+@Entity(tableName = "paper_user_state")
+data class PaperUserStateEntity(
+    @PrimaryKey val paperId: String,
+    val isRead: Boolean = false,
+    val isBookmarked: Boolean = false,
+    val personalNote: String = "",
+    val updatedAt: Long = System.currentTimeMillis()
+)
+
+data class DailyPaperWithState(
+    @Embedded val paper: CachedDailyPaperEntity,
+    @Relation(
+        parentColumn = "id",
+        entityColumn = "paperId"
+    )
+    val userState: PaperUserStateEntity?
+) {
+    val isRead: Boolean get() = userState?.isRead == true
+    val isBookmarked: Boolean get() = userState?.isBookmarked == true
+    val personalNote: String get() = userState?.personalNote.orEmpty()
+}

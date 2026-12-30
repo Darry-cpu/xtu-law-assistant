@@ -76,12 +76,30 @@ jobs:
             echo "非征文检索时段（UTC $HOUR_UTC），跳过元宝搜索以节约免费额度"
           fi
 
+      - name: 同步每日核心法学论文（早 08:00 每日 1 次，未配置密钥优雅跳过）
+        continue-on-error: true
+        env:
+          PKULAW_MCP_AUTHORIZATION: ${{ secrets.PKULAW_MCP_AUTHORIZATION }}
+        run: |
+          if [ -z "$PKULAW_MCP_AUTHORIZATION" ]; then
+            echo "未配置 PKULAW_MCP_AUTHORIZATION，跳过每日核心论文同步"
+            exit 0
+          fi
+          HOUR_UTC=$(date -u +%H)
+          if [ "${{ github.event_name }}" = "workflow_dispatch" ] || [ "$HOUR_UTC" = "00" ] || [ "$HOUR_UTC" = "01" ]; then
+            npm run xtu:papers
+          else
+            echo "非每日核心论文推送时段（UTC $HOUR_UTC），跳过"
+          fi
+
       - name: 提交增量更新后的静态 JSON
         run: |
           git config user.name "xtu-law-bot"
           git config user.email "xtu-law-bot@users.noreply.github.com"
           git add data/lectures.json data/cfps.json data/notices.json data/rules.json data/ocr-cache.json
           [ -f data/cfp-audit-cache.json ] && git add data/cfp-audit-cache.json || true
+          [ -f data/daily-papers.json ] && git add data/daily-papers.json || true
+          [ -f data/pushed-papers-history.json ] && git add data/pushed-papers-history.json || true
           if git diff --cached --quiet; then
             echo "数据无变化，跳过提交"
             exit 0

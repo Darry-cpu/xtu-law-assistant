@@ -512,4 +512,58 @@ class ParsersAndArchiveTest {
             )
         )
     }
+
+    @Test
+    fun parseDailyPapersJsonAndMigration5To6AreValid() {
+        val sampleJson = """
+            {
+              "updated_at": "2026-12-30T00:00:00Z",
+              "total_days": 1,
+              "items": [
+                {
+                  "id": "paper_abc123",
+                  "push_date": "2026-12-30",
+                  "title": "中国犯罪参与体系单一制的规范属性论证成",
+                  "authors": ["黄明儒"],
+                  "journal": "中国法学",
+                  "publish_year": 2026,
+                  "issue": "第5期",
+                  "abstract": "围绕刑法规范属性与二元形式单一正犯体系展开论证。",
+                  "keywords": ["犯罪参与体系", "刑法规范属性"],
+                  "discipline_tags": ["刑法"]
+                },
+                {
+                  "id": "paper_def456",
+                  "push_date": "2026-12-30",
+                  "title": "行政协议司法审查标准的类型化重构",
+                  "authors": ["张三", "李四"],
+                  "journal": "行政法学研究",
+                  "publish_year": 2025,
+                  "issue": "第3期",
+                  "abstract": "探讨行政诉讼中行政协议的合法性与合约性审查。",
+                  "keywords": ["行政协议", "行政诉讼"]
+                }
+              ]
+            }
+        """.trimIndent()
+
+        val parsed = JsonSyncClient.parseDailyPapersJson(sampleJson, "测试快照")
+        assertEquals(2, parsed.items.size)
+        val first = parsed.items[0]
+        assertEquals("paper_abc123", first.id)
+        assertEquals("2026-12-30", first.pushDate)
+        assertEquals(listOf("黄明儒"), first.authorList)
+        assertEquals("中国法学", first.journal)
+        assertEquals(2026, first.publishYear)
+        assertEquals("第5期", first.issue)
+        assertEquals(listOf("犯罪参与体系", "刑法规范属性"), first.keywordList)
+        assertEquals(listOf("刑法"), first.tagList)
+
+        val second = parsed.items[1]
+        assertEquals(listOf("张三", "李四"), second.authorList)
+        assertTrue(second.tagList.contains("宪法行政法"))
+
+        assertEquals(5, com.xtulaw.assistant.data.local.AppDatabase.MIGRATION_5_6.startVersion)
+        assertEquals(6, com.xtulaw.assistant.data.local.AppDatabase.MIGRATION_5_6.endVersion)
+    }
 }

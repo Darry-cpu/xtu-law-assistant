@@ -11,16 +11,19 @@ import com.xtulaw.assistant.data.local.AcademicYearGoalEntity
 import com.xtulaw.assistant.data.local.AppDatabase
 import com.xtulaw.assistant.data.local.AppSettings
 import com.xtulaw.assistant.data.local.CachedCfpEntity
+import com.xtulaw.assistant.data.local.CachedDailyPaperEntity
 import com.xtulaw.assistant.data.local.CachedLectureEntity
 import com.xtulaw.assistant.data.local.CachedNoticeEntity
 import com.xtulaw.assistant.data.local.CachedRuleEntity
 import com.xtulaw.assistant.data.local.CfpUserStateEntity
 import com.xtulaw.assistant.data.local.CfpWithState
+import com.xtulaw.assistant.data.local.DailyPaperWithState
 import com.xtulaw.assistant.data.local.LectureCheckinEntity
 import com.xtulaw.assistant.data.local.LectureUserStateEntity
 import com.xtulaw.assistant.data.local.LectureWithState
 import com.xtulaw.assistant.data.local.NoticeUserStateEntity
 import com.xtulaw.assistant.data.local.NoticeWithState
+import com.xtulaw.assistant.data.local.PaperUserStateEntity
 import com.xtulaw.assistant.data.local.RuleUserStateEntity
 import com.xtulaw.assistant.data.local.RuleWithState
 import com.xtulaw.assistant.data.local.SecureSettingsStore
@@ -61,11 +64,13 @@ class XtuLawRepository(
     private val checkinDao = db.checkinDao()
     private val noticeDao = db.noticeDao()
     private val ruleDao = db.ruleDao()
+    private val dailyPaperDao = db.dailyPaperDao()
 
     val lecturesFlow: Flow<List<LectureWithState>> = lectureDao.observeAllWithState()
     val cfpsFlow: Flow<List<CfpWithState>> = cfpDao.observeAllWithState()
     val noticesFlow: Flow<List<NoticeWithState>> = noticeDao.observeAllWithState()
     val rulesFlow: Flow<List<RuleWithState>> = ruleDao.observeAllWithState()
+    val dailyPapersFlow: Flow<List<DailyPaperWithState>> = dailyPaperDao.observeAllWithState()
     val goalsFlow: Flow<List<AcademicYearGoalEntity>> = checkinDao.observeAllGoals()
     val allCheckinsFlow: Flow<List<LectureCheckinEntity>> = checkinDao.observeAll()
     val settingsFlow: Flow<AppSettings> = settingsStore.settingsFlow
@@ -104,6 +109,12 @@ class XtuLawRepository(
                 if (seeded.items.isNotEmpty()) ruleDao.upsertAll(seeded.items)
             }
         }
+        if (dailyPaperDao.count() == 0) {
+            runCatching {
+                val seeded = JsonSyncClient.loadBundledDailyPapers(context)
+                if (seeded.items.isNotEmpty()) dailyPaperDao.upsertAll(seeded.items)
+            }
+        }
         val currentYear = AcademicYearRule.defaultYearForDate()
         if (checkinDao.getGoal(currentYear.yearCode) == null) {
             val target = settingsStore.currentSettings().defaultTargetCount
@@ -130,6 +141,7 @@ class XtuLawRepository(
         var cfpCount = 0
         var noticeCount = 0
         var ruleCount = 0
+        var paperCount = 0
         val sources = mutableListOf<String>()
 
         suspend fun pullFromMirrors() = withTimeoutOrNull(12_000L) {
@@ -146,6 +158,9 @@ class XtuLawRepository(
                 }
                 val ruleDeferred = async {
                     runCatching { JsonSyncClient.fetchRulesFromMirrors(settings.dataRepoSlug) }.getOrNull()
+                }
+                val paperDeferred = async {
+                    runCatching { JsonSyncClient.fetchDailyPapersFromMirrors(settings.dataRepoSlug) }.getOrNull()
                 }
                 lecDeferred.await()?.let { res ->
                     mergeLecturesProtectingParsedSchedule(res.items)
@@ -164,6 +179,12 @@ class XtuLawRepository(
                 ruleDeferred.await()?.let { res ->
                     mergeRulesProtectingContent(res.items)
                     ruleCount = res.items.size
+                }
+                paperDeferred.await()?.let { res ->
+                    dailyPaperDao.upsertAll(res.items)
+                    val cutoff = LocalDate.now().minusDays(30).toString()
+                    dailyPaperDao.pruneExpiredUnbookmarked(cutoff)
+                    paperCount = res.items.size
                 }
             }
         }
@@ -229,7 +250,7 @@ class XtuLawRepository(
             }
         }
 
-        val summary = if (lectureCount > 0 || cfpCount > 0 || noticeCount > 0 || ruleCount > 0) {
+        val summary = if (lectureCount > 0 || cfpCount > 0 || noticeCount > 0 || ruleCount > 0 || paperCount > 0) {
             val label = sources.firstOrNull() ?: "湘大官网直连"
             settingsStore.recordSyncResult(label)
             WidgetUpdater.requestRefreshAsync(context)
@@ -238,6 +259,7 @@ class XtuLawRepository(
                 if (cfpCount > 0) append("、$cfpCount 条征文")
                 if (noticeCount > 0) append("、$noticeCount 条公告")
                 if (ruleCount > 0) append("、$ruleCount 项制度")
+                if (paperCount > 0) append("、$paperCount 篇论文")
             }
         } else {
             "当前网络受限或镜像未配置，继续展示本地离线数据"
@@ -805,5 +827,36 @@ class XtuLawRepository(
         onProgress: (DownloadProgress) -> Unit
     ): File = withContext(Dispatchers.IO) {
         AppUpdateManager.downloadApk(context, info, onProgress)
+    }
+
+    suspend fun syncDailyPapersNow(): String = withContext(Dispatchers.IO) {
+        val settings = settingsStore.currentSettings()
+        val slug = settings.dataRepoSlug.ifBlank { BuildConfig.DATA_REPO_SLUG }
+        val res = JsonSyncClient.fetchDailyPapersFromMirrors(slug)
+            ?: return@withContext "当前网络受限，继续展示本地核心论文缓存"
+        dailyPaperDao.upsertAll(res.items)
+        dailyPaperDao.pruneExpiredUnbookmarked(LocalDate.now().minusDays(30).toString())
+        "已同步 ${res.items.size} 篇每日核心法学论文（${res.sourceLabel}）"
+    }
+
+    suspend fun markPaperRead(paperId: String) = withContext(Dispatchers.IO) {
+        val cur = dailyPaperDao.getUserState(paperId) ?: PaperUserStateEntity(paperId = paperId)
+        if (!cur.isRead) {
+            dailyPaperDao.upsertUserState(cur.copy(isRead = true, updatedAt = System.currentTimeMillis()))
+        }
+    }
+
+    suspend fun togglePaperBookmarked(paperId: String): Boolean = withContext(Dispatchers.IO) {
+        val cur = dailyPaperDao.getUserState(paperId) ?: PaperUserStateEntity(paperId = paperId)
+        val next = !cur.isBookmarked
+        dailyPaperDao.upsertUserState(cur.copy(isBookmarked = next, updatedAt = System.currentTimeMillis()))
+        next
+    }
+
+    suspend fun updatePaperNote(paperId: String, note: String) = withContext(Dispatchers.IO) {
+        val cur = dailyPaperDao.getUserState(paperId) ?: PaperUserStateEntity(paperId = paperId)
+        dailyPaperDao.upsertUserState(
+            cur.copy(personalNote = note.trim(), updatedAt = System.currentTimeMillis())
+        )
     }
 }

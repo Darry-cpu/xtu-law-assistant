@@ -19,6 +19,7 @@
     "xtu:docs": "node src/xtu-cli.ts docs",
     "xtu:cfps": "node src/xtu-cli.ts cfps",
     "xtu:cfps:dry-run": "node src/xtu-cli.ts cfps --dry-run",
+    "xtu:papers": "node src/xtu-cli.ts papers",
     "xtu:sync": "node src/xtu-cli.ts sync",
     "xtu:prepare-assets": "node src/xtu-cli.ts prepare-assets",
     "xtu:test": "node --test tests/xtu-law.test.ts",

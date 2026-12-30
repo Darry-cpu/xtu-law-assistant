@@ -189,3 +189,32 @@ interface RuleDao {
     @Query("SELECT * FROM rule_user_state WHERE ruleId = :ruleId LIMIT 1")
     suspend fun getUserState(ruleId: String): RuleUserStateEntity?
 }
+
+@Dao
+interface DailyPaperDao {
+    @Transaction
+    @Query("SELECT * FROM cached_daily_papers ORDER BY pushDate DESC, publishYear DESC, id ASC")
+    fun observeAllWithState(): Flow<List<DailyPaperWithState>>
+
+    @Transaction
+    @Query("SELECT * FROM cached_daily_papers ORDER BY pushDate DESC, publishYear DESC, id ASC")
+    suspend fun getAllWithState(): List<DailyPaperWithState>
+
+    @Query("SELECT * FROM cached_daily_papers WHERE id = :id LIMIT 1")
+    suspend fun getById(id: String): CachedDailyPaperEntity?
+
+    @Query("SELECT COUNT(*) FROM cached_daily_papers")
+    suspend fun count(): Int
+
+    @Upsert
+    suspend fun upsertAll(items: List<CachedDailyPaperEntity>)
+
+    @Upsert
+    suspend fun upsertUserState(state: PaperUserStateEntity)
+
+    @Query("SELECT * FROM paper_user_state WHERE paperId = :paperId LIMIT 1")
+    suspend fun getUserState(paperId: String): PaperUserStateEntity?
+
+    @Query("DELETE FROM cached_daily_papers WHERE pushDate < :cutoffPushDate AND id NOT IN (SELECT paperId FROM paper_user_state WHERE isBookmarked = 1 OR personalNote != '')")
+    suspend fun pruneExpiredUnbookmarked(cutoffPushDate: String)
+}

@@ -5,6 +5,7 @@ import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.util.Base64
 import com.xtulaw.assistant.data.local.CachedCfpEntity
+import com.xtulaw.assistant.data.local.CachedDailyPaperEntity
 import com.xtulaw.assistant.data.local.CachedLectureEntity
 import com.xtulaw.assistant.data.local.CachedNoticeEntity
 import com.xtulaw.assistant.data.local.CachedRuleEntity
@@ -41,6 +42,12 @@ data class ParsedNoticesResult(
 data class ParsedRulesResult(
     val updatedAt: String,
     val items: List<CachedRuleEntity>,
+    val sourceLabel: String
+)
+
+data class ParsedDailyPapersResult(
+    val updatedAt: String,
+    val items: List<CachedDailyPaperEntity>,
     val sourceLabel: String
 )
 
@@ -108,6 +115,11 @@ object JsonSyncClient {
     fun loadBundledRules(context: Context): ParsedRulesResult {
         val text = context.assets.open("data/rules.json").bufferedReader(Charsets.UTF_8).use { it.readText() }
         return parseRulesJson(text, "内置离线快照")
+    }
+
+    fun loadBundledDailyPapers(context: Context): ParsedDailyPapersResult {
+        val text = context.assets.open("data/daily-papers.json").bufferedReader(Charsets.UTF_8).use { it.readText() }
+        return parseDailyPapersJson(text, "内置离线快照")
     }
 
     fun parseLecturesJson(jsonText: String, sourceLabel: String): ParsedLecturesResult {
@@ -311,6 +323,73 @@ object JsonSyncClient {
         for (url in urls) {
             val text = httpGetText(bustUrl(url), timeoutMs = 6_000) ?: continue
             val parsed = runCatching { parseRulesJson(text, "云端镜像 (${URL(url).host})") }.getOrNull() ?: continue
+            if (parsed.items.isNotEmpty()) return parsed
+        }
+        return null
+    }
+
+    fun parseDailyPapersJson(jsonText: String, sourceLabel: String): ParsedDailyPapersResult {
+        val root = JSONObject(jsonText)
+        val updatedAt = root.optClean("updated_at")
+        val arr = root.optJSONArray("items") ?: JSONArray()
+        val now = System.currentTimeMillis()
+        val list = mutableListOf<CachedDailyPaperEntity>()
+
+        fun joinJsonArrayOrString(o: JSONObject, key: String): String {
+            val ja = o.optJSONArray(key)
+            if (ja != null) {
+                return buildList {
+                    for (j in 0 until ja.length()) {
+                        val s = ja.optString(j).trim()
+                        if (s.isNotEmpty() && s != "null") add(s)
+                    }
+                }.joinToString(",")
+            }
+            return o.optClean(key)
+        }
+
+        for (i in 0 until arr.length()) {
+            val o = arr.optJSONObject(i) ?: continue
+            val id = o.optClean("id")
+            val title = o.optClean("title")
+            val pushDate = o.optClean("push_date")
+            if (id.isEmpty() || title.isEmpty() || pushDate.isEmpty()) continue
+            val journal = o.optClean("journal")
+            val abstractText = o.optClean("abstract")
+            val keywords = joinJsonArrayOrString(o, "keywords")
+            val rawTags = joinJsonArrayOrString(o, "discipline_tags")
+            val verifiedTags = rawTags.ifBlank {
+                LawDisciplineClassifier.classifyAsCsv(
+                    title = title,
+                    organizer = journal,
+                    requirements = "$abstractText $keywords"
+                )
+            }
+
+            list.add(
+                CachedDailyPaperEntity(
+                    id = id,
+                    pushDate = pushDate,
+                    title = title,
+                    authors = joinJsonArrayOrString(o, "authors"),
+                    journal = journal,
+                    publishYear = o.optInt("publish_year", 0),
+                    issue = o.optClean("issue"),
+                    abstractText = abstractText,
+                    keywords = keywords,
+                    disciplineTags = verifiedTags,
+                    syncedAt = now
+                )
+            )
+        }
+        return ParsedDailyPapersResult(updatedAt = updatedAt, items = list, sourceLabel = sourceLabel)
+    }
+
+    fun fetchDailyPapersFromMirrors(repoSlug: String): ParsedDailyPapersResult? {
+        val urls = buildMirrorUrls(repoSlug, "data/daily-papers.json")
+        for (url in urls) {
+            val text = httpGetText(bustUrl(url), timeoutMs = 6_000) ?: continue
+            val parsed = runCatching { parseDailyPapersJson(text, "云端镜像 (${URL(url).host})") }.getOrNull() ?: continue
             if (parsed.items.isNotEmpty()) return parsed
         }
         return null

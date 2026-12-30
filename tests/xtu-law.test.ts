@@ -26,6 +26,18 @@ import {
   mergeAndPruneCfps,
   type CfpItem,
 } from '../src/parsers/cfp-yuanbao.ts';
+import {
+  buildJournalWhitelistIndex,
+  buildPaperFingerprint,
+  isWithinRecentThreeYears,
+  loadCoreJournals,
+  mergeDailyPapersArchive,
+  parsePkulawArticlesPayload,
+  selectDailyPapersFromCandidates,
+  syncDailyCorePapers,
+  type PushedPapersHistory,
+  type RawJournalArticle,
+} from '../src/adapters/pkulaw-papers.ts';
 
 test('parseLectureTitle handles Shaofeng series, English speakers, and巡讲', () => {
   const a = parseLectureTitle('【韶风法学名家讲坛】2026年第93期 舒洪水：总体国家安全观与智库文章写作');
@@ -613,4 +625,166 @@ test('tagNoticeByTitle, tagRuleByTitle, and mergeDocumentsIncremental work as ex
   assert.equal(merged[0].is_pinned, true);
   assert.equal(merged[1].id, 'xtu_rule_100'); // 旧规章取消置顶但保留
   assert.equal(merged[1].is_pinned, false);
+});
+
+test('pkulaw daily papers: whitelist name+aliases, 3-year window, history dedupe, 10-item cap & zero URLs', async () => {
+  const cfg = loadCoreJournals('config/core-journals.json');
+  assert.equal(cfg.journals.length, 74);
+
+  const whitelist = buildJournalWhitelistIndex(cfg.journals);
+  // 1) 白名单匹配同时兼容 name 与 aliases，以及中英文刊名
+  assert.equal(whitelist.match('中国法学')?.name, '中国法学');
+  assert.equal(whitelist.match('法律科学')?.name, '法律科学（西北政法大学学报）');
+  assert.equal(whitelist.match('法律科学（西北政法大学学报）')?.name, '法律科学（西北政法大学学报）');
+  assert.equal(whitelist.match('科技与法律')?.name, '科技与法律（中英文）');
+  assert.equal(whitelist.match('china legal science')?.name, 'China Legal Science');
+  assert.equal(whitelist.match('某非核心普刊'), null);
+
+  // 2) 近三年发表年份过滤（2026 年基准 -> 2024~2026）
+  assert.equal(isWithinRecentThreeYears(2026, 2026), true);
+  assert.equal(isWithinRecentThreeYears(2024, 2026), true);
+  assert.equal(isWithinRecentThreeYears(2023, 2026), false);
+  assert.equal(isWithinRecentThreeYears(2027, 2026), false);
+
+  // 3) 构造 16 条候选：含白名单别名、超 3 年旧文、非白名单、已推送历史重复、总目录噪声、12 条有效候选
+  const history: PushedPapersHistory = {
+    updated_at: '2026-12-29T00:00:00Z',
+    entries: [
+      {
+        id: 'paper_old_pushed',
+        fingerprint: buildPaperFingerprint('已推送过的旧论文标题', '中国法学'),
+        push_date: '2026-12-29',
+        title: '已推送过的旧论文标题',
+        journal: '中国法学',
+        publish_year: 2026,
+      },
+    ],
+  };
+
+  const candidates: RawJournalArticle[] = [
+    // 应被剔除：非白名单期刊
+    {
+      title: '非核心期刊文章不应入选',
+      authors: ['甲'],
+      journal: '地方普法月刊',
+      publish_year: 2026,
+      issue: '第1期',
+      abstract: '测试摘要',
+      keywords: ['普法'],
+    },
+    // 应被剔除：超过近三年（2023）
+    {
+      title: '2023年的历史论文不应入选',
+      authors: ['乙'],
+      journal: '中国法学',
+      publish_year: 2023,
+      issue: '第2期',
+      abstract: '历史文章',
+      keywords: ['民法'],
+    },
+    // 应被剔除：历史已推送去重
+    {
+      title: '已推送过的旧论文标题',
+      authors: ['丙'],
+      journal: '中国法学',
+      publish_year: 2026,
+      issue: '第4期',
+      abstract: '重复推送测试',
+      keywords: ['刑法'],
+    },
+    // 应被剔除：总目录/征稿启事非论文条目
+    {
+      title: '《法学研究》第四十八卷（2026年）总目录',
+      authors: [],
+      journal: '法学研究',
+      publish_year: 2026,
+      issue: '第6期',
+      abstract: '',
+      keywords: [],
+    },
+    // 12 篇合规候选（含 alias「法律科学」）
+    ...[
+      ['中国犯罪参与体系单一制的规范属性论证成', '黄明儒', '中国法学', 2026, '第5期', '刑法规范属性与单一正犯体系研究'],
+      ['亲属扶养的理论构造及规范展开', '夏江皓', '中国法学', 2026, '第5期', '民法典婚姻家庭编亲属扶养规则展开'],
+      ['“适当联系”国际民事管辖权的规制功能与制度展开', '黄志慧', '法学研究', 2026, '第6期', '涉外法治与国际民事管辖权研究'],
+      ['“金析为证”的实践省察与风险规制', '郭华', '中外法学', 2026, '第5期', '刑事诉讼资金查控证据规则研究'],
+      ['刑事速裁程序的实践困境与二元化模式', '赵欣', '中外法学', 2026, '第5期', '刑事速裁程序诉讼目的与二元化构造'],
+      ['《生态环境法典》与气候法学理论体系的建构', '秦天宝', '法律科学', 2026, '第4期', '生态环境法典与气候法学理论体系构建'],
+      ['刑事案件事实的综合判断', '张明楷', '法律科学', 2026, '第4期', '刑法不法与责任事实综合判断'],
+      ['人工智能训练数据合法性判断的规范构造', '申荣荣', '行政法学研究', 2026, '第6期', '数字法治与人工智能训练数据治理'],
+      ['实质性化解行政争议的制度因应与法治保障', '江必新', '行政法学研究', 2026, '第6期', '行政诉讼实质性化解行政争议机制'],
+      ['反垄断法视域下平台算法共谋的规制路径', '王健', '比较法研究', 2025, '第3期', '反垄断与平台经济法算法共谋规制'],
+      ['生成式人工智能作品的著作权归属研究', '吴汉东', '知识产权', 2025, '第2期', '人工智能生成内容与著作权法制度'],
+      ['数字时代个人信息保护的民事救济体系', '程啸', '清华法学', 2024, '第6期', '民法典个人信息保护与数据法益'],
+    ].map(([title, author, journal, year, issue, abs]) => ({
+      title: String(title),
+      authors: [String(author)],
+      journal: String(journal),
+      publish_year: Number(year),
+      issue: String(issue),
+      abstract: String(abs),
+      keywords: ['法学研究'],
+    })),
+  ];
+
+  const selected = selectDailyPapersFromCandidates({
+    candidates,
+    whitelist,
+    history,
+    pushDate: '2026-12-30',
+    dailyCount: 10,
+  });
+
+  // 严格截断 10 篇
+  assert.equal(selected.length, 10);
+  // 白名单别名规范化为标准刊名
+  const lawSci = selected.find((p) => p.title.includes('生态环境法典'));
+  assert.ok(lawSci);
+  assert.equal(lawSci.journal, '法律科学（西北政法大学学报）');
+  assert.ok(lawSci.discipline_tags.includes('环境资源法'));
+  // 严格不含任何外部 URL 字段，仅保留规定 10 字段
+  const expectedKeys = [
+    'abstract',
+    'authors',
+    'discipline_tags',
+    'id',
+    'issue',
+    'journal',
+    'keywords',
+    'publish_year',
+    'push_date',
+    'title',
+  ];
+  for (const p of selected) {
+    assert.deepEqual(Object.keys(p).sort(), expectedKeys);
+    assert.equal(p.push_date, '2026-12-30');
+  }
+
+  // 4) 30 天归档窗口与按 push_date 倒序
+  const archive = mergeDailyPapersArchive(
+    [
+      { ...selected[0], id: 'paper_expired_day', push_date: '2026-11-15' },
+      { ...selected[1], id: 'paper_recent_day', push_date: '2026-12-20' },
+    ],
+    selected.slice(0, 2),
+    '2026-12-30',
+    30
+  );
+  assert.equal(archive.items.some((i) => i.id === 'paper_expired_day'), false);
+  assert.equal(archive.items.some((i) => i.id === 'paper_recent_day'), true);
+  assert.equal(archive.items[0].push_date, '2026-12-30');
+
+  // 5) CLI 文本与 JSON 解析均自动剥离外部 URL
+  const parsedFromText = parsePkulawArticlesPayload(
+    `- 中国犯罪参与体系单一制的规范属性论证成\n  黄明儒 中国法学 2026 第5期\n  https://www.pkulaw.com/qikan/abc.html?way=mcp\n  关键词：犯罪参与体系、刑法规范属性`,
+    '中国法学'
+  );
+  assert.equal(parsedFromText.length, 1);
+  assert.equal(parsedFromText[0].publish_year, 2026);
+  assert.equal(parsedFromText[0].issue, '第5期');
+  assert.equal('url' in parsedFromText[0], false);
+
+  // 6) 未配置 PKULAW_MCP_AUTHORIZATION 时优雅跳过不报错
+  const skippedRes = await syncDailyCorePapers({ authorization: '', dryRun: true });
+  assert.equal(skippedRes.skipped, true);
 });

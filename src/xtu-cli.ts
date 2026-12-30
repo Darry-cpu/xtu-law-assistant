@@ -9,6 +9,7 @@ import {
   type DocumentChannelConfig,
   type DocumentsPayload,
 } from './adapters/xtu-notices-rules.ts';
+import { syncDailyCorePapers } from './adapters/pkulaw-papers.ts';
 import type { VisionConfig } from './parsers/poster-vision.ts';
 import {
   dryRunLawCfps,
@@ -222,10 +223,27 @@ async function runRules(forceFull = false): Promise<void> {
   }
 }
 
+async function runPapers(isDryRun = false): Promise<void> {
+  console.log(`[xtu-cli] 开始同步「每日核心法学论文」${isDryRun ? '（干跑模式，不落盘）' : ''}...`);
+  const res = await syncDailyCorePapers({ dryRun: isDryRun });
+  if (res.skipped) {
+    console.log(`[xtu-cli] 已优雅跳过核心论文同步（原因：${res.reason}）`);
+    return;
+  }
+  console.log(
+    `[xtu-cli] 完成：${res.push_date} 新增精选 ${res.selected.length} 篇（近 30 天归档共 ${res.payload.items.length} 篇 / ${res.payload.total_days} 天）`
+  );
+  for (const item of res.selected.slice(0, 5)) {
+    console.log(
+      `  - [${item.publish_year}${item.issue ? ` ${item.issue}` : ''}] [${item.journal}] [${item.discipline_tags.join('/')}] ${item.title}（${item.authors.join('、') || '佚名'}）`
+    );
+  }
+}
+
 function prepareAssets(): void {
   const assetsDir = join('android', 'app', 'src', 'main', 'assets', 'data');
   mkdirSync(assetsDir, { recursive: true });
-  for (const name of ['lectures.json', 'cfps.json', 'notices.json', 'rules.json']) {
+  for (const name of ['lectures.json', 'cfps.json', 'notices.json', 'rules.json', 'daily-papers.json']) {
     const src = join('data', name);
     const dst = join(assetsDir, name);
     if (existsSync(src)) {
@@ -254,6 +272,8 @@ async function main(): Promise<void> {
   } else if (cmd === 'docs') {
     await runNotices();
     await runRules(hasFullFlag);
+  } else if (cmd === 'papers') {
+    await runPapers(hasDryRunFlag);
   } else if (cmd === 'prepare-assets') {
     prepareAssets();
   } else if (cmd === 'sync') {
@@ -261,9 +281,10 @@ async function main(): Promise<void> {
     await runNotices();
     await runRules(hasFullFlag);
     await runCfps();
+    await runPapers(hasDryRunFlag);
     prepareAssets();
   } else {
-    console.error(`未知命令: ${cmd}（支持 lectures | notices | rules | docs | cfps | cfps:dry-run | sync | prepare-assets）`);
+    console.error(`未知命令: ${cmd}（支持 lectures | notices | rules | docs | cfps | cfps:dry-run | papers | sync | prepare-assets）`);
     process.exit(1);
   }
 }
