@@ -1,12 +1,12 @@
 {
-  "tag_name": "v2.0",
-  "version": "2.0",
-  "name": "湘大法学助手 v2.0（院务公告制度库 · 精准征文学科 · 平板与桌面端大升级）",
+  "tag_name": "v2.1",
+  "version": "2.1",
+  "name": "湘大法学助手 v2.1（每日核心法学论文 · 统一液态玻璃二级列表 · 全量安全稳定性加固）",
   "published_at": "2026-12-30",
-  "html_url": "https://github.com/Darry-cpu/xtu-law-assistant/releases/tag/v2.0",
-  "download_url": "https://github.com/Darry-cpu/xtu-law-assistant/releases/download/v2.0/xtu-law-assistant.apk",
-  "size": 34688703,
-  "win_download_url": "https://github.com/Darry-cpu/xtu-law-assistant/releases/download/v2.0/xtu-law-assistant-win-setup.exe",
-  "win_size": 80642590,
-  "body": "1. 全新「院务」一级频道上线：完整收录湘潭大学法学学部通知公告与全量规章制度（离线可查），左右分段丝滑切换、支持自定义置顶与星标收藏、正文富文本清晰阅读及底部附件一键下载\n2. 界面架构大升级：底部导航精简为「讲座 / 院务 / 征文」三栏，拍照打卡优雅并入「讲座」右上角集章胶囊并与卡片「已参加」徽章联动；三款安卓桌面小部件全面适配\n3. 平板端美学重塑：悬浮液态玻璃侧边栏顶部锚定品牌标、底部集成频道快操键；竖屏 2 列 / 横屏 3 列等高杂志网格；全部详情、打卡与设置页升级为 iPadOS 风格居中圆角玻璃浮窗\n4. 法学征文四重精准过滤与学科修复：收紧为中国大陆/港澳纯法学征文并接入云端多模态精审与跨源语义去重；彻底修复「民商法」误判问题并支持 12 学科分类及用户自定义修改（云端同步永不覆盖）\n5. Windows 桌面端 v2.0.0 全量同步院务频道、征文学科编辑、三栏架构与安全隐私加固（Electron Sandbox + CSP + 备份排除 + 防路径穿越/公式注入）；Android Room 无损迁移至 v5，覆盖安装零数据丢失"
+  "html_url": "https://github.com/Darry-cpu/xtu-law-assistant/releases/tag/v2.1",
+  "download_url": "https://github.com/Darry-cpu/xtu-law-assistant/releases/download/v2.1/xtu-law-assistant.apk",
+  "size": 34750218,
+  "win_download_url": "https://github.com/Darry-cpu/xtu-law-assistant/releases/download/v2.1/xtu-law-assistant-win-setup.exe",
+  "win_size": 80660692,
+  "body": "1. 全新「每日核心法学论文」频道（Android + Windows 双端同步）：基于北大法宝官方 MCP CLI 每日早 08:00 自动轮询 74 本法学核心期刊白名单，筛选近三年学术论文并历史去重，每日精选 10 篇并保留最近 30 天归档\n2. 纯本地学术阅读体验（零外链跳转）：在「征文」频道顶部新增左右液态滑块「法学征文 | 每日论文」，支持 13 大法学学科模糊检索、学科与收藏筛选；详情页支持完整摘要阅读、个人阅读批注（离开自动保存）以及「星标收藏 / 一键复制篇名 / 一键复制标准中文法学引注」三个纯本地动作\n3. 全端二级列表统一设计语言 & 无闪动物理滑块：将每日论文、通知公告、规章制度的筛选条与卡片全部统一为「法学征文」同款凹槽磨砂液态玻璃滑块轨道 + 左圆角年期/类别方块范式，彻底消除切换闪动与邻近按钮跳变\n4. Android Room 无损升级至 v6：物理隔离新增每日论文缓存表与用户状态表，覆盖安装零数据丢失\n5. 全量代码深度审计加固：修复 Android 更新安装器循环、小部件广播潜在 ANR、Room 并发事务、文章相对路径/微信配图解析，以及 Windows 端 Electron 路径安全隔离、更新白名单校验与 StrictMode 同步死锁等问题"
 }

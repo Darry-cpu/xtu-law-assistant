@@ -6,7 +6,7 @@
 
 **专为湘潭大学法学学部同学打造的零服务器、离线优先跨平台（Android + Windows）学习助手**
 
-湘大法学讲座雷达 · 院务通知与规章制度库 · 学年 8 次集章拍照打卡 · 精准法学征文追踪 · 双端一键口令与证明包互通
+湘大法学讲座雷达 · 院务通知与规章制度库 · 学年 8 次集章拍照打卡 · 精准法学征文追踪 · 每日核心法学论文精选 · 双端一键互通
 
 [![Android](https://img.shields.io/badge/Android-8.0%2B%20(API%2026%2B)-3DDC84?style=flat-square&logo=android&logoColor=white)](android/)
 [![Windows](https://img.shields.io/badge/Windows-10%2F11%20x64-0078D6?style=flat-square&logo=windows&logoColor=white)](desktop/)
@@ -23,9 +23,9 @@
 
 | 平台 | 版本 | 国内高速镜像 1（免梯子推荐） | 国内高速镜像 2（香港节点备用） |
 | :--- | :--- | :--- | :--- |
-| **Android 手机 / 平板** | `v2.0` APK | [点击秒下 APK](https://gh-proxy.org/https://github.com/Darry-cpu/xtu-law-assistant/releases/download/v2.0/xtu-law-assistant.apk) | [备用线路下载 APK](https://hk.gh-proxy.org/https://github.com/Darry-cpu/xtu-law-assistant/releases/download/v2.0/xtu-law-assistant.apk) |
-| **Windows 安装版（推荐）** | `v2.0` Setup（自动建桌面图标） | [点击秒下 Setup.exe](https://gh-proxy.org/https://github.com/Darry-cpu/xtu-law-assistant/releases/download/v2.0/xtu-law-assistant-win-setup.exe) | [备用线路下载 Setup.exe](https://hk.gh-proxy.org/https://github.com/Darry-cpu/xtu-law-assistant/releases/download/v2.0/xtu-law-assistant-win-setup.exe) |
-| **Windows 便携绿色版** | `v2.0` Portable（免安装单文件） | [点击秒下 Portable.exe](https://gh-proxy.org/https://github.com/Darry-cpu/xtu-law-assistant/releases/download/v2.0/xtu-law-assistant-win-portable.exe) | [备用线路下载 Portable.exe](https://hk.gh-proxy.org/https://github.com/Darry-cpu/xtu-law-assistant/releases/download/v2.0/xtu-law-assistant-win-portable.exe) |
+| **Android 手机 / 平板** | `v2.1` APK | [点击秒下 APK](https://gh-proxy.org/https://github.com/Darry-cpu/xtu-law-assistant/releases/download/v2.1/xtu-law-assistant.apk) | [备用线路下载 APK](https://hk.gh-proxy.org/https://github.com/Darry-cpu/xtu-law-assistant/releases/download/v2.1/xtu-law-assistant.apk) |
+| **Windows 安装版（推荐）** | `v2.1` Setup（自动建桌面图标） | [点击秒下 Setup.exe](https://gh-proxy.org/https://github.com/Darry-cpu/xtu-law-assistant/releases/download/v2.1/xtu-law-assistant-win-setup.exe) | [备用线路下载 Setup.exe](https://hk.gh-proxy.org/https://github.com/Darry-cpu/xtu-law-assistant/releases/download/v2.1/xtu-law-assistant-win-setup.exe) |
+| **Windows 便携绿色版** | `v2.1` Portable（免安装单文件） | [点击秒下 Portable.exe](https://gh-proxy.org/https://github.com/Darry-cpu/xtu-law-assistant/releases/download/v2.1/xtu-law-assistant-win-portable.exe) | [备用线路下载 Portable.exe](https://hk.gh-proxy.org/https://github.com/Darry-cpu/xtu-law-assistant/releases/download/v2.1/xtu-law-assistant-win-portable.exe) |
 
 - **GitHub Releases 官方发布页**：[查看全部历史版本](https://github.com/Darry-cpu/xtu-law-assistant/releases)
 
@@ -33,9 +33,51 @@
 
 ---
 
-## ✨ 界面预览（v2.0 全端实机截图：Windows · 平板横竖屏 · 手机）
+## ✨ 界面预览（v2.1 全端实机截图：每日核心论文 · 统一液态玻璃二级列表 · 平板与桌面端）
 
-### 💻 Windows 桌面端 `v2.0`
+### 📚 全新「每日核心论文」与统一二级列表设计语言（`v2.1` 新增）
+<div align="center">
+<table>
+  <tr>
+    <td align="center" width="25%">
+      <img src="docs/screenshots/phone-papers-light.png" width="210" alt="手机-每日核心论文列表" /><br/>
+      <sub><b>手机 · 每日核心论文</b><br/>74 本核心刊每日 10 篇 · 统一左圆角年期块</sub>
+    </td>
+    <td align="center" width="25%">
+      <img src="docs/screenshots/phone-paper-detail-light.png" width="210" alt="手机-论文纯阅读详情页" /><br/>
+      <sub><b>手机 · 纯阅读详情页</b><br/>无外链 · 收藏 / 复制篇名 / 复制引注</sub>
+    </td>
+    <td align="center" width="25%">
+      <img src="docs/screenshots/phone-notices-light.png" width="210" alt="手机-统一UI通知公告" /><br/>
+      <sub><b>手机 · 统一 UI 通知公告</b><br/>凹槽滑块筛选轨道 + 日期状态块</sub>
+    </td>
+    <td align="center" width="25%">
+      <img src="docs/screenshots/phone-rules-light.png" width="210" alt="手机-统一UI规章制度" /><br/>
+      <sub><b>手机 · 统一 UI 规章制度</b><br/>本硕博分类方块 + 附件数直观展示</sub>
+    </td>
+  </tr>
+  <tr>
+    <td align="center" width="25%">
+      <img src="docs/screenshots/tablet-papers-dark.png" width="210" alt="平板-每日核心论文列表" /><br/>
+      <sub><b>平板 · 每日核心论文（深色）</b><br/>分段切换 + 12 学科物理滑块筛选</sub>
+    </td>
+    <td align="center" width="25%">
+      <img src="docs/screenshots/tablet-paper-detail-dark.png" width="210" alt="平板-论文居中玻璃浮窗" /><br/>
+      <sub><b>平板 · 居中玻璃阅读浮窗</b><br/>完整摘要 + 引注参考 + 个人批注</sub>
+    </td>
+    <td align="center" width="25%">
+      <img src="docs/screenshots/tablet-affairs-dark.png" width="210" alt="平板-2列通知公告" /><br/>
+      <sub><b>平板 · 2 列通知公告</b><br/>统一法学征文卡片范式</sub>
+    </td>
+    <td align="center" width="25%">
+      <img src="docs/screenshots/tablet-rules-dark.png" width="210" alt="平板-2列规章制度" /><br/>
+      <sub><b>平板 · 2 列规章制度</b><br/>本硕博/学位色块一目了然</sub>
+    </td>
+  </tr>
+</table>
+</div>
+
+### 💻 Windows 桌面端 `v2.1`
 <div align="center">
 <table>
   <tr>
@@ -163,13 +205,18 @@
   3. **长图截图 AI 识图**：遇公众号长图或网页防盗链验证时，直接选截图调用视觉模型自动填表。
 - **全流程追踪与阶梯提醒**：支持 `已关注 → 拟写中 → 已投稿 → 已录用` 一键切换，截稿前 7/3/1 天离线本地通知 + 系统日历全天事件，已截止征文自动施加灰阶弱化滤镜。
 
-### 6. 🧩 三款自适应桌面小部件（速览 + 防杀后台）
+### 6. 📚 每日核心法学论文精选（v2.1 新增 · 纯阅读零外链）
+- **74 本法学核心期刊白名单**：基于北大法宝官方 MCP CLI 每日早 08:00 自动轮询抓取近三年（如 2024–2026）发刊于 74 本 C刊/C扩/C集/北核/CLSCI 法学核心期刊（兼容标准名与别名）的学术论文，历史去重后每日精选 10 篇，保留最近 30 天归档。
+- **不增底栏，丝滑切换**：保持「讲座 / 院务 / 征文」三栏底栏与三款小部件不变，在「征文」频道顶部新增左右液态滑块「**法学征文 | 每日论文**」，支持 13 大法学学科模糊检索、学科筛选与「已收藏」过滤。
+- **纯本地学术阅读体验**：每篇仅保留纯题录与完整作者摘要（零外部 URL），详情页内置个人阅读批注（离开自动保存）及三个纯本地动作：**星标收藏**、**一键复制篇名**、**一键复制标准中文法学引注（`作者：《篇名》，载《期刊》XXXX年第X期`）**；Android Room 无损迁移至 **v6**，Windows 桌面端同步支持。
+
+### 7. 🧩 三款自适应桌面小部件（速览 + 防杀后台）
 - **`1×4` 极简横条**：单行展示最新讲座或临近征文、`X/8` 打卡徽章、一键拍照与手动刷新。
 - **`2×2` 打卡方卡**：学年 `X/8` 打卡进度条 + 最近讲座/征文倒计时聚焦卡片。
 - **`2×4` 全景看板**：双栏同屏掌握 **左栏近期讲座 + 右栏征文倒计时 + 底部学年进度条**。
 - **防杀后台保活联动**：三款小部件按系统 30 分钟周期唤醒并续活 `ReminderWorker` 提醒队列，大幅降低 ColorOS / 澎湃 OS 杀后台概率；在 App **「设置 → 桌面小组件」** 内支持一键固定到桌面。
 
-### 7. 🎨 极简液态玻璃美学、平板端重塑与安全加固
+### 8. 🎨 极简液态玻璃美学、统一二级列表语言与安全加固
 - 借鉴 [BiliPai](https://github.com/jay3-yy/BiliPai) 极简液态玻璃视觉体系，手机悬浮三栏玻璃胶囊底栏 + 平板端品牌悬浮玻璃侧边栏（竖屏 2 列 / 横屏 3 列等高杂志网格 + iPadOS 风格 28dp 圆角居中悬浮详情浮窗），支持「导航栏仅显示图标」无字纯净模式。
 - 物理弹簧点击回弹、分段胶囊真实物理滑块、二级详情页视差微缩推入、灵动岛风格顶部悬浮胶囊提示，以及 4 页动画式新手引导（随时可在设置重看）。
 - **应用内强提醒更新弹窗（支持跳过 & 一键自动下载安装）**：启动时自动对比 GitHub Releases 最新版本，发现新版弹出液态玻璃更新卡（可选择「暂不更新（跳过）」或「忽略此版本」）；点击「立即自动下载更新」后在弹窗内直接显示实时进度条下载（内置国内镜像加速与 APK 魔数校验），下载完成自动拉起系统安装器。
@@ -185,21 +232,21 @@ flowchart LR
     subgraph Cloud["云端免费自动化（可选 GitHub Actions）"]
         A["湘大法学官网<br/>law.xtu.edu.cn"] -->|每2小时抓取| C["Node/TS 同步管道<br/>src/xtu-cli.ts"]
         B["腾讯云元宝搜索<br/>SearchPro API"] -->|早8/晚8检索| C
-        C --> D["静态 JSON<br/>lectures / notices / rules / cfps"]
+        C --> D["静态 JSON<br/>lectures / notices / rules / cfps / daily-papers"]
     end
 
     subgraph App["跨平台客户端（Android Compose + Windows Electron）"]
         D -.->|多级 CDN 镜像 / 离线预置| E["Repository / DesktopStore"]
         A -->|直连兜底刷新| E
         B -->|端侧直连实时搜| E
-        E --> F["10表解耦存储（Room v5 无损迁移）<br/>远端缓存表 ⊥ 用户状态表"]
-        F --> G["主界面 3 大频道<br/>讲座（含集章打卡）/ 院务 / 征文"]
+        E --> F["12表解耦存储（Room v6 无损迁移）<br/>远端缓存表 ⊥ 用户状态表"]
+        F --> G["主界面 3 大频道<br/>讲座（含打卡）/ 院务 / 征文（含每日论文）"]
         F --> H["1×4 / 2×2 / 2×4<br/>桌面小部件 & 后台提醒"]
         I["Keystore AES-GCM / Win DPAPI<br/>本地加密存储 + 备份排除"] --> E
     end
 ```
 
-- **数据表严格解耦**：远端缓存表（`cached_lectures` / `cached_notices` / `cached_rules` / `cached_cfps`）与用户交互状态表（`lecture_user_state` / `notice_user_state` / `rule_user_state` / `cfp_user_state`）物理分离，Room 数据库提供显式无损迁移至 **v5**，同步刷新与覆盖升级绝不覆盖你的收藏、自定义置顶、自定义学科、投稿进度、备忘与打卡记录。
+- **数据表严格解耦**：远端缓存表（`cached_lectures` / `cached_notices` / `cached_rules` / `cached_cfps` / `cached_daily_papers`）与用户交互状态表（`lecture_user_state` / `notice_user_state` / `rule_user_state` / `cfp_user_state` / `paper_user_state`）物理分离，Room 数据库提供显式无损迁移至 **v6**，同步刷新与覆盖升级绝不覆盖你的收藏、自定义置顶、自定义学科、论文批注、投稿进度与打卡记录。
 - **隐私与安全**：Android API 密钥经 `DataStore + Android Keystore (AES-256-GCM)` 加密并配置系统云备份排除规则；Windows 桌面端经 `DPAPI` 加密并启用 Electron `sandbox: true`、严格 CSP 及防路径穿越/ZIP 炸弹/CSV 公式注入防护。
 
 ---
