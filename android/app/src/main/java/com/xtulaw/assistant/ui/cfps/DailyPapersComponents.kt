@@ -37,10 +37,10 @@ import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.automirrored.filled.MenuBook
 import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.EditNote
 import androidx.compose.material.icons.filled.FormatQuote
-import androidx.compose.material.icons.filled.MenuBook
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.Star
 import androidx.compose.material.icons.outlined.StarBorder
@@ -299,7 +299,7 @@ internal fun DailyPapersListPane(
                                     .padding(top = 8.dp, bottom = 2.dp)
                             ) {
                                 Icon(
-                                    imageVector = Icons.Default.MenuBook,
+                                    imageVector = Icons.AutoMirrored.Filled.MenuBook,
                                     contentDescription = null,
                                     tint = MaterialTheme.colorScheme.primary,
                                     modifier = Modifier.size(16.dp)
@@ -411,35 +411,40 @@ private fun DailyPaperCard(
             verticalArrangement = Arrangement.spacedBy(8.dp),
             modifier = Modifier.padding(15.dp)
         ) {
-            // 顶行：未读点 + 期刊名徽章 + 年期 + 星标收藏
+            // 顶行：未读点 + 期刊名徽章 + 年期（左占满） + 星标收藏（右对齐贴边）
             Row(
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
                 modifier = Modifier.fillMaxWidth()
             ) {
-                if (unread) {
-                    Box(
-                        modifier = Modifier
-                            .size(7.dp)
-                            .clip(CircleShape)
-                            .background(MaterialTheme.colorScheme.primary)
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    modifier = Modifier.weight(1f)
+                ) {
+                    if (unread) {
+                        Box(
+                            modifier = Modifier
+                                .size(7.dp)
+                                .clip(CircleShape)
+                                .background(MaterialTheme.colorScheme.primary)
+                        )
+                    }
+                    SoftPillBadge(
+                        text = p.journal.ifBlank { "法学核心期刊" },
+                        containerColor = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.85f),
+                        contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
+                        modifier = Modifier.weight(1f, fill = false)
                     )
+                    if (yearIssue.isNotBlank()) {
+                        Text(
+                            text = yearIssue,
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1
+                        )
+                    }
                 }
-                SoftPillBadge(
-                    text = p.journal.ifBlank { "法学核心期刊" },
-                    containerColor = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.85f),
-                    contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
-                    modifier = Modifier.weight(1f, fill = false)
-                )
-                if (yearIssue.isNotBlank()) {
-                    Text(
-                        text = yearIssue,
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        maxLines = 1
-                    )
-                }
-                Spacer(Modifier.weight(1f))
                 Icon(
                     imageVector = if (item.isBookmarked) Icons.Filled.Star else Icons.Outlined.StarBorder,
                     contentDescription = if (item.isBookmarked) "取消收藏" else "星标收藏",
@@ -455,12 +460,11 @@ private fun DailyPaperCard(
             Text(
                 text = p.title,
                 style = MaterialTheme.typography.titleMedium.copy(
-                    fontSize = if (compactGrid) 15.sp else 16.sp,
-                    lineHeight = 22.sp
+                    fontSize = if (compactGrid) 16.sp else 16.sp,
+                    lineHeight = 23.sp
                 ),
                 fontWeight = if (unread) FontWeight.Bold else FontWeight.SemiBold,
                 color = MaterialTheme.colorScheme.onSurface,
-                minLines = if (compactGrid) 2 else 1,
                 maxLines = 2,
                 overflow = TextOverflow.Ellipsis
             )
