@@ -198,7 +198,7 @@ object AppUpdateManager {
         candidates.forEachIndexed { idx, (label, candidateUrl) ->
             currentCoroutineContext().ensureActive()
             val hasMoreMirrors = idx < candidates.lastIndex
-            val tmpFile = File(updateDir, "${targetFile.name}.part")
+            val tmpFile = File(updateDir, "${targetFile.name}.${System.nanoTime()}.$idx.part")
             runCatching { tmpFile.delete() }
 
             try {

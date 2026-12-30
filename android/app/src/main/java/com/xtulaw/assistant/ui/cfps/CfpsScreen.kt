@@ -508,12 +508,15 @@ fun CfpsScreen(
                         completedText = "已更新最新征文",
                         modifier = Modifier.weight(1f)
                     ) {
+            LaunchedEffect(searchQuery.isNotBlank()) {
+                showExpired = searchQuery.isNotBlank()
+            }
             AnimatedContent(
-                targetState = Triple(segment, searchQuery, activeList.isEmpty() && expiredList.isEmpty()),
+                targetState = segment to (activeList.isEmpty() && expiredList.isEmpty()),
                 transitionSpec = { fadeIn(tween(200)) togetherWith fadeOut(tween(150)) },
                 label = "cfpListAnim",
                 modifier = Modifier.fillMaxSize()
-            ) { (_, _, isEmpty) ->
+            ) { (_, isEmpty) ->
                 if (isEmpty) {
                     Box(
                         modifier = Modifier
@@ -561,14 +564,13 @@ fun CfpsScreen(
                         }
 
                         if (expiredList.isNotEmpty()) {
-                            val effectiveShowExpired = showExpired || searchQuery.isNotBlank()
                             item(span = { GridItemSpan(maxLineSpan) }) {
                                 Row(
                                     verticalAlignment = Alignment.CenterVertically,
                                     horizontalArrangement = Arrangement.Center,
                                     modifier = Modifier
                                         .fillMaxWidth()
-                                        .bounceClickable { showExpired = !effectiveShowExpired }
+                                        .bounceClickable { showExpired = !showExpired }
                                         .padding(vertical = 8.dp)
                                 ) {
                                     Text(
@@ -577,14 +579,14 @@ fun CfpsScreen(
                                         color = MaterialTheme.colorScheme.onSurfaceVariant
                                     )
                                     Icon(
-                                        imageVector = if (effectiveShowExpired) Icons.Default.ExpandLess else Icons.Default.ExpandMore,
+                                        imageVector = if (showExpired) Icons.Default.ExpandLess else Icons.Default.ExpandMore,
                                         contentDescription = null,
                                         tint = MaterialTheme.colorScheme.onSurfaceVariant,
                                         modifier = Modifier.size(18.dp)
                                     )
                                 }
                             }
-                            if (effectiveShowExpired) {
+                            if (showExpired) {
                                 items(expiredList, key = { "exp_${it.first.cfp.id}" }) { (item, daysLeft) ->
                                     CleanCfpCard(
                                         item = item,
@@ -1527,6 +1529,7 @@ private fun EditDisciplineBottomSheet(
             modifier = Modifier
                 .fillMaxWidth()
                 .imePadding()
+                .verticalScroll(rememberScrollState())
                 .padding(horizontal = 20.dp)
                 .padding(bottom = 28.dp),
             verticalArrangement = Arrangement.spacedBy(14.dp)

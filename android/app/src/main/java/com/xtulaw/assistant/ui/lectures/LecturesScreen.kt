@@ -364,11 +364,11 @@ fun LecturesScreen(
             modifier = Modifier.weight(1f)
         ) {
             AnimatedContent(
-                targetState = Triple(segment, searchQuery, items.isEmpty()),
+                targetState = segment to items.isEmpty(),
                 transitionSpec = { fadeIn(tween(200)) togetherWith fadeOut(tween(150)) },
                 label = "lectureListAnim",
                 modifier = Modifier.fillMaxSize()
-            ) { (_, _, isEmpty) ->
+            ) { (_, isEmpty) ->
                 if (isEmpty) {
                     Box(
                         modifier = Modifier

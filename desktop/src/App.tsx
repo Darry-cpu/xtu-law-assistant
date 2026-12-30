@@ -146,37 +146,44 @@ export const App: React.FC = () => {
     };
   }, [clipboardBannerText]);
 
-  // 打开应用自动静默刷新一次 + 静默检查 Windows 更新（与 Android 100% 对齐）
+  const skippedUpdateVersionRef = useRef(bundle.settings.skippedUpdateVersion);
+  const yuanbaoKeyRef = useRef(bundle.settings.yuanbaoApiKey);
+  useEffect(() => {
+    skippedUpdateVersionRef.current = bundle.settings.skippedUpdateVersion;
+    yuanbaoKeyRef.current = bundle.settings.yuanbaoApiKey;
+  }, [bundle.settings.skippedUpdateVersion, bundle.settings.yuanbaoApiKey]);
+
+  // 打开应用自动静默刷新一次 + 静默检查 Windows 更新（与 Android 100% 对齐，避免 StrictMode 死锁 isSyncingLectures）
   useEffect(() => {
     if (!loaded || launchSyncedRef.current) return;
     launchSyncedRef.current = true;
-    let cancelled = false;
-    let updateTimer: number | null = null;
 
+    let updateTimer: number | null = null;
     (async () => {
       setIsSyncingLectures(true);
       try {
         const res = await window.xtuDesktop.syncLectures(false);
-        if (!cancelled) setLastLectureRefreshOk(res.ok);
+        setLastLectureRefreshOk(res.ok);
       } catch {
-        if (!cancelled) setLastLectureRefreshOk(false);
+        setLastLectureRefreshOk(false);
       } finally {
-        if (!cancelled) setIsSyncingLectures(false);
+        setIsSyncingLectures(false);
       }
 
-      try {
-        await window.xtuDesktop.syncCfps();
-      } catch {
-        // silent on launch
+      // 仅在配置了个人元宝 Key 时额外直连检索，否则 syncLectures 已从镜像拉取 cfps.json
+      if (yuanbaoKeyRef.current.trim()) {
+        try {
+          await window.xtuDesktop.syncCfps();
+        } catch {
+          // silent on launch
+        }
       }
 
-      if (cancelled) return;
       // 延迟 2 秒静默查更新（若用户未跳过该版本则弹窗提示）
       updateTimer = window.setTimeout(async () => {
-        if (cancelled) return;
         try {
           const info = await window.xtuDesktop.checkForUpdate();
-          if (!cancelled && info && info.versionName !== bundle.settings.skippedUpdateVersion) {
+          if (info && info.versionName !== skippedUpdateVersionRef.current) {
             setUpdateState({ kind: 'available', info });
           }
         } catch {
@@ -186,10 +193,9 @@ export const App: React.FC = () => {
     })();
 
     return () => {
-      cancelled = true;
       if (updateTimer) window.clearTimeout(updateTimer);
     };
-  }, [loaded, bundle.settings.skippedUpdateVersion]);
+  }, [loaded]);
 
   /* ---------- 业务动作 ---------- */
   const handleRefreshLectures = async () => {

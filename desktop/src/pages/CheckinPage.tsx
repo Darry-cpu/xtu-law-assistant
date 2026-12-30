@@ -124,14 +124,17 @@ export const CheckinPage: React.FC<CheckinPageProps> = ({
 
     (async () => {
       for (const p of missing) {
-        triedPhotoPathsRef.current.add(p);
+        if (cancelled) break;
         try {
           const url = await window.xtuDesktop.readPhotoDataUrl(p);
-          if (!cancelled && url) {
-            setPhotoCache((prev) => (prev[p] ? prev : { ...prev, [p]: url }));
+          if (!cancelled) {
+            triedPhotoPathsRef.current.add(p);
+            if (url) {
+              setPhotoCache((prev) => (prev[p] ? prev : { ...prev, [p]: url }));
+            }
           }
         } catch {
-          // ignore missing photo file
+          if (!cancelled) triedPhotoPathsRef.current.add(p);
         }
       }
     })();

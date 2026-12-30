@@ -160,8 +160,8 @@ fun ArticleDetailPage(
         onMarkRead()
     }
 
-    val blocks = remember(article.id, article.contentHtml, article.title) {
-        parseCleanArticleBlocks(article.contentHtml, article.title)
+    val blocks = remember(article.id, article.contentHtml, article.title, article.sourceUrl) {
+        parseCleanArticleBlocks(article.contentHtml, article.title, article.sourceUrl)
     }
 
     var attachmentsExpanded by remember(article.id) { mutableStateOf(article.attachments.size <= 2) }
@@ -596,19 +596,36 @@ private val BLOCK_TAG_NAMES = setOf(
 /**
  * 将博达站群/Word/微信公众号富文本 HTML 清洗为适配深浅色原生阅读排版的结构化段落、表格与配图。
  */
-private fun parseCleanArticleBlocks(rawHtml: String, title: String): List<ArticleContentBlock> {
+private fun parseCleanArticleBlocks(
+    rawHtml: String,
+    title: String,
+    baseUrl: String = ""
+): List<ArticleContentBlock> {
     if (rawHtml.isBlank()) return emptyList()
     return runCatching {
-        val doc = Jsoup.parseBodyFragment(rawHtml)
+        val doc = Jsoup.parseBodyFragment(rawHtml, baseUrl)
         doc.select("script, style, iframe, form, nav").remove()
         val blocks = mutableListOf<ArticleContentBlock>()
         val normTitle = title.replace(Regex("\\s+"), "")
         val seenImgUrls = mutableSetOf<String>()
         val fileIconRe = Regex("fileTypeImages|icon_|/tpl/|spacer\\.gif", RegexOption.IGNORE_CASE)
 
+        fun resolveImgUrl(img: Element): String {
+            val rawSrc = img.attr("src").trim()
+            val chosen = if (rawSrc.isBlank() || rawSrc.startsWith("data:", ignoreCase = true)) {
+                img.attr("data-src").trim().ifBlank { img.attr("orisrc").trim() }
+            } else {
+                rawSrc
+            }
+            if (chosen.isBlank() || chosen.startsWith("data:", ignoreCase = true)) return ""
+            if (chosen.startsWith("http", ignoreCase = true)) return chosen
+            val abs = img.absUrl("src").ifBlank { img.absUrl("data-src") }.trim()
+            return if (abs.startsWith("http", ignoreCase = true)) abs else ""
+        }
+
         fun collectImages(el: Element) {
             for (img in el.select("img")) {
-                val src = (img.attr("src").ifBlank { img.attr("data-src") }).trim()
+                val src = resolveImgUrl(img)
                 if (src.startsWith("http", true) && !fileIconRe.containsMatchIn(src) && seenImgUrls.add(src)) {
                     blocks.add(ArticleContentBlock.ImageUrl(src))
                 }
@@ -642,9 +659,9 @@ private fun parseCleanArticleBlocks(rawHtml: String, title: String): List<Articl
 
                 "table" -> {
                     for (tr in el.select("tr")) {
-                        val cells = tr.select("th, td").map { cleanLineText(it.text()) }.filter { it.isNotEmpty() }
+                        val cells = tr.select("> th, > td").map { cleanLineText(it.text()) }.filter { it.isNotEmpty() }
                         if (cells.isNotEmpty()) {
-                            blocks.add(ArticleContentBlock.TableRow(cells.take(4)))
+                            blocks.add(ArticleContentBlock.TableRow(cells.take(6)))
                         }
                     }
                 }
@@ -659,7 +676,7 @@ private fun parseCleanArticleBlocks(rawHtml: String, title: String): List<Articl
                 }
 
                 "img" -> {
-                    val src = (el.attr("src").ifBlank { el.attr("data-src") }).trim()
+                    val src = resolveImgUrl(el)
                     if (src.startsWith("http", true) && !fileIconRe.containsMatchIn(src) && seenImgUrls.add(src)) {
                         blocks.add(ArticleContentBlock.ImageUrl(src))
                     }

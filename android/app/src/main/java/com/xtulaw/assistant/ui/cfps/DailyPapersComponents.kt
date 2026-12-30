@@ -94,12 +94,12 @@ import java.time.LocalDate
 internal fun formatPaperCitation(paper: CachedDailyPaperEntity): String {
     val authorText = paper.authorList.joinToString("、").ifBlank { "佚名" }
     val cleanTitle = paper.title.trim().removePrefix("《").removeSuffix("》")
-    val cleanJournal = paper.journal.trim().removePrefix("《").removeSuffix("》")
-    val rawIssue = paper.issue.trim()
+    val cleanJournal = paper.journal.trim().removePrefix("《").removeSuffix("》").ifBlank { "法学核心期刊" }
+    val rawIssue = paper.issue.trim().replace(Regex("^\\d{4}年\\s*"), "").trim()
     val issuePart = when {
         rawIssue.isEmpty() -> ""
         rawIssue.startsWith("第") -> rawIssue
-        rawIssue.all { it.isDigit() } -> "第${rawIssue}期"
+        rawIssue.matches(Regex("^\\d+期?$")) -> "第${rawIssue.removeSuffix("期")}期"
         else -> rawIssue
     }
     val yearPart = if (paper.publishYear > 0) "${paper.publishYear}年" else ""
@@ -484,17 +484,23 @@ fun DailyPaperDetailPage(
     onSaveNote: (String) -> Unit,
     onToast: (String) -> Unit
 ) {
-    BackHandler(onBack = onBack)
     val context = LocalContext.current
     val inTabletSheet = LocalIsTabletSheet.current
     val p = item.paper
 
     LaunchedEffect(p.id) {
-        onMarkRead()
+        if (!item.isRead) onMarkRead()
     }
 
-    var noteText by remember(p.id, item.personalNote) { mutableStateOf(item.personalNote) }
+    var noteText by remember(p.id) { mutableStateOf(item.personalNote) }
     val hasNoteChanged = noteText.trim() != item.personalNote.trim()
+    val flushAndBack: () -> Unit = {
+        if (noteText.trim() != item.personalNote.trim()) {
+            onSaveNote(noteText)
+        }
+        onBack()
+    }
+    BackHandler(onBack = flushAndBack)
     val citationText = remember(p.id, p.title, p.authors, p.journal, p.publishYear, p.issue) {
         formatPaperCitation(p)
     }
@@ -524,7 +530,7 @@ fun DailyPaperDetailPage(
                 GlassCircleIconButton(
                     icon = Icons.AutoMirrored.Filled.ArrowBack,
                     contentDescription = "返回",
-                    onClick = onBack,
+                    onClick = flushAndBack,
                     size = 40.dp
                 )
                 Text(

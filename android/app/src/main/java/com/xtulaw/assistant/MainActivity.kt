@@ -57,10 +57,14 @@ class MainActivity : ComponentActivity() {
 
     override fun onWindowFocusChanged(hasFocus: Boolean) {
         super.onWindowFocusChanged(hasFocus)
-        // 兼容 OPPO ColorOS / 小米澎湃 OS 剪贴板焦点授时：仅在开启自动识别且剪贴板含文本时才读取，避免无意义触发 Android 12+ 隐私提示
-        if (hasFocus && viewModel.settings.value.enableClipboardPrompt) {
+        // 兼容 OPPO ColorOS / 小米澎湃 OS 剪贴板焦点授时：等待 DataStore 真实设置加载完成且用户开启自动识别后才读剪贴板，杜绝冷启动误触发隐私提示
+        if (hasFocus && viewModel.settingsLoaded.value && viewModel.settings.value.enableClipboardPrompt) {
             window?.decorView?.postDelayed({
-                if (hasWindowFocus() && viewModel.settings.value.enableClipboardPrompt && SystemIntents.hasClipboardText(this)) {
+                if (hasWindowFocus() &&
+                    viewModel.settingsLoaded.value &&
+                    viewModel.settings.value.enableClipboardPrompt &&
+                    SystemIntents.hasClipboardText(this)
+                ) {
                     val clip = SystemIntents.readClipboardText(this)
                     if (clip.isNotBlank()) {
                         viewModel.checkClipboardForCfp(clip)

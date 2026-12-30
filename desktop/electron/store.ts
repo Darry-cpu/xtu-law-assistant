@@ -1,5 +1,5 @@
 import { app, safeStorage } from 'electron';
-import { copyFileSync, existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
+import { copyFileSync, existsSync, mkdirSync, readFileSync, renameSync, unlinkSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { defaultYearForDate, formatIsoDate, parseYearCode } from '../shared/academicYearRule';
 import { sanitizeApiKey } from '../shared/apiConfigShareCodec';
@@ -164,10 +164,11 @@ export class DesktopStore {
     try {
       const raw = JSON.parse(readFileSync(this.dbPath, 'utf8')) as Partial<PersistedDatabase>;
       const base = this.createEmptyDb();
+      const parsedVer = Number(raw.schemaVersion);
       return {
         ...base,
         ...raw,
-        schemaVersion: Math.max(3, Number(raw.schemaVersion || 1)),
+        schemaVersion: Number.isFinite(parsedVer) ? Math.max(3, parsedVer) : 3,
         lectures: Array.isArray(raw.lectures) ? raw.lectures : [],
         lectureStates: raw.lectureStates && typeof raw.lectureStates === 'object' ? raw.lectureStates : {},
         cfps: Array.isArray(raw.cfps) ? raw.cfps : [],
@@ -199,13 +200,18 @@ export class DesktopStore {
 
   private persist(): void {
     const json = JSON.stringify(this.db, null, 2);
-    const tmp = `${this.dbPath}.tmp`;
+    const tmp = `${this.dbPath}.${process.pid}.${Date.now()}.tmp`;
     try {
       writeFileSync(tmp, json, 'utf8');
       renameSync(tmp, this.dbPath);
     } catch {
-      // Windows 杀软或索引服务短暂占用 renameSync 时兜底直写，避免丢配置/打卡数据
+      // Windows 杀软或索引服务短暂占用 renameSync 时兜底直写，并清理临时文件
       writeFileSync(this.dbPath, json, 'utf8');
+      try {
+        if (existsSync(tmp)) unlinkSync(tmp);
+      } catch {
+        // ignore
+      }
     }
   }
 

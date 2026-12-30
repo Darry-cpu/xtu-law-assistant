@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   ArrowLeft,
   BookOpen,
@@ -20,15 +20,16 @@ import { LiquidScrollableFilterBar } from './LiquidSegmentedTabs';
 export function formatPaperCitation(paper: CachedDailyPaper): string {
   const authorText = paper.authors.length > 0 ? paper.authors.join('、') : '佚名';
   const cleanTitle = paper.title.trim().replace(/^《|》$/g, '');
-  const cleanJournal = paper.journal.trim().replace(/^《|》$/g, '');
+  const cleanJournal = (paper.journal.trim().replace(/^《|》$/g, '')) || '法学核心期刊';
   const rawIssue = (paper.issue || '').trim();
-  const issuePart = !rawIssue
+  const strippedIssue = rawIssue.replace(/^\d{4}年\s*/, '').trim();
+  const issuePart = !strippedIssue
     ? ''
-    : rawIssue.startsWith('第')
-      ? rawIssue
-      : /^\d+$/.test(rawIssue)
-        ? `第${rawIssue}期`
-        : rawIssue;
+    : strippedIssue.startsWith('第')
+      ? strippedIssue
+      : /^\d+期?$/.test(strippedIssue)
+        ? `第${strippedIssue.replace(/期$/, '')}期`
+        : strippedIssue;
   const yearPart = paper.publishYear > 0 ? `${paper.publishYear}年` : '';
   return `${authorText}：《${cleanTitle}》，载《${cleanJournal}》${yearPart}${issuePart}`;
 }
@@ -211,7 +212,7 @@ export const DailyPapersListView: React.FC<DailyPapersListViewProps> = ({
             {groupedByDate.map(([pushDate, dayItems]) => (
               <section key={pushDate} style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
                 <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-                  <BookOpen size={16} style={{ color: 'var(--primary)' }} />
+                  <BookOpen size={16} style={{ color: 'var(--brand-primary)' }} />
                   <span style={{ fontSize: 14.5, fontWeight: 700, color: 'var(--text-primary)' }}>
                     {formatPushDateGroupTitle(pushDate, dayItems.length)}
                   </span>
@@ -366,18 +367,44 @@ export const DailyPaperDetailView: React.FC<{
 }> = ({ item, onBack, onMarkRead, onToggleBookmark, onSaveNote, onToast }) => {
   const p = item.paper;
   const [note, setNote] = useState(item.personalNote);
+  const noteRef = useRef(note);
+  const savedNoteRef = useRef(item.personalNote);
+  const onSaveNoteRef = useRef(onSaveNote);
+  noteRef.current = note;
+  savedNoteRef.current = item.personalNote;
+  onSaveNoteRef.current = onSaveNote;
 
   useEffect(() => {
     setNote(item.personalNote);
-  }, [p.id, item.personalNote]);
+  }, [p.id]);
 
   useEffect(() => {
-    onMarkRead();
+    if (!item.isRead) {
+      onMarkRead();
+    }
+  }, [p.id, item.isRead]);
+
+  // 关闭或卸载抽屉时自动保存未提交的阅读批注，防止丢失
+  useEffect(() => {
+    return () => {
+      if (noteRef.current.trim() !== savedNoteRef.current.trim()) {
+        onSaveNoteRef.current(noteRef.current);
+      }
+    };
   }, [p.id]);
+
+  const flushNoteAndBack = () => {
+    if (noteRef.current.trim() !== savedNoteRef.current.trim()) {
+      onSaveNoteRef.current(noteRef.current);
+    }
+    onBack();
+  };
 
   const citationText = useMemo(() => formatPaperCitation(p), [p]);
   const hasNoteChanged = note.trim() !== item.personalNote.trim();
   const yearIssue = [p.publishYear > 0 ? `${p.publishYear}年` : '', p.issue].filter(Boolean).join(' ');
+  const uniqueTags = useMemo(() => Array.from(new Set(p.disciplineTags)), [p.disciplineTags]);
+  const uniqueKeywords = useMemo(() => Array.from(new Set(p.keywords)), [p.keywords]);
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', height: '100%', background: 'var(--bg)' }}>
@@ -388,11 +415,11 @@ export const DailyPaperDetailView: React.FC<{
           alignItems: 'center',
           gap: 12,
           padding: '14px 20px',
-          borderBottom: '1px solid var(--border-subtle)',
+          borderBottom: '1px solid var(--divider)',
           flexShrink: 0,
         }}
       >
-        <button className="glass-circle-btn" onClick={onBack} title="返回">
+        <button className="glass-circle-btn" onClick={flushNoteAndBack} title="返回">
           <ArrowLeft size={18} />
         </button>
         <div style={{ fontSize: 16, fontWeight: 700, flex: 1 }}>每日核心论文</div>
@@ -406,7 +433,7 @@ export const DailyPaperDetailView: React.FC<{
           <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
             <span className="soft-pill blue">{p.journal || '法学核心期刊'}</span>
             {yearIssue && <span className="soft-pill muted">{yearIssue}</span>}
-            {p.disciplineTags.map((t) => (
+            {uniqueTags.map((t) => (
               <span key={t} className="soft-pill green">
                 {t}
               </span>
@@ -418,13 +445,13 @@ export const DailyPaperDetailView: React.FC<{
           </h2>
 
           <div style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 13.5, color: 'var(--text-secondary)' }}>
-            <User size={14} style={{ color: 'var(--primary)' }} />
+            <User size={14} style={{ color: 'var(--brand-primary)' }} />
             <span>{p.authors.length > 0 ? p.authors.join('、') : '佚名'}</span>
           </div>
 
-          {p.keywords.length > 0 && (
+          {uniqueKeywords.length > 0 && (
             <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', paddingTop: 2 }}>
-              {p.keywords.map((kw) => (
+              {uniqueKeywords.map((kw) => (
                 <span key={kw} className="soft-pill muted">
                   # {kw}
                 </span>
@@ -435,7 +462,7 @@ export const DailyPaperDetailView: React.FC<{
 
         {/* 2. 全文摘要 */}
         <div className="glass-card" style={{ padding: 18, display: 'flex', flexDirection: 'column', gap: 8, userSelect: 'text' }}>
-          <div style={{ fontSize: 13.5, fontWeight: 700, color: 'var(--primary)' }}>内容摘要</div>
+          <div style={{ fontSize: 13.5, fontWeight: 700, color: 'var(--brand-primary)' }}>内容摘要</div>
           <div style={{ fontSize: 14, lineHeight: 1.85, color: 'var(--text-primary)', whiteSpace: 'pre-wrap' }}>
             {p.abstract || '该篇论文暂无摘要文本，可依据上方关键词与标准引注信息在校园图书馆或数据库查阅全文。'}
           </div>
@@ -450,7 +477,7 @@ export const DailyPaperDetailView: React.FC<{
         {/* 4. 个人阅读批注 */}
         <div className="glass-card" style={{ padding: 18, display: 'flex', flexDirection: 'column', gap: 10 }}>
           <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-            <FileEdit size={15} style={{ color: 'var(--primary)' }} />
+            <FileEdit size={15} style={{ color: 'var(--brand-primary)' }} />
             <span style={{ fontSize: 13.5, fontWeight: 700, flex: 1 }}>个人阅读批注</span>
             {hasNoteChanged && (
               <button
@@ -464,10 +491,15 @@ export const DailyPaperDetailView: React.FC<{
             )}
           </div>
           <textarea
-            className="glass-textarea"
+            className="field-textarea"
             rows={4}
             value={note}
             onChange={(e) => setNote(e.target.value)}
+            onBlur={() => {
+              if (note.trim() !== item.personalNote.trim()) {
+                onSaveNote(note);
+              }
+            }}
             placeholder="随手记下核心论点、结构亮点或可引用的观点…"
           />
         </div>
@@ -478,7 +510,7 @@ export const DailyPaperDetailView: React.FC<{
         className="liquid-glass"
         style={{
           padding: '12px 20px',
-          borderTop: '1px solid var(--border-subtle)',
+          borderTop: '1px solid var(--divider)',
           display: 'flex',
           gap: 10,
           flexShrink: 0,
@@ -486,7 +518,7 @@ export const DailyPaperDetailView: React.FC<{
       >
         <button
           type="button"
-          className={item.isBookmarked ? 'btn-primary' : 'btn-secondary'}
+          className={item.isBookmarked ? 'btn-primary' : 'btn-outline'}
           style={{
             flex: 1,
             height: 42,
@@ -500,7 +532,7 @@ export const DailyPaperDetailView: React.FC<{
 
         <button
           type="button"
-          className="btn-secondary"
+          className="btn-outline"
           style={{ flex: 1, height: 42 }}
           onClick={async () => {
             await window.xtuDesktop.copyToClipboard(p.title);

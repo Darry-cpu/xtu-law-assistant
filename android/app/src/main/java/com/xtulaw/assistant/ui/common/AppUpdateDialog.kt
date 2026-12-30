@@ -86,10 +86,13 @@ fun AppUpdateModalDialog(
     val lifecycleOwner = LocalLifecycleOwner.current
     val isDark = isSystemInDarkTheme()
 
-    // 从「允许安装未知来源应用」系统页返回后，自动尝试继续拉起安装器
+    // 仅在缺少「允许安装未知来源应用」权限、从系统设置页返回后自动继续拉起安装器；避免用户点取消安装后陷入死循环
     DisposableEffect(lifecycleOwner, state) {
         val observer = LifecycleEventObserver { _, event ->
-            if (event == Lifecycle.Event.ON_RESUME && state is AppUpdateDialogState.ReadyToInstall) {
+            if (event == Lifecycle.Event.ON_RESUME &&
+                state is AppUpdateDialogState.ReadyToInstall &&
+                state.needsPermission
+            ) {
                 onRetryInstall()
             }
         }

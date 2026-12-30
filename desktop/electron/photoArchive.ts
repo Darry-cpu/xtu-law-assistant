@@ -1,7 +1,7 @@
 import exifr from 'exifr';
 import JSZip from 'jszip';
 import { existsSync, readFileSync, unlinkSync, writeFileSync } from 'node:fs';
-import { join } from 'node:path';
+import { isAbsolute, join, relative, resolve } from 'node:path';
 import { parseIsoDate } from '../shared/academicYearRule';
 import type {
   AcademicYearGoal,
@@ -213,7 +213,12 @@ export async function exportAcademicYearZip(params: {
     let hasPhoto = false;
     let photoBase64 = '';
 
-    if (item.photoPath && existsSync(item.photoPath)) {
+    const isSafePhoto = (() => {
+      if (!item.photoPath || !existsSync(item.photoPath)) return false;
+      const rel = relative(resolve(params.store.photosDir), resolve(item.photoPath));
+      return Boolean(rel) && !rel.startsWith('..') && !isAbsolute(rel);
+    })();
+    if (isSafePhoto) {
       try {
         const bytes = readFileSync(item.photoPath);
         zip.file(jpgEntryName, bytes);

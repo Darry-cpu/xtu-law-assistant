@@ -11,6 +11,7 @@ import android.os.Build
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.ContextCompat
+import androidx.room.withTransaction
 import androidx.work.CoroutineWorker
 import androidx.work.ExistingPeriodicWorkPolicy
 import androidx.work.ExistingWorkPolicy
@@ -24,6 +25,7 @@ import com.xtulaw.assistant.XtuLawApp
 import com.xtulaw.assistant.data.local.TrackStatus
 import com.xtulaw.assistant.domain.LectureStatusResolver
 import com.xtulaw.assistant.widget.WidgetUpdater
+import kotlinx.coroutines.CancellationException
 import java.time.LocalDate
 import java.time.LocalDateTime
 import java.time.temporal.ChronoUnit
@@ -45,9 +47,27 @@ class ReminderWorker(
         val repo = app.repository
         val db = app.database
 
-        runCatching { repo.ensureSeeded() }
-        runCatching { repo.syncData(preferDirectWebsite = false) }
-        runCatching { WidgetUpdater.refreshAllWidgets(applicationContext) }
+        try {
+            repo.ensureSeeded()
+        } catch (ce: CancellationException) {
+            throw ce
+        } catch (_: Exception) {
+            // ignore
+        }
+        try {
+            repo.syncData(preferDirectWebsite = false)
+        } catch (ce: CancellationException) {
+            throw ce
+        } catch (_: Exception) {
+            // ignore offline sync error
+        }
+        try {
+            WidgetUpdater.refreshAllWidgets(applicationContext)
+        } catch (ce: CancellationException) {
+            throw ce
+        } catch (_: Exception) {
+            // ignore
+        }
 
         if (!canPostNotifications()) return Result.success()
         ensureChannels()
@@ -62,13 +82,19 @@ class ReminderWorker(
             val mins = ChronoUnit.MINUTES.between(now, start)
             // 后台任务每 4 小时运行一次，将窗口放宽到 270 分钟（4.5 小时），防止 2.5h–4h 之间的讲座漏提醒
             if (mins in 1..270) {
-                postNotification(
+                val posted = postNotification(
                     id = "lec:${item.lecture.id}".hashCode(),
                     channelId = CHANNEL_LECTURE,
                     title = "讲座即将开讲：${item.lecture.title}",
-                    body = "${item.lecture.eventTime} · ${item.lecture.location.ifBlank { "见详情海报" }}"
+                    body = "${item.lecture.eventTime} · ${item.lecture.location.ifBlank { "见详情海报" }}",
+                    targetTab = "LECTURES"
                 )
-                db.lectureDao().upsertUserState(state.copy(notifiedUpcoming = true))
+                if (posted) {
+                    db.withTransaction {
+                        val latest = db.lectureDao().getUserState(item.lecture.id) ?: state
+                        db.lectureDao().upsertUserState(latest.copy(notifiedUpcoming = true))
+                    }
+                }
             }
         }
 
@@ -87,13 +113,19 @@ class ReminderWorker(
             }
             if (stage < state.lastNotifiedStage) {
                 val urgency = if (days == 0L) "今日截稿" else "距截稿仅剩 $days 天"
-                postNotification(
+                val posted = postNotification(
                     id = "cfp:${item.cfp.id}".hashCode(),
                     channelId = CHANNEL_CFP,
                     title = "$urgency：${item.cfp.title}",
-                    body = "截稿日期 ${item.cfp.deadline} · 当前状态：${TrackStatus.labelOf(state.trackStatus)}"
+                    body = "截稿日期 ${item.cfp.deadline} · 当前状态：${TrackStatus.labelOf(state.trackStatus)}",
+                    targetTab = "CFPS"
                 )
-                db.cfpDao().upsertUserState(state.copy(lastNotifiedStage = stage))
+                if (posted) {
+                    db.withTransaction {
+                        val latest = db.cfpDao().getUserState(item.cfp.id) ?: state
+                        db.cfpDao().upsertUserState(latest.copy(lastNotifiedStage = stage))
+                    }
+                }
             }
         }
 
@@ -119,9 +151,16 @@ class ReminderWorker(
         )
     }
 
-    private fun postNotification(id: Int, channelId: String, title: String, body: String) {
+    private fun postNotification(
+        id: Int,
+        channelId: String,
+        title: String,
+        body: String,
+        targetTab: String
+    ): Boolean {
         val intent = Intent(applicationContext, MainActivity::class.java).apply {
             flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
+            putExtra(WidgetUpdater.EXTRA_TARGET_TAB, targetTab)
         }
         val pi = PendingIntent.getActivity(
             applicationContext,
@@ -143,12 +182,14 @@ class ReminderWorker(
                 Manifest.permission.POST_NOTIFICATIONS
             ) != PackageManager.PERMISSION_GRANTED
         ) {
-            return
+            return false
         }
-        try {
+        return try {
             NotificationManagerCompat.from(applicationContext).notify(id, notification)
+            true
         } catch (_: SecurityException) {
             // 权限在运行期间被用户收回，安全忽略
+            false
         }
     }
 

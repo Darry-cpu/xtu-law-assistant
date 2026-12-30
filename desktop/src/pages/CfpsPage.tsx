@@ -228,7 +228,7 @@ export const CfpsPage: React.FC<CfpsPageProps> = ({
           </button>
         ) : (
           <button
-            className="btn-secondary"
+            className="btn-outline"
             style={{
               height: 40,
               padding: '0 14px',

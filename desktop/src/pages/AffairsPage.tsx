@@ -81,8 +81,8 @@ function parseHtmlToSafeBlocks(html: string, fallbackSummary: string): SafeConte
           if (cells.length > 0) pushBlock('paragraph', cells.join('  |  '));
           return;
         }
-        // 避免把外层容器文本重复输出
-        if (tag === 'p' && node.querySelector('p, table')) return;
+        // 避免把表格单元格或列表项内部的 <p> 重复输出
+        if (tag === 'p' && (node.closest('table, li') || node.querySelector('p, table'))) return;
         const kind: SafeContentBlock['kind'] =
           tag.startsWith('h') ? 'heading' : tag === 'li' ? 'listItem' : 'paragraph';
         pushBlock(kind, node.textContent || '');

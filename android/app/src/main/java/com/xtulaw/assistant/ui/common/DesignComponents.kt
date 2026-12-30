@@ -2,6 +2,7 @@ package com.xtulaw.assistant.ui.common
 
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateDpAsState
@@ -50,8 +51,12 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.ripple
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateMapOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -64,6 +69,9 @@ import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInParent
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -72,6 +80,8 @@ import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.xtulaw.assistant.ui.theme.MintGreen
+import kotlinx.coroutines.launch
+import kotlin.math.roundToInt
 
 /**
  * 澎湃 OS / iOS / BiliPai 级丝滑物理弹簧点击修饰符：
@@ -314,8 +324,9 @@ fun <T> LiquidSegmentedTabs(
 
 /**
  * 与「法学征文」二级分段胶囊完全同源的可横向滚动液态玻璃筛选轨道：
- * 用于选项数较多（6~14 项）的二级列表（每日论文 / 通知公告 / 规章制度），
- * 保留统一的凹槽磨砂轨道 + 白/暗夜悬浮选中胶囊 + 主题蓝文字视觉语言。
+ * - 单一常驻悬浮滑块（真实弹簧位移动画 + 宽度平滑过渡），杜绝条件挂载 shadow 导致的闪动；
+ * - 固定字重避免切换时文字宽度跳变引发邻近按钮抖动；
+ * - 选中边缘项时自动柔和滚入视野。
  */
 @Composable
 fun <T> LiquidScrollableFilterBar(
@@ -327,70 +338,120 @@ fun <T> LiquidScrollableFilterBar(
 ) {
     if (items.isEmpty()) return
     val isDark = isSystemInDarkTheme()
+    val density = LocalDensity.current
     val containerColor = if (isDark) Color(0xFF171A23) else Color(0xFFE8ECF3)
     val borderColor = if (isDark) Color.White.copy(alpha = 0.09f) else Color.White.copy(alpha = 0.8f)
     val thumbColor = if (isDark) Color(0xFF2B3142) else Color.White
     val scrollState = rememberScrollState()
+    val selectedIndex = items.indexOf(selected).coerceAtLeast(0)
 
-    Row(
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(2.dp),
+    val itemBounds = remember(items.size) { mutableStateMapOf<Int, Pair<Float, Float>>() }
+    var viewportWidthPx by remember { mutableStateOf(0f) }
+    val thumbLeft = remember { Animatable(0f) }
+    val thumbWidth = remember { Animatable(0f) }
+    var hasSnappedOnce by remember { mutableStateOf(false) }
+
+    val targetBounds = itemBounds[selectedIndex]
+    LaunchedEffect(selectedIndex, targetBounds) {
+        val (targetLeft, targetW) = targetBounds ?: return@LaunchedEffect
+        if (targetW <= 0f) return@LaunchedEffect
+        if (!hasSnappedOnce) {
+            thumbLeft.snapTo(targetLeft)
+            thumbWidth.snapTo(targetW)
+            hasSnappedOnce = true
+        } else {
+            val animSpec = spring<Float>(dampingRatio = 0.76f, stiffness = 440f)
+            launch { thumbLeft.animateTo(targetLeft, animSpec) }
+            launch { thumbWidth.animateTo(targetW, animSpec) }
+        }
+        // 选中项靠近或超出视野边缘时柔和滚入居中区域
+        if (viewportWidthPx > 0f && scrollState.maxValue > 0) {
+            val desiredScroll = (targetLeft + targetW / 2f - viewportWidthPx / 2f)
+                .roundToInt()
+                .coerceIn(0, scrollState.maxValue)
+            if (kotlin.math.abs(desiredScroll - scrollState.value) > 24) {
+                launch {
+                    scrollState.animateScrollTo(
+                        desiredScroll,
+                        animationSpec = tween(260, easing = FastOutSlowInEasing)
+                    )
+                }
+            }
+        }
+    }
+
+    Box(
         modifier = modifier
             .height(40.dp)
             .clip(CircleShape)
             .background(containerColor)
             .border(0.75.dp, borderColor, CircleShape)
+            .onGloballyPositioned { coords ->
+                viewportWidthPx = coords.size.width.toFloat()
+            }
             .horizontalScroll(scrollState)
             .padding(4.dp)
     ) {
-        items.forEach { item ->
-            val isSelected = item == selected
-            val pillBg by animateColorAsState(
-                targetValue = if (isSelected) thumbColor else Color.Transparent,
-                animationSpec = tween(200),
-                label = "scrollSegBg"
-            )
-            val textColor by animateColorAsState(
-                targetValue = if (isSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
-                animationSpec = tween(200),
-                label = "scrollSegText"
-            )
-            val textScale by animateFloatAsState(
-                targetValue = if (isSelected) 1.03f else 0.98f,
-                animationSpec = spring(dampingRatio = 0.65f, stiffness = 450f),
-                label = "scrollSegScale"
-            )
-            Box(
-                contentAlignment = Alignment.Center,
-                modifier = Modifier
-                    .fillMaxHeight()
-                    .then(
-                        if (isSelected) {
-                            Modifier.shadow(
-                                elevation = if (isDark) 4.dp else 3.dp,
-                                shape = CircleShape,
-                                ambientColor = Color.Black.copy(alpha = 0.16f),
-                                spotColor = Color.Black.copy(alpha = 0.16f)
-                            )
-                        } else {
-                            Modifier
-                        }
-                    )
-                    .clip(CircleShape)
-                    .background(pillBg)
-                    .bounceClickable(pressedScale = 0.93f, haptic = true, showRipple = false) {
-                        onSelect(item)
-                    }
-                    .padding(horizontal = 14.dp)
-            ) {
-                Text(
-                    text = labelOf(item),
-                    style = MaterialTheme.typography.labelLarge,
-                    fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Medium,
-                    color = textColor,
-                    maxLines = 1,
-                    modifier = Modifier.graphicsLayer(scaleX = textScale, scaleY = textScale)
+        Box(modifier = Modifier.fillMaxHeight()) {
+            // 单一常驻滑行液态高亮胶囊（首帧即绘制且绝不随选中状态拆装 shadow 节点）
+            val drawLeft = if (hasSnappedOnce) thumbLeft.value else (targetBounds?.first ?: 0f)
+            val drawWidth = if (hasSnappedOnce) thumbWidth.value else (targetBounds?.second ?: 0f)
+            if (drawWidth > 0f) {
+                Box(
+                    modifier = Modifier
+                        .offset { IntOffset(drawLeft.roundToInt(), 0) }
+                        .width(with(density) { drawWidth.toDp() })
+                        .fillMaxHeight()
+                        .shadow(
+                            elevation = if (isDark) 4.dp else 3.dp,
+                            shape = CircleShape,
+                            ambientColor = Color.Black.copy(alpha = 0.16f),
+                            spotColor = Color.Black.copy(alpha = 0.16f)
+                        )
+                        .clip(CircleShape)
+                        .background(thumbColor)
                 )
+            }
+
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(2.dp),
+                modifier = Modifier.fillMaxHeight()
+            ) {
+                items.forEachIndexed { index, item ->
+                    val isSelected = index == selectedIndex
+                    val textColor by animateColorAsState(
+                        targetValue = if (isSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                        animationSpec = tween(200),
+                        label = "scrollSegText"
+                    )
+                    Box(
+                        contentAlignment = Alignment.Center,
+                        modifier = Modifier
+                            .fillMaxHeight()
+                            .onGloballyPositioned { coords ->
+                                val left = coords.positionInParent().x
+                                val width = coords.size.width.toFloat()
+                                val prev = itemBounds[index]
+                                if (prev == null || prev.first != left || prev.second != width) {
+                                    itemBounds[index] = left to width
+                                }
+                            }
+                            .clip(CircleShape)
+                            .bounceClickable(pressedScale = 0.94f, haptic = true, showRipple = false) {
+                                onSelect(item)
+                            }
+                            .padding(horizontal = 14.dp)
+                    ) {
+                        Text(
+                            text = labelOf(item),
+                            style = MaterialTheme.typography.labelLarge,
+                            fontWeight = FontWeight.SemiBold,
+                            color = textColor,
+                            maxLines = 1
+                        )
+                    }
+                }
             }
         }
     }

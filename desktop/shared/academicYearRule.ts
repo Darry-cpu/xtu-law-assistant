@@ -58,7 +58,7 @@ export function yearCodeForEventDate(eventDateIso: string, fallback: Date = new 
 export function parseYearCode(yearCode: string): AcademicYearInfo {
   const startYear = Number.parseInt(yearCode.split('-')[0], 10);
   if (!Number.isFinite(startYear)) {
-    return buildYearInfo(defaultYearForDate().startIso.slice(0, 4) as unknown as number);
+    return buildYearInfo(Number.parseInt(defaultYearForDate().startIso.slice(0, 4), 10));
   }
   return buildYearInfo(startYear, false);
 }

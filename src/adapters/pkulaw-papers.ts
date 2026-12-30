@@ -97,6 +97,27 @@ export function getBeijingDateString(now: Date = new Date()): string {
   return bj.toISOString().slice(0, 10);
 }
 
+/** 获取北京时间 ISO 8601 字符串（+08:00），与仓库其它数据管道保持一致 */
+export function getBeijingNowIso(now: Date = new Date()): string {
+  const bj = new Date(now.getTime() + 8 * 60 * 60 * 1000);
+  return bj.toISOString().replace('Z', '+08:00');
+}
+
+const INLINE_URL_RE = /https?:\/\/[^\s)\]}'"<>，。；、]+/gi;
+
+function stripInlineUrls(text: string): string {
+  return (text || '').replace(INLINE_URL_RE, '').replace(/\s+/g, ' ').trim();
+}
+
+function redactSecretOutput(text: string, authorization: string): string {
+  let safe = text || '';
+  const rawToken = normalizeAuthorizationHeader(authorization).replace(/^bearer\s+/i, '').trim();
+  if (rawToken.length >= 6) {
+    safe = safe.split(rawToken).join('***');
+  }
+  return safe.replace(/Bearer\s+\S+/gi, 'Bearer ***');
+}
+
 /** 归一化刊名：统一全角/半角括号、空白、书名号及大小写，便于精确匹配白名单 name 与 aliases */
 export function normalizeJournalName(raw: string): string {
   return (raw || '')
@@ -474,10 +495,13 @@ export function selectDailyPapersFromCandidates(params: {
     if (pushedIds.has(id) || pushedFps.has(fp) || seenBatchFps.has(fp)) continue;
     seenBatchFps.add(fp);
 
-    const keywords = cleanStringList(raw.keywords).slice(0, 8);
-    const abstractText = (raw.abstract || '').replace(/\s+/g, ' ').trim();
+    const keywords = Array.from(
+      new Set(cleanStringList(raw.keywords).map((k) => stripInlineUrls(k)).filter(Boolean))
+    ).slice(0, 8);
+    const cleanTitle = stripInlineUrls(title);
+    const abstractText = stripInlineUrls(raw.abstract || '');
     const discipline_tags = classifyLawDisciplines({
-      title,
+      title: cleanTitle,
       organizer: canonicalJournal,
       requirements: `${abstractText} ${keywords.join(' ')}`,
     });
@@ -485,7 +509,7 @@ export function selectDailyPapersFromCandidates(params: {
     const item: DailyPaperItem = {
       id,
       push_date: params.pushDate,
-      title,
+      title: cleanTitle,
       authors: cleanStringList(raw.authors),
       journal: canonicalJournal,
       publish_year: raw.publish_year,
@@ -545,19 +569,21 @@ export function mergeDailyPapersArchive(
     if (!item || !item.id || !item.title || !item.push_date) continue;
     const itemMs = new Date(`${item.push_date}T00:00:00Z`).getTime();
     if (Number.isFinite(itemMs) && itemMs < cutoffMs) continue;
-    // 严格白名单字段，确保归档中不混入任何外部 URL 字段
+    // 严格白名单字段并剥离任意内联外链，确保归档中零外部 URL
     byId.set(item.id, {
       id: item.id,
       push_date: item.push_date,
-      title: item.title,
+      title: stripInlineUrls(item.title),
       authors: Array.isArray(item.authors) ? item.authors : [],
       journal: item.journal,
       publish_year: item.publish_year,
       issue: item.issue || '',
-      abstract: item.abstract || '',
-      keywords: Array.isArray(item.keywords) ? item.keywords : [],
+      abstract: stripInlineUrls(item.abstract || ''),
+      keywords: Array.isArray(item.keywords)
+        ? Array.from(new Set(item.keywords.map((k) => stripInlineUrls(k)).filter(Boolean)))
+        : [],
       discipline_tags: Array.isArray(item.discipline_tags) && item.discipline_tags.length > 0
-        ? item.discipline_tags
+        ? Array.from(new Set(item.discipline_tags))
         : ['法学综合'],
     });
   }
@@ -570,7 +596,7 @@ export function mergeDailyPapersArchive(
 
   const uniqueDays = new Set(merged.map((i) => i.push_date));
   return {
-    updated_at: new Date().toISOString(),
+    updated_at: getBeijingNowIso(),
     source: '北大法宝核心法学期刊每日精选（近三年 · 74本核心刊白名单）',
     total_days: uniqueDays.size,
     items: merged,
@@ -619,9 +645,12 @@ async function runPkulawCli(args: string[], authorization: string, timeoutMs = 4
     PKULAW_MCP_AUTHORIZATION: normalizedAuth,
   };
   const isWin = process.platform === 'win32';
-  const npxBin = isWin ? 'npx.cmd' : 'npx';
-  const fullArgs = ['-y', '@pkulaw/mcp-cli', ...args];
-  const { stdout } = await execFileAsync(npxBin, fullArgs, {
+  // Node.js >=20.12.2 / 22 / 24 (CVE-2024-27980) 禁止 execFile 直接执行 .cmd；Windows 下通过 cmd.exe /d /s /c 安全调用 npx
+  const bin = isWin ? (process.env.ComSpec || 'cmd.exe') : 'npx';
+  const fullArgs = isWin
+    ? ['/d', '/s', '/c', 'npx', '-y', '@pkulaw/mcp-cli', ...args]
+    : ['-y', '@pkulaw/mcp-cli', ...args];
+  const { stdout } = await execFileAsync(bin, fullArgs, {
     env,
     timeout: timeoutMs,
     maxBuffer: 8 * 1024 * 1024,
@@ -630,10 +659,13 @@ async function runPkulawCli(args: string[], authorization: string, timeoutMs = 4
   return stdout;
 }
 
-let cliAuthInitialized = false;
+let initializedAuthHash = '';
 
 async function ensurePkulawCliReady(authorization: string): Promise<void> {
-  if (cliAuthInitialized) return;
+  const normalizedAuth = normalizeAuthorizationHeader(authorization);
+  const authHash = createHash('sha256').update(normalizedAuth, 'utf-8').digest('hex').slice(0, 16);
+  if (initializedAuthHash === authHash) return;
+
   const cfgFile = join(homedir(), '.pkulaw', 'mcp', 'config.json');
   const toolsCache = join(homedir(), '.pkulaw', 'mcp', 'cache', 'tools.json');
   const hasJournalTool = () => {
@@ -645,23 +677,23 @@ async function ensurePkulawCliReady(authorization: string): Promise<void> {
     }
   };
 
-  if (!existsSync(cfgFile) || !hasJournalTool()) {
-    // 非交互读取 PKULAW_MCP_AUTHORIZATION 环境变量写入配置并拉取 tools/list（不在命令行参数暴露密钥）
+  // Token 轮换或首次运行时重新执行 auth login，并对输出脱敏
+  if (!existsSync(cfgFile) || !hasJournalTool() || initializedAuthHash !== authHash) {
     const loginOut = await runPkulawCli(['auth', 'login'], authorization, 90_000);
     if (loginOut.trim()) {
-      console.log(`[pkulaw-papers] auth login 输出:\n${loginOut.trim()}`);
+      console.log(`[pkulaw-papers] auth login 输出:\n${redactSecretOutput(loginOut.trim(), authorization)}`);
     }
   }
   if (!hasJournalTool()) {
     const updOut = await runPkulawCli(['tools', 'update'], authorization, 90_000);
     if (updOut.trim()) {
-      console.log(`[pkulaw-papers] tools update 输出:\n${updOut.trim()}`);
+      console.log(`[pkulaw-papers] tools update 输出:\n${redactSecretOutput(updOut.trim(), authorization)}`);
     }
   }
   if (!hasJournalTool()) {
     throw new Error('PKULAW_CLI_TOOLS_CACHE_MISSING: 工具清单未包含 search_journal_articles，请检查 PKULAW_MCP_AUTHORIZATION 是否有效及网络连通性');
   }
-  cliAuthInitialized = true;
+  initializedAuthHash = authHash;
 }
 
 export async function fetchJournalArticlesViaPkulawCli(
@@ -756,10 +788,16 @@ export async function syncDailyCorePapers(options: DailyPapersSyncOptions = {}):
     await ensurePkulawCliReady(authorization);
   }
 
+  const targetDailyCount = options.force || options.fetcher
+    ? dailyCount
+    : Math.max(0, dailyCount - existingTodayCount);
+
   const allCandidates: RawJournalArticle[] = [];
   const queriedJournals: string[] = [];
+  let fatalAuthOrQuotaError = false;
 
   for (const journal of targetJournals) {
+    if (fatalAuthOrQuotaError) break;
     const queryNames = [journal.name, ...(Array.isArray(journal.aliases) ? journal.aliases : [])];
     let fetchedForJournal: RawJournalArticle[] = [];
 
@@ -772,8 +810,12 @@ export async function syncDailyCorePapers(options: DailyPapersSyncOptions = {}):
           break;
         }
       } catch (err) {
-        const msg = err instanceof Error ? err.message : String(err);
+        const msg = redactSecretOutput(err instanceof Error ? err.message : String(err), authorization);
         console.warn(`[pkulaw-papers] 检索期刊「${qName}」失败，继续下一刊：${msg}`);
+        if (/401|403|429|认证失败|余额不足|quota|unauthorized/i.test(msg)) {
+          fatalAuthOrQuotaError = true;
+          break;
+        }
       }
     }
 
@@ -781,17 +823,17 @@ export async function syncDailyCorePapers(options: DailyPapersSyncOptions = {}):
 
     // 提前检测是否已凑够充足的高多样性候选（至少覆盖 6 本有结果的核心期刊，确保每刊最多 2 篇、单日覆盖 >=5 本刊）
     const distinctSourceJournals = new Set(allCandidates.map((c) => normalizeJournalName(c.journal)).filter(Boolean));
-    const minDistinctJournals = Math.min(targetJournals.length, Math.ceil(dailyCount / 2) + 1);
-    if (allCandidates.length >= dailyCount * 3 && distinctSourceJournals.size >= minDistinctJournals) {
+    const minDistinctJournals = Math.min(targetJournals.length, Math.ceil(targetDailyCount / 2) + 1);
+    if (allCandidates.length >= targetDailyCount * 3 && distinctSourceJournals.size >= minDistinctJournals) {
       const preview = selectDailyPapersFromCandidates({
         candidates: allCandidates,
         whitelist,
         history,
         pushDate,
-        dailyCount,
+        dailyCount: targetDailyCount,
       });
       const previewJournalCount = new Set(preview.map((p) => p.journal)).size;
-      if (preview.length >= dailyCount && previewJournalCount >= Math.min(5, dailyCount)) break;
+      if (preview.length >= targetDailyCount && previewJournalCount >= Math.min(5, targetDailyCount)) break;
     }
   }
 
@@ -800,18 +842,18 @@ export async function syncDailyCorePapers(options: DailyPapersSyncOptions = {}):
     whitelist,
     history,
     pushDate,
-    dailyCount,
+    dailyCount: targetDailyCount,
   });
 
   const payload = mergeDailyPapersArchive(existingItems, selected, pushDate, retentionDays);
 
-  if (!options.dryRun) {
+  if (!options.dryRun && (selected.length > 0 || !existsSync(outputPath))) {
     mkdirSync(dirname(outputPath), { recursive: true });
     writeFileSync(outputPath, JSON.stringify(payload, null, 2) + '\n', 'utf-8');
 
     if (selected.length > 0) {
       const nextHistory: PushedPapersHistory = {
-        updated_at: new Date().toISOString(),
+        updated_at: getBeijingNowIso(),
         entries: [
           ...history.entries,
           ...selected.map((p) => ({
@@ -827,6 +869,8 @@ export async function syncDailyCorePapers(options: DailyPapersSyncOptions = {}):
       mkdirSync(dirname(historyPath), { recursive: true });
       writeFileSync(historyPath, JSON.stringify(nextHistory, null, 2) + '\n', 'utf-8');
     }
+  } else if (!options.dryRun && selected.length === 0) {
+    console.warn('[pkulaw-papers] 本次未新增任何论文，保留原有 data/daily-papers.json 不覆盖。');
   }
 
   return {

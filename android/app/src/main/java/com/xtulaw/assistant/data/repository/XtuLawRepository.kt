@@ -147,44 +147,48 @@ class XtuLawRepository(
         suspend fun pullFromMirrors() = withTimeoutOrNull(12_000L) {
             if (settings.dataRepoSlug.isBlank()) return@withTimeoutOrNull
             coroutineScope {
-                val lecDeferred = async {
-                    runCatching { JsonSyncClient.fetchLecturesFromMirrors(settings.dataRepoSlug) }.getOrNull()
-                }
+                val lecDeferred = if (lectureCount == 0) {
+                    async { runCatching { JsonSyncClient.fetchLecturesFromMirrors(settings.dataRepoSlug) }.getOrNull() }
+                } else null
                 val cfpDeferred = async {
                     runCatching { JsonSyncClient.fetchCfpsFromMirrors(settings.dataRepoSlug) }.getOrNull()
                 }
-                val noticeDeferred = async {
-                    runCatching { JsonSyncClient.fetchNoticesFromMirrors(settings.dataRepoSlug) }.getOrNull()
-                }
-                val ruleDeferred = async {
-                    runCatching { JsonSyncClient.fetchRulesFromMirrors(settings.dataRepoSlug) }.getOrNull()
-                }
+                val noticeDeferred = if (noticeCount == 0) {
+                    async { runCatching { JsonSyncClient.fetchNoticesFromMirrors(settings.dataRepoSlug) }.getOrNull() }
+                } else null
+                val ruleDeferred = if (ruleCount == 0) {
+                    async { runCatching { JsonSyncClient.fetchRulesFromMirrors(settings.dataRepoSlug) }.getOrNull() }
+                } else null
                 val paperDeferred = async {
                     runCatching { JsonSyncClient.fetchDailyPapersFromMirrors(settings.dataRepoSlug) }.getOrNull()
                 }
-                lecDeferred.await()?.let { res ->
+                lecDeferred?.await()?.let { res ->
                     mergeLecturesProtectingParsedSchedule(res.items)
                     lectureCount = res.items.size
-                    sources.add(res.sourceLabel)
+                    if (res.sourceLabel.isNotBlank()) sources.add(res.sourceLabel)
                 }
                 cfpDeferred.await()?.let { res ->
-                    cfpDao.upsertAll(res.items)
-                    pruneIneligibleUntrackedRemoteCfps()
+                    db.withTransaction {
+                        cfpDao.upsertAll(res.items)
+                        pruneIneligibleUntrackedRemoteCfps()
+                    }
                     cfpCount = res.items.size
+                    if (res.sourceLabel.isNotBlank() && res.sourceLabel !in sources) sources.add(res.sourceLabel)
                 }
-                noticeDeferred.await()?.let { res ->
+                noticeDeferred?.await()?.let { res ->
                     mergeNoticesProtectingContent(res.items)
                     noticeCount = res.items.size
+                    if (res.sourceLabel.isNotBlank() && res.sourceLabel !in sources) sources.add(res.sourceLabel)
                 }
-                ruleDeferred.await()?.let { res ->
+                ruleDeferred?.await()?.let { res ->
                     mergeRulesProtectingContent(res.items)
                     ruleCount = res.items.size
+                    if (res.sourceLabel.isNotBlank() && res.sourceLabel !in sources) sources.add(res.sourceLabel)
                 }
                 paperDeferred.await()?.let { res ->
-                    dailyPaperDao.upsertAll(res.items)
-                    val cutoff = LocalDate.now().minusDays(30).toString()
-                    dailyPaperDao.pruneExpiredUnbookmarked(cutoff)
+                    upsertDailyPapersSafely(res.items)
                     paperCount = res.items.size
+                    if (res.sourceLabel.isNotBlank() && res.sourceLabel !in sources) sources.add(res.sourceLabel)
                 }
             }
         }
@@ -409,22 +413,28 @@ class XtuLawRepository(
     }
 
     suspend fun markNoticeRead(noticeId: String) = withContext(Dispatchers.IO) {
-        val cur = noticeDao.getUserState(noticeId) ?: NoticeUserStateEntity(noticeId = noticeId)
-        if (!cur.isRead) {
-            noticeDao.upsertUserState(cur.copy(isRead = true, updatedAt = System.currentTimeMillis()))
+        db.withTransaction {
+            val cur = noticeDao.getUserState(noticeId) ?: NoticeUserStateEntity(noticeId = noticeId)
+            if (!cur.isRead) {
+                noticeDao.upsertUserState(cur.copy(isRead = true, updatedAt = System.currentTimeMillis()))
+            }
         }
     }
 
     suspend fun toggleNoticeBookmarked(noticeId: String) = withContext(Dispatchers.IO) {
-        val cur = noticeDao.getUserState(noticeId) ?: NoticeUserStateEntity(noticeId = noticeId)
-        noticeDao.upsertUserState(cur.copy(isBookmarked = !cur.isBookmarked, updatedAt = System.currentTimeMillis()))
+        db.withTransaction {
+            val cur = noticeDao.getUserState(noticeId) ?: NoticeUserStateEntity(noticeId = noticeId)
+            noticeDao.upsertUserState(cur.copy(isBookmarked = !cur.isBookmarked, updatedAt = System.currentTimeMillis()))
+        }
     }
 
     suspend fun toggleNoticePinned(noticeId: String): Boolean = withContext(Dispatchers.IO) {
-        val cur = noticeDao.getUserState(noticeId) ?: NoticeUserStateEntity(noticeId = noticeId)
-        val next = !cur.isUserPinned
-        noticeDao.upsertUserState(cur.copy(isUserPinned = next, updatedAt = System.currentTimeMillis()))
-        next
+        db.withTransaction {
+            val cur = noticeDao.getUserState(noticeId) ?: NoticeUserStateEntity(noticeId = noticeId)
+            val next = !cur.isUserPinned
+            noticeDao.upsertUserState(cur.copy(isUserPinned = next, updatedAt = System.currentTimeMillis()))
+            next
+        }
     }
 
     suspend fun markAllNoticesRead(): Int = withContext(Dispatchers.IO) {
@@ -829,34 +839,54 @@ class XtuLawRepository(
         AppUpdateManager.downloadApk(context, info, onProgress)
     }
 
+    private suspend fun upsertDailyPapersSafely(items: List<CachedDailyPaperEntity>) {
+        if (items.isEmpty()) return
+        val maxBatchDate = items.mapNotNull { runCatching { LocalDate.parse(it.pushDate) }.getOrNull() }.maxOrNull()
+        val anchorDate = if (maxBatchDate != null && maxBatchDate.isBefore(LocalDate.now())) {
+            maxBatchDate
+        } else {
+            LocalDate.now()
+        }
+        val cutoff = anchorDate.minusDays(30).toString()
+        db.withTransaction {
+            dailyPaperDao.upsertAll(items)
+            dailyPaperDao.pruneExpiredUnbookmarked(cutoff)
+        }
+    }
+
     suspend fun syncDailyPapersNow(): String = withContext(Dispatchers.IO) {
         val settings = settingsStore.currentSettings()
         val slug = settings.dataRepoSlug.ifBlank { BuildConfig.DATA_REPO_SLUG }
         val res = JsonSyncClient.fetchDailyPapersFromMirrors(slug)
             ?: return@withContext "当前网络受限，继续展示本地核心论文缓存"
-        dailyPaperDao.upsertAll(res.items)
-        dailyPaperDao.pruneExpiredUnbookmarked(LocalDate.now().minusDays(30).toString())
+        upsertDailyPapersSafely(res.items)
         "已同步 ${res.items.size} 篇每日核心法学论文（${res.sourceLabel}）"
     }
 
     suspend fun markPaperRead(paperId: String) = withContext(Dispatchers.IO) {
-        val cur = dailyPaperDao.getUserState(paperId) ?: PaperUserStateEntity(paperId = paperId)
-        if (!cur.isRead) {
-            dailyPaperDao.upsertUserState(cur.copy(isRead = true, updatedAt = System.currentTimeMillis()))
+        db.withTransaction {
+            val cur = dailyPaperDao.getUserState(paperId) ?: PaperUserStateEntity(paperId = paperId)
+            if (!cur.isRead) {
+                dailyPaperDao.upsertUserState(cur.copy(isRead = true, updatedAt = System.currentTimeMillis()))
+            }
         }
     }
 
     suspend fun togglePaperBookmarked(paperId: String): Boolean = withContext(Dispatchers.IO) {
-        val cur = dailyPaperDao.getUserState(paperId) ?: PaperUserStateEntity(paperId = paperId)
-        val next = !cur.isBookmarked
-        dailyPaperDao.upsertUserState(cur.copy(isBookmarked = next, updatedAt = System.currentTimeMillis()))
-        next
+        db.withTransaction {
+            val cur = dailyPaperDao.getUserState(paperId) ?: PaperUserStateEntity(paperId = paperId)
+            val next = !cur.isBookmarked
+            dailyPaperDao.upsertUserState(cur.copy(isBookmarked = next, updatedAt = System.currentTimeMillis()))
+            next
+        }
     }
 
     suspend fun updatePaperNote(paperId: String, note: String) = withContext(Dispatchers.IO) {
-        val cur = dailyPaperDao.getUserState(paperId) ?: PaperUserStateEntity(paperId = paperId)
-        dailyPaperDao.upsertUserState(
-            cur.copy(personalNote = note.trim(), updatedAt = System.currentTimeMillis())
-        )
+        db.withTransaction {
+            val cur = dailyPaperDao.getUserState(paperId) ?: PaperUserStateEntity(paperId = paperId)
+            dailyPaperDao.upsertUserState(
+                cur.copy(personalNote = note.trim(), updatedAt = System.currentTimeMillis())
+            )
+        }
     }
 }

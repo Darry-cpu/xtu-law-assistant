@@ -468,11 +468,11 @@ fun RulesListScreen(
         }
 
         AnimatedContent(
-            targetState = Triple(selectedFilter, searchQuery, filtered.isEmpty()),
+            targetState = selectedFilter to filtered.isEmpty(),
             transitionSpec = { fadeIn(tween(180)) togetherWith fadeOut(tween(130)) },
             label = "rulesListAnim",
             modifier = Modifier.weight(1f)
-        ) { (curFilter, _, isEmpty) ->
+        ) { (curFilter, isEmpty) ->
             if (isEmpty) {
                 Box(
                     contentAlignment = Alignment.Center,
@@ -783,11 +783,12 @@ internal fun RuleFullCard(
     )
 
     val tilePrimary = remember(rule.tags, rule.title) { shortRuleTileLabel(rule.tagList, rule.title) }
-    val yearPart = rule.publishDate.take(4).ifBlank { "制度" }
+    val yearPart = rule.publishDate.take(4)
     val tileSub = when {
         item.isUserPinned -> "已置顶"
         rule.attachmentList.isNotEmpty() -> "${rule.attachmentList.size} 附件"
-        else -> "${yearPart}年"
+        yearPart.length == 4 && yearPart.all { it.isDigit() } -> "${yearPart}年"
+        else -> "规章"
     }
     val (tileBg, tileFg) = when {
         item.isUserPinned -> (if (isDark) StatusRedBgDark else StatusRedBgLight) to SoftCoral

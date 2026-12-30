@@ -29,6 +29,7 @@ import com.xtulaw.assistant.ui.common.ToastTone
 import com.xtulaw.assistant.widget.WidgetUpdater
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -95,6 +96,12 @@ class XtuAppViewModel(application: Application) : AndroidViewModel(application) 
 
     val settings: StateFlow<AppSettings> = repo.settingsFlow
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), AppSettings())
+
+    private val _settingsLoaded = MutableStateFlow(false)
+    val settingsLoaded: StateFlow<Boolean> = _settingsLoaded.asStateFlow()
+
+    private val _overlayClearVersion = MutableStateFlow(0)
+    val overlayClearVersion: StateFlow<Int> = _overlayClearVersion.asStateFlow()
 
     private val _selectedYearCode = MutableStateFlow(AcademicYearRule.defaultYearForDate().yearCode)
     val selectedYearCode: StateFlow<String> = _selectedYearCode.asStateFlow()
@@ -197,6 +204,7 @@ class XtuAppViewModel(application: Application) : AndroidViewModel(application) 
         viewModelScope.launch {
             repo.ensureSeeded()
             val cur = repo.settingsStore.currentSettings()
+            _settingsLoaded.value = true
             if (!cur.onboardingCompleted) {
                 _showOnboarding.value = true
             } else {
@@ -263,12 +271,13 @@ class XtuAppViewModel(application: Application) : AndroidViewModel(application) 
     }
 
     fun startUpdateDownload(info: AppUpdateInfo) {
-        updateDownloadJob?.cancel()
+        val prevJob = updateDownloadJob
         _updateDialogState.value = AppUpdateDialogState.Downloading(
             info = info,
             progress = DownloadProgress(0L, info.apkSizeBytes, "准备下载…")
         )
         updateDownloadJob = viewModelScope.launch {
+            prevJob?.cancelAndJoin()
             try {
                 val apkFile = repo.downloadUpdateApk(info) { prog ->
                     _updateDialogState.value = AppUpdateDialogState.Downloading(info, prog)
@@ -357,12 +366,14 @@ class XtuAppViewModel(application: Application) : AndroidViewModel(application) 
         _showSettings.value = false
         _showCheckinPage.value = false
         _currentTab.value = tab
+        _overlayClearVersion.value += 1
     }
 
     fun openCheckinPage() {
         _showSettings.value = false
         _currentTab.value = MainTab.LECTURES
         _showCheckinPage.value = true
+        _overlayClearVersion.value += 1
     }
 
     fun closeCheckinPage() {
@@ -459,15 +470,20 @@ class XtuAppViewModel(application: Application) : AndroidViewModel(application) 
         _showSettings.value = false
         _currentTab.value = MainTab.LECTURES
         _showCheckinPage.value = true
+        _overlayClearVersion.value += 1
     }
 
     fun startCheckinFromLectureEmpty() {
+        val todayStr = java.time.LocalDate.now().toString()
+        val targetYear = AcademicYearRule.yearCodeForEventDate(todayStr)
+        _selectedYearCode.value = targetYear
         _pendingCheckinPrefill.value = PendingCheckinPrefill(
-            eventDate = java.time.LocalDate.now().toString()
+            eventDate = todayStr
         )
         _showSettings.value = false
         _currentTab.value = MainTab.LECTURES
         _showCheckinPage.value = true
+        _overlayClearVersion.value += 1
     }
 
     fun clearPendingCheckinPrefill() {
@@ -678,6 +694,7 @@ class XtuAppViewModel(application: Application) : AndroidViewModel(application) 
                 reflectionNote = reflectionNote,
                 processedPhoto = processedPhoto
             )
+            _selectedYearCode.value = yearCode
             toast("打卡成功！已归入 $yearCode 学年", ToastTone.SUCCESS)
             onDone()
         }

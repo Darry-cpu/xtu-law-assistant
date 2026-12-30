@@ -163,7 +163,7 @@ export async function downloadWindowsUpdate(params: {
     if (params.signal.aborted) throw new Error('CANCELLED');
     const { label, url } = candidates[i];
     const hasMore = i < candidates.length - 1;
-    const tmpPath = `${targetPath}.part`;
+    const tmpPath = `${targetPath}.${Date.now()}.${i}.part`;
     try {
       if (existsSync(tmpPath)) unlinkSync(tmpPath);
       await streamSingleDownload(url, label, params.info.assetSizeBytes, tmpPath, hasMore, params.signal, params.onProgress);
@@ -224,10 +224,27 @@ async function streamSingleDownload(
       while (true) {
         if (streamError) throw streamError;
         if (externalSignal.aborted) throw new Error('CANCELLED');
-        const { done, value } = await reader.read();
+        let idleTimer: ReturnType<typeof setTimeout> | null = null;
+        const { done, value } = await Promise.race([
+          reader.read(),
+          new Promise<never>((_resolve, reject) => {
+            idleTimer = setTimeout(() => {
+              controller.abort();
+              reject(new Error('镜像节点响应停滞超时，自动切换下一节点'));
+            }, 15_000);
+          }),
+        ]).finally(() => {
+          if (idleTimer) clearTimeout(idleTimer);
+        });
         if (done) break;
         if (value) {
-          out.write(Buffer.from(value));
+          const ok = out.write(Buffer.from(value));
+          if (!ok) {
+            await new Promise<void>((resolve, reject) => {
+              out.once('drain', resolve);
+              out.once('error', reject);
+            });
+          }
           downloaded += value.byteLength;
           const now = Date.now();
           const winMs = now - windowStartMs;
@@ -250,9 +267,10 @@ async function streamSingleDownload(
           }
         }
       }
+      if (streamError) throw streamError;
       await new Promise<void>((resolve, reject) => {
+        out.once('error', reject);
         out.end(() => resolve());
-        out.on('error', reject);
       });
     } catch (err) {
       out.destroy();

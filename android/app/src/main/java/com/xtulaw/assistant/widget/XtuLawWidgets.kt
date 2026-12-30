@@ -49,15 +49,8 @@ abstract class BaseXtuWidgetProvider : AppWidgetProvider() {
             val appCtx = context.applicationContext
             CoroutineScope(SupervisorJob() + Dispatchers.IO).launch {
                 try {
-                    val app = appCtx as? XtuLawApp
-                    // 限 7 秒内快刷本地/远端数据，防止超过广播 10 秒限制；超时则交由 WorkManager 后台续跑
-                    val synced = withTimeoutOrNull(7_000L) {
-                        app?.repository?.syncData(preferDirectWebsite = false)
-                        true
-                    } ?: false
-                    if (!synced) {
-                        ReminderWorker.enqueueOneShotSync(appCtx)
-                    }
+                    // 立即交由 WorkManager 在后台安全同步（绝不在 BroadcastReceiver 中阻塞网络 I/O 触发 10 秒 ANR），并立即用本地最新缓存刷新小部件
+                    ReminderWorker.enqueueOneShotSync(appCtx)
                     WidgetUpdater.refreshAllWidgets(appCtx)
                 } catch (_: Throwable) {
                     runCatching { WidgetUpdater.refreshAllWidgets(appCtx) }

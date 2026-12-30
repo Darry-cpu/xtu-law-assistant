@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import { readFileSync, writeFileSync, existsSync, mkdirSync } from 'node:fs';
 import { dirname } from 'node:path';
 import * as cheerio from 'cheerio';
@@ -218,7 +219,9 @@ export function parseXtuListPage(html: string, pageUrl: string): {
       : '';
 
     const idMatch = fullUrl.match(/\/info\/\d+\/(\d+)\.htm/i);
-    const id = idMatch ? `xtu_law_${idMatch[1]}` : `xtu_law_${Buffer.from(fullUrl).toString('base64url').slice(0, 12)}`;
+    const id = idMatch
+      ? `xtu_law_${idMatch[1]}`
+      : `xtu_law_ext_${createHash('sha256').update(fullUrl).digest('hex').slice(0, 10)}`;
 
     seen.add(fullUrl);
     entries.push({ id, rawTitle, publishDate, sourceUrl: fullUrl });

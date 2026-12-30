@@ -15,6 +15,7 @@ import dns from 'node:dns';
 import { existsSync, readFileSync } from 'node:fs';
 import net from 'node:net';
 import { dirname, isAbsolute, join, relative, resolve } from 'node:path';
+import { pathToFileURL } from 'node:url';
 import { defaultYearForDate, formatIsoDate, yearCodeForEventDate } from '../shared/academicYearRule';
 import { inferAudienceForManual } from '../shared/cfpAudienceFilter';
 import { daysUntilDeadline, parseEventDateTime } from '../shared/lectureStatus';
@@ -142,11 +143,21 @@ function showMainWindow(tab?: MainTab, openCheckin = false, quickCheckin = false
   mainWindow.show();
   mainWindow.focus();
   if (tab || openCheckin || quickCheckin) {
-    mainWindow.webContents.send('app:navigate', {
+    const payload = {
       tab: tab || 'LECTURES',
       openCheckin: openCheckin || quickCheckin,
       quickCheckin,
-    });
+    };
+    const wc = mainWindow.webContents;
+    if (wc.isLoading()) {
+      wc.once('did-finish-load', () => {
+        if (mainWindow && !mainWindow.isDestroyed()) {
+          mainWindow.webContents.send('app:navigate', payload);
+        }
+      });
+    } else {
+      wc.send('app:navigate', payload);
+    }
   }
 }
 
@@ -183,7 +194,9 @@ function createMainWindow(): void {
   });
   mainWindow.webContents.on('will-navigate', (event, url) => {
     const allowedDev = IS_DEV && process.env.VITE_DEV_SERVER_URL && url.startsWith(process.env.VITE_DEV_SERVER_URL);
-    const allowedFile = url.startsWith('file://') && url.includes('index.html');
+    const expectedIndexHref = pathToFileURL(join(__dirname, '..', '..', 'dist', 'index.html')).href.toLowerCase();
+    const cleanUrl = url.split(/[?#]/)[0].toLowerCase();
+    const allowedFile = cleanUrl === expectedIndexHref;
     if (!allowedDev && !allowedFile) {
       event.preventDefault();
       if (/^https?:\/\//i.test(url)) {
@@ -587,6 +600,9 @@ function registerIpcHandlers(): void {
         photo: ProcessedPhotoResult;
       }
     ) => {
+      if (!payload?.photo?.savedPath || !isPathInsideDir(store.photosDir, payload.photo.savedPath)) {
+        throw new Error('非法的打卡照片路径，已拒绝写入');
+      }
       const cleanDate = payload.eventDate.trim() || formatIsoDate(new Date());
       const resolvedYear = yearCodeForEventDate(cleanDate);
       // 按最终选定的听讲日期与对应学年重新做一次 L1 离线时间与防重核验（防止先选图后改日期导致核验失真）
@@ -645,7 +661,9 @@ function registerIpcHandlers(): void {
 
   ipcMain.handle('checkin:delete', (_e, id: number) => {
     const removed = store.deleteCheckin(id);
-    if (removed?.photoPath) safeDeleteFile(removed.photoPath);
+    if (removed?.photoPath && isPathInsideDir(store.photosDir, removed.photoPath)) {
+      safeDeleteFile(removed.photoPath);
+    }
     broadcastAll();
     return store.getStateBundle(APP_VERSION);
   });
@@ -794,17 +812,31 @@ function registerIpcHandlers(): void {
     return { yuanbaoResult, byokResult, state: store.getStateBundle(APP_VERSION) };
   });
 
+  let lastVerifiedUpdate: AppUpdateInfo | null = null;
+
   ipcMain.handle('updater:check', async () => {
     const settings = store.getSettings();
-    return checkForWindowsUpdate(settings.dataRepoSlug, APP_VERSION);
+    const info = await checkForWindowsUpdate(settings.dataRepoSlug, APP_VERSION);
+    lastVerifiedUpdate = info;
+    return info;
   });
 
   ipcMain.handle('updater:download', async (_e, info: AppUpdateInfo) => {
+    const settings = store.getSettings();
+    const cleanSlug = (settings.dataRepoSlug || 'Darry-cpu/xtu-law-assistant').trim();
+    const allowedPrefix = `https://github.com/${cleanSlug}/releases/download/`.toLowerCase();
+    const verifiedInfo =
+      lastVerifiedUpdate && lastVerifiedUpdate.downloadUrl === info?.downloadUrl
+        ? lastVerifiedUpdate
+        : info;
+    if (!verifiedInfo?.downloadUrl || !verifiedInfo.downloadUrl.toLowerCase().startsWith(allowedPrefix)) {
+      throw new Error('更新包地址未通过官方 Release 白名单校验，已拒绝下载');
+    }
     updateAbortController?.abort();
     updateAbortController = new AbortController();
     const installerPath = await downloadWindowsUpdate({
       updatesDir: store.updatesDir,
-      info,
+      info: verifiedInfo,
       signal: updateAbortController.signal,
       onProgress: (prog) => {
         if (mainWindow && !mainWindow.isDestroyed()) {
@@ -835,13 +867,21 @@ function registerIpcHandlers(): void {
 
   ipcMain.handle('sys:createDesktopShortcut', () => createOrUpdateDesktopShortcut());
 
-  ipcMain.handle('sys:openExternal', async (_e, url: string) => {
-    const clean = (url || '').trim();
-    if (!clean) return;
-    if (/^(?:https?:\/\/|mailto:)/i.test(clean)) {
-      await shell.openExternal(clean);
-    } else if (!/^[a-zA-Z][a-zA-Z0-9+.-]*:/.test(clean)) {
-      await shell.openExternal(`https://${clean}`);
+  ipcMain.handle('sys:openExternal', async (_e, url: unknown) => {
+    if (typeof url !== 'string') return;
+    const clean = url.trim();
+    if (!clean || /[\r\n\0]/.test(clean)) return;
+    const candidate = /^[a-zA-Z][a-zA-Z0-9+.-]*:/.test(clean) ? clean : `https://${clean}`;
+    try {
+      const parsed = new URL(candidate);
+      if (parsed.protocol === 'https:' || parsed.protocol === 'http:') {
+        if (!parsed.hostname) return;
+        await shell.openExternal(parsed.toString());
+      } else if (parsed.protocol === 'mailto:') {
+        await shell.openExternal(parsed.toString());
+      }
+    } catch {
+      // ignore invalid URL
     }
   });
 
@@ -888,7 +928,10 @@ if (!gotLock) {
 
   app.on('before-quit', () => {
     isQuitting = true;
+    updateAbortController?.abort();
     if (reminderTimer) clearInterval(reminderTimer);
+    tray?.destroy();
+    tray = null;
   });
 
   app.on('window-all-closed', () => {

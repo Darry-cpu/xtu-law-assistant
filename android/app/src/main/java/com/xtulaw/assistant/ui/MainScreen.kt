@@ -139,6 +139,7 @@ fun MainScreen(viewModel: XtuAppViewModel) {
     val pendingPrefill by viewModel.pendingCheckinPrefill.collectAsState()
     val clipboardSuggestion by viewModel.clipboardSuggestion.collectAsState()
     val manualCfpSeed by viewModel.manualCfpDialogSeed.collectAsState()
+    val overlayClearVersion by viewModel.overlayClearVersion.collectAsState()
 
     // 讲座页顶部胶囊展示当前默认学年的实时集章进度（与讲座卡片「已参加」徽章实时联动）
     val currentAcademicYearCode = remember { AcademicYearRule.defaultYearForDate().yearCode }
@@ -165,10 +166,14 @@ fun MainScreen(viewModel: XtuAppViewModel) {
     var detailCheckinId by remember { mutableStateOf<Long?>(null) }
     var detailArticleKey by remember { mutableStateOf<ArticleDetailKey?>(null) }
 
-    // 从小部件或讲座页切入打卡页时，清理可能打开的文章详情页，确保层级清晰
-    LaunchedEffect(showCheckinPage) {
-        if (showCheckinPage) {
+    // 从小部件、通知栏或外部跳转切换目标页面时，统一收起所有可能遮挡的二级详情浮层
+    LaunchedEffect(overlayClearVersion) {
+        if (overlayClearVersion > 0) {
             detailArticleKey = null
+            detailLectureId = null
+            detailCfpId = null
+            detailPaperId = null
+            detailCheckinId = null
         }
     }
 
@@ -192,6 +197,14 @@ fun MainScreen(viewModel: XtuAppViewModel) {
                 notices.firstOrNull { it.notice.id == key.id }?.let { ArticleDetailModel.fromNotice(it) }
             }
         }
+    }
+
+    // 若后台清理移除了当前打开的征文或论文，同步清空其 ID，防止后续再入库时意外自动弹出详情页
+    LaunchedEffect(detailCfpId, activeCfp, cfps) {
+        if (detailCfpId != null && activeCfp == null && cfps.isNotEmpty()) detailCfpId = null
+    }
+    LaunchedEffect(detailPaperId, activePaper, dailyPapers) {
+        if (detailPaperId != null && activePaper == null && dailyPapers.isNotEmpty()) detailPaperId = null
     }
 
     var renderedLecture by remember { mutableStateOf<com.xtulaw.assistant.data.local.LectureWithState?>(null) }
