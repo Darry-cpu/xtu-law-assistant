@@ -712,12 +712,11 @@ export async function syncDailyCorePapers(options: DailyPapersSyncOptions = {}):
 
   const existingItems = loadExistingDailyPapers(outputPath);
 
-  const existingTodayCount = existingItems.filter((item) => item.push_date === pushDate).length;
-  if (!options.force && !options.fetcher && existingTodayCount >= dailyCount) {
-    console.log(`[pkulaw-papers] ${pushDate} 今日已推送 ${existingTodayCount} 篇，跳过重复拉取以节约额度。`);
+  if (!authorization && !options.fetcher) {
+    console.log('[pkulaw-papers] 未配置环境变量 PKULAW_MCP_AUTHORIZATION，优雅跳过核心论文同步。');
     return {
       skipped: true,
-      reason: 'ALREADY_PUSHED_TODAY',
+      reason: 'MISSING_PKULAW_MCP_AUTHORIZATION',
       push_date: pushDate,
       selected: [],
       payload: mergeDailyPapersArchive(existingItems, [], pushDate, retentionDays),
@@ -725,11 +724,12 @@ export async function syncDailyCorePapers(options: DailyPapersSyncOptions = {}):
     };
   }
 
-  if (!authorization && !options.fetcher) {
-    console.log('[pkulaw-papers] 未配置环境变量 PKULAW_MCP_AUTHORIZATION，优雅跳过核心论文同步。');
+  const existingTodayCount = existingItems.filter((item) => item.push_date === pushDate).length;
+  if (!options.force && !options.fetcher && existingTodayCount >= dailyCount) {
+    console.log(`[pkulaw-papers] ${pushDate} 今日已推送 ${existingTodayCount} 篇，跳过重复拉取以节约额度。`);
     return {
       skipped: true,
-      reason: 'MISSING_PKULAW_MCP_AUTHORIZATION',
+      reason: 'ALREADY_PUSHED_TODAY',
       push_date: pushDate,
       selected: [],
       payload: mergeDailyPapersArchive(existingItems, [], pushDate, retentionDays),
