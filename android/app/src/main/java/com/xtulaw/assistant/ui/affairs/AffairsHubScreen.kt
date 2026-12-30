@@ -23,11 +23,9 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
-import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.BasicTextField
@@ -61,6 +59,7 @@ import com.xtulaw.assistant.domain.LawFuzzySearch
 import com.xtulaw.assistant.ui.common.BiliPaiPullToRefreshBox
 import com.xtulaw.assistant.ui.common.GlassCircleIconButton
 import com.xtulaw.assistant.ui.common.LiquidGlassSurface
+import com.xtulaw.assistant.ui.common.LiquidScrollableFilterBar
 import com.xtulaw.assistant.ui.common.LiquidSegmentedTabs
 import com.xtulaw.assistant.ui.common.SoftPillBadge
 import com.xtulaw.assistant.ui.common.bounceClickable
@@ -438,23 +437,24 @@ fun AffairsHubScreen(
             val bottomPad = if (isWideScreen) 32.dp else 112.dp
             when (activeSegment) {
                 AffairsSegment.NOTICES -> Column(modifier = Modifier.fillMaxSize()) {
-                    LazyRow(
-                        contentPadding = PaddingValues(horizontal = horizontalPad, vertical = 6.dp),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        modifier = Modifier.fillMaxWidth()
+                    Box(
+                        contentAlignment = if (isWideScreen) Alignment.CenterStart else Alignment.Center,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = horizontalPad, vertical = 6.dp)
                     ) {
-                        items(NoticeFilter.entries) { filter ->
-                            val label = if (filter == NoticeFilter.UNREAD && unreadCount > 0) {
-                                "未读 ($unreadCount)"
-                            } else {
-                                filter.label
-                            }
-                            GlassFilterPill(
-                                label = label,
-                                selected = noticeFilter == filter,
-                                onClick = { noticeFilter = filter }
-                            )
-                        }
+                        LiquidScrollableFilterBar(
+                            items = NoticeFilter.entries,
+                            selected = noticeFilter,
+                            labelOf = { filter ->
+                                if (filter == NoticeFilter.UNREAD && unreadCount > 0) {
+                                    "未读 ($unreadCount)"
+                                } else {
+                                    filter.label
+                                }
+                            },
+                            onSelect = { noticeFilter = it }
+                        )
                     }
 
                     BiliPaiPullToRefreshBox(
@@ -527,23 +527,24 @@ fun AffairsHubScreen(
                 }
 
                 AffairsSegment.RULES -> Column(modifier = Modifier.fillMaxSize()) {
-                    LazyRow(
-                        contentPadding = PaddingValues(horizontal = horizontalPad, vertical = 6.dp),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        modifier = Modifier.fillMaxWidth()
+                    Box(
+                        contentAlignment = if (isWideScreen) Alignment.CenterStart else Alignment.Center,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = horizontalPad, vertical = 6.dp)
                     ) {
-                        items(RuleFilter.entries) { filter ->
-                            val label = if (filter == RuleFilter.BOOKMARKED && bookmarkedRulesCount > 0) {
-                                "已收藏 ($bookmarkedRulesCount)"
-                            } else {
-                                filter.label
-                            }
-                            GlassFilterPill(
-                                label = label,
-                                selected = ruleFilter == filter,
-                                onClick = { ruleFilter = filter }
-                            )
-                        }
+                        LiquidScrollableFilterBar(
+                            items = RuleFilter.entries,
+                            selected = ruleFilter,
+                            labelOf = { filter ->
+                                if (filter == RuleFilter.BOOKMARKED && bookmarkedRulesCount > 0) {
+                                    "已收藏 ($bookmarkedRulesCount)"
+                                } else {
+                                    filter.label
+                                }
+                            },
+                            onSelect = { ruleFilter = it }
+                        )
                     }
 
                     BiliPaiPullToRefreshBox(

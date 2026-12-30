@@ -17,7 +17,7 @@ import {
 import { matchLawFuzzyScore } from '../../shared/lawFuzzySearch';
 import type { DocumentAttachment, NoticeWithState, RuleWithState } from '../../shared/types';
 import { BiliPaiRefreshContainer } from '../components/BiliPaiRefreshPill';
-import { LiquidSegmentedTabs } from '../components/LiquidSegmentedTabs';
+import { LiquidScrollableFilterBar, LiquidSegmentedTabs } from '../components/LiquidSegmentedTabs';
 import { SmoothOverlayDrawer } from '../components/SmoothOverlayDrawer';
 
 type AffairsSegment = 'NOTICES' | 'RULES';
@@ -290,22 +290,15 @@ export const AffairsPage: React.FC<AffairsPageProps> = ({
           )}
         </div>
 
-        {/* 分类筛选标签条 */}
-        <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', justifyContent: 'center' }}>
-          {(segment === 'NOTICES' ? NOTICE_FILTERS : RULE_FILTERS).map((tag) => {
-            const active = (segment === 'NOTICES' ? noticeFilter : ruleFilter) === tag;
-            return (
-              <button
-                key={tag}
-                onClick={() => (segment === 'NOTICES' ? setNoticeFilter(tag) : setRuleFilter(tag))}
-                className={`soft-pill bounce-btn ${active ? 'blue' : 'muted'}`}
-                style={{ border: 'none', cursor: 'pointer', fontSize: 11.5, padding: '4px 11px' }}
-              >
-                {tag === '未读' && unreadCount > 0 ? `未读 (${unreadCount})` : tag}
-              </button>
-            );
-          })}
-        </div>
+        {/* 与「法学征文」同源的液态玻璃凹槽筛选轨道 */}
+        <LiquidScrollableFilterBar
+          items={(segment === 'NOTICES' ? NOTICE_FILTERS : RULE_FILTERS).map((tag) => ({
+            value: tag,
+            label: tag === '未读' && unreadCount > 0 ? `未读 (${unreadCount})` : tag,
+          }))}
+          selected={segment === 'NOTICES' ? noticeFilter : ruleFilter}
+          onSelect={(tag) => (segment === 'NOTICES' ? setNoticeFilter(tag) : setRuleFilter(tag))}
+        />
       </div>
 
       {/* 主列表区 */}
@@ -336,6 +329,7 @@ export const AffairsPage: React.FC<AffairsPageProps> = ({
               {filteredNotices.map((item) => (
                 <DocumentCard
                   key={item.notice.id}
+                  kind="notice"
                   title={item.notice.title}
                   publishDate={item.notice.publishDate}
                   tags={item.notice.tags}
@@ -371,6 +365,7 @@ export const AffairsPage: React.FC<AffairsPageProps> = ({
             {filteredRules.map((item) => (
               <DocumentCard
                 key={item.rule.id}
+                kind="rule"
                 title={item.rule.title}
                 publishDate={item.rule.publishDate}
                 tags={item.rule.tags}
@@ -454,7 +449,18 @@ const EmptyAffairsState: React.FC<{ title: string; hint: string }> = ({ title, h
   </div>
 );
 
+function shortRuleBadgeLabel(tagList: string[], title: string): string {
+  if (tagList.includes('本科生') || title.includes('本科')) return '本科';
+  if (tagList.includes('硕士') || title.includes('硕士')) return '硕士';
+  if (tagList.includes('博士') || title.includes('博士')) return '博士';
+  if (tagList.includes('学位授予') || title.includes('学位')) return '学位';
+  if (tagList.includes('推免转专业') || title.includes('推免')) return '推免';
+  if (tagList.includes('毕业论文') || title.includes('论文')) return '论文';
+  return '制度';
+}
+
 const DocumentCard: React.FC<{
+  kind: 'notice' | 'rule';
   title: string;
   publishDate: string;
   tags: string;
@@ -468,6 +474,7 @@ const DocumentCard: React.FC<{
   onToggleBookmark: () => void;
 }> = React.memo(
   ({
+    kind,
     title,
     publishDate,
     tags,
@@ -480,115 +487,164 @@ const DocumentCard: React.FC<{
     onTogglePin,
     onToggleBookmark,
   }) => {
-    const tagList = tags.split(',').filter(Boolean).slice(0, 3);
+    const tagList = tags.split(',').filter(Boolean).slice(0, 2);
+    const dateParts = (publishDate || '').trim().split('-');
+    const monthDay = dateParts.length >= 3 ? `${dateParts[1]}-${dateParts[2]}` : publishDate.slice(-5) || '最新';
+    const yearStr = dateParts[0]?.length === 4 ? `${dateParts[0]}年` : '院务';
+
+    const tilePrimary = kind === 'notice' ? monthDay : shortRuleBadgeLabel(tagList, title);
+    const tileSub =
+      kind === 'notice'
+        ? isUserPinned
+          ? '已置顶'
+          : isUnread
+            ? '未读'
+            : yearStr
+        : isUserPinned
+          ? '已置顶'
+          : attachmentCount > 0
+            ? `${attachmentCount} 附件`
+            : yearStr;
+
+    const tileBg = isUserPinned
+      ? 'var(--coral-bg)'
+      : kind === 'rule' && isBookmarked
+        ? 'var(--amber-bg)'
+        : kind === 'rule' && attachmentCount > 0
+          ? 'var(--mint-bg)'
+          : kind === 'notice' && !isUnread
+            ? 'var(--bg-subtle)'
+            : 'var(--primary-container)';
+
+    const tileColor = isUserPinned
+      ? 'var(--coral-text)'
+      : kind === 'rule' && isBookmarked
+        ? 'var(--amber-text)'
+        : kind === 'rule' && attachmentCount > 0
+          ? 'var(--mint-text)'
+          : kind === 'notice' && !isUnread
+            ? 'var(--text-secondary)'
+            : 'var(--on-primary-container)';
+
     return (
       <article
         onClick={onOpen}
         className="glass-card glass-card-interactive"
         style={{
-          padding: '15px 16px',
+          padding: 15,
           display: 'flex',
-          flexDirection: 'column',
-          gap: 8,
-          borderColor: isUserPinned ? 'rgba(0, 122, 255, 0.32)' : undefined,
+          gap: 14,
+          alignItems: 'center',
         }}
       >
-        <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
-          {isUnread && (
-            <span
-              title="未读"
-              style={{
-                width: 8,
-                height: 8,
-                borderRadius: '50%',
-                background: 'var(--coral)',
-                flexShrink: 0,
-              }}
-            />
-          )}
-          {isUserPinned && (
-            <span className="soft-pill blue" style={{ fontSize: 11, padding: '2px 8px' }}>
-              <Pin size={11} /> 已置顶
-            </span>
-          )}
-          {tagList.map((t) => (
-            <span key={t} className="soft-pill muted" style={{ fontSize: 11, padding: '2px 8px' }}>
-              {t}
-            </span>
-          ))}
-          <span style={{ marginLeft: 'auto', fontSize: 11.5, color: 'var(--text-muted)' }}>
-            {publishDate}
-          </span>
-        </div>
-
+        {/* 左侧圆角日期/类别方块（与「法学征文」CfpCard 完全统一） */}
         <div
           style={{
-            fontSize: 14.5,
-            fontWeight: isUnread ? 700 : 600,
-            lineHeight: 1.42,
-            display: '-webkit-box',
-            WebkitLineClamp: 2,
-            WebkitBoxOrient: 'vertical',
-            overflow: 'hidden',
+            width: 68,
+            height: 68,
+            borderRadius: 16,
+            background: tileBg,
+            color: tileColor,
+            display: 'flex',
+            flexDirection: 'column',
+            alignItems: 'center',
+            justifyContent: 'center',
+            flexShrink: 0,
           }}
         >
-          {title}
+          <div style={{ fontSize: tilePrimary.length >= 5 ? 14 : 16, fontWeight: 800, lineHeight: 1.1 }}>
+            {tilePrimary}
+          </div>
+          <div style={{ fontSize: 10.5, fontWeight: 600, opacity: 0.86, marginTop: 3 }}>{tileSub}</div>
         </div>
 
-        {summary && (
+        {/* 右侧极简信息栈 */}
+        <div style={{ flex: 1, minWidth: 0, display: 'flex', flexDirection: 'column', gap: 6 }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap', flex: 1, minWidth: 0 }}>
+              {tagList.length > 0 ? (
+                tagList.map((t, idx) => (
+                  <span
+                    key={t}
+                    className={`soft-pill ${idx === 0 ? 'muted' : kind === 'notice' ? 'blue' : 'green'}`}
+                    style={{ fontSize: 11, padding: '2px 8px' }}
+                  >
+                    {t}
+                  </span>
+                ))
+              ) : (
+                <span className="soft-pill muted" style={{ fontSize: 11, padding: '2px 8px' }}>
+                  {kind === 'notice' ? '院务通知' : '规章制度'}
+                </span>
+              )}
+              {attachmentCount > 0 && (
+                <span className="soft-pill green" style={{ fontSize: 11, padding: '2px 8px' }}>
+                  <Paperclip size={11} /> 附件 {attachmentCount}
+                </span>
+              )}
+              {kind === 'rule' && publishDate && (
+                <span style={{ fontSize: 11.5, color: 'var(--text-muted)' }}>{publishDate}</span>
+              )}
+            </div>
+
+            <div style={{ display: 'flex', alignItems: 'center', gap: 2, flexShrink: 0 }}>
+              <button
+                className="btn-ghost bounce-btn"
+                title={isUserPinned ? '取消置顶' : '置顶该条'}
+                style={{
+                  padding: '4px 6px',
+                  color: isUserPinned ? 'var(--coral-text)' : 'var(--text-secondary)',
+                }}
+                onClick={(e) => {
+                  e.stopPropagation();
+                  onTogglePin();
+                }}
+              >
+                <Pin size={14} />
+              </button>
+              <button
+                className="btn-ghost bounce-btn"
+                title={isBookmarked ? '取消收藏' : '星标收藏'}
+                style={{
+                  padding: '4px 6px',
+                  color: isBookmarked ? 'var(--amber)' : 'var(--text-secondary)',
+                }}
+                onClick={(e) => {
+                  e.stopPropagation();
+                  onToggleBookmark();
+                }}
+              >
+                <Star size={14} fill={isBookmarked ? 'currentColor' : 'none'} />
+              </button>
+            </div>
+          </div>
+
           <div
             style={{
-              fontSize: 12.5,
-              color: 'var(--text-secondary)',
-              lineHeight: 1.5,
+              fontSize: 14.5,
+              fontWeight: isUnread ? 700 : 600,
+              lineHeight: 1.4,
+              color: kind === 'notice' && !isUnread ? 'var(--text-secondary)' : 'var(--text-primary)',
               display: '-webkit-box',
               WebkitLineClamp: 2,
               WebkitBoxOrient: 'vertical',
               overflow: 'hidden',
             }}
           >
-            {summary}
+            {title}
           </div>
-        )}
 
-        <div style={{ marginTop: 'auto', paddingTop: 4, display: 'flex', alignItems: 'center', gap: 8 }}>
-          {attachmentCount > 0 ? (
-            <span className="soft-pill green" style={{ fontSize: 11, padding: '3px 9px' }}>
-              <Paperclip size={11} /> {attachmentCount} 个附件
-            </span>
-          ) : (
-            <span style={{ fontSize: 11.5, color: 'var(--text-muted)' }}>点击阅读正文</span>
-          )}
-
-          <div style={{ marginLeft: 'auto', display: 'flex', alignItems: 'center', gap: 4 }}>
-            <button
-              className="btn-ghost bounce-btn"
-              title={isUserPinned ? '取消置顶' : '置顶该条'}
-              style={{
-                padding: '5px 8px',
-                color: isUserPinned ? 'var(--brand-primary)' : 'var(--text-secondary)',
-              }}
-              onClick={(e) => {
-                e.stopPropagation();
-                onTogglePin();
-              }}
-            >
-              <Pin size={14} />
-            </button>
-            <button
-              className="btn-ghost bounce-btn"
-              title={isBookmarked ? '取消收藏' : '星标收藏'}
-              style={{
-                padding: '5px 8px',
-                color: isBookmarked ? 'var(--amber)' : 'var(--text-secondary)',
-              }}
-              onClick={(e) => {
-                e.stopPropagation();
-                onToggleBookmark();
-              }}
-            >
-              <Star size={14} fill={isBookmarked ? 'currentColor' : 'none'} />
-            </button>
+          <div
+            style={{
+              fontSize: 12,
+              color: 'var(--text-secondary)',
+              lineHeight: 1.45,
+              whiteSpace: 'nowrap',
+              overflow: 'hidden',
+              textOverflow: 'ellipsis',
+            }}
+          >
+            {summary || (kind === 'notice' ? `${publishDate} · 湘潭大学法学学部官网通知` : '全量离线可查 · 点击阅读正文与下载附件')}
           </div>
         </div>
       </article>

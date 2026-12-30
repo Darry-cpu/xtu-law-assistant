@@ -17,6 +17,7 @@ import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.isSystemInDarkTheme
@@ -26,6 +27,7 @@ import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -37,6 +39,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
@@ -306,6 +309,135 @@ fun <T> LiquidSegmentedTabs(
                 }
             }
         }
+    }
+}
+
+/**
+ * 与「法学征文」二级分段胶囊完全同源的可横向滚动液态玻璃筛选轨道：
+ * 用于选项数较多（6~14 项）的二级列表（每日论文 / 通知公告 / 规章制度），
+ * 保留统一的凹槽磨砂轨道 + 白/暗夜悬浮选中胶囊 + 主题蓝文字视觉语言。
+ */
+@Composable
+fun <T> LiquidScrollableFilterBar(
+    items: List<T>,
+    selected: T,
+    labelOf: (T) -> String,
+    onSelect: (T) -> Unit,
+    modifier: Modifier = Modifier
+) {
+    if (items.isEmpty()) return
+    val isDark = isSystemInDarkTheme()
+    val containerColor = if (isDark) Color(0xFF171A23) else Color(0xFFE8ECF3)
+    val borderColor = if (isDark) Color.White.copy(alpha = 0.09f) else Color.White.copy(alpha = 0.8f)
+    val thumbColor = if (isDark) Color(0xFF2B3142) else Color.White
+    val scrollState = rememberScrollState()
+
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(2.dp),
+        modifier = modifier
+            .height(40.dp)
+            .clip(CircleShape)
+            .background(containerColor)
+            .border(0.75.dp, borderColor, CircleShape)
+            .horizontalScroll(scrollState)
+            .padding(4.dp)
+    ) {
+        items.forEach { item ->
+            val isSelected = item == selected
+            val pillBg by animateColorAsState(
+                targetValue = if (isSelected) thumbColor else Color.Transparent,
+                animationSpec = tween(200),
+                label = "scrollSegBg"
+            )
+            val textColor by animateColorAsState(
+                targetValue = if (isSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                animationSpec = tween(200),
+                label = "scrollSegText"
+            )
+            val textScale by animateFloatAsState(
+                targetValue = if (isSelected) 1.03f else 0.98f,
+                animationSpec = spring(dampingRatio = 0.65f, stiffness = 450f),
+                label = "scrollSegScale"
+            )
+            Box(
+                contentAlignment = Alignment.Center,
+                modifier = Modifier
+                    .fillMaxHeight()
+                    .then(
+                        if (isSelected) {
+                            Modifier.shadow(
+                                elevation = if (isDark) 4.dp else 3.dp,
+                                shape = CircleShape,
+                                ambientColor = Color.Black.copy(alpha = 0.16f),
+                                spotColor = Color.Black.copy(alpha = 0.16f)
+                            )
+                        } else {
+                            Modifier
+                        }
+                    )
+                    .clip(CircleShape)
+                    .background(pillBg)
+                    .bounceClickable(pressedScale = 0.93f, haptic = true, showRipple = false) {
+                        onSelect(item)
+                    }
+                    .padding(horizontal = 14.dp)
+            ) {
+                Text(
+                    text = labelOf(item),
+                    style = MaterialTheme.typography.labelLarge,
+                    fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Medium,
+                    color = textColor,
+                    maxLines = 1,
+                    modifier = Modifier.graphicsLayer(scaleX = textScale, scaleY = textScale)
+                )
+            }
+        }
+    }
+}
+
+/**
+ * 与「法学征文」CleanCfpCard 完全一致的左侧圆角状态/日期方块：
+ * 统一用于法学征文、每日论文、通知公告、规章制度四类二级列表卡片，形成高度一致的视觉节奏。
+ */
+@Composable
+fun CardAccentTile(
+    primaryText: String,
+    secondaryText: String,
+    containerColor: Color,
+    contentColor: Color,
+    compact: Boolean = false,
+    modifier: Modifier = Modifier
+) {
+    val primarySize = when {
+        primaryText.length >= 5 -> if (compact) 12.5.sp else 13.5.sp
+        primaryText.length >= 4 -> if (compact) 14.sp else 15.5.sp
+        else -> if (compact) 15.sp else 17.sp
+    }
+    Column(
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.Center,
+        modifier = modifier
+            .size(width = if (compact) 58.dp else 64.dp, height = if (compact) 64.dp else 68.dp)
+            .clip(RoundedCornerShape(14.dp))
+            .background(containerColor)
+            .padding(horizontal = 4.dp)
+    ) {
+        Text(
+            text = primaryText,
+            fontSize = primarySize,
+            fontWeight = FontWeight.Bold,
+            color = contentColor,
+            maxLines = 1
+        )
+        Spacer(Modifier.height(2.dp))
+        Text(
+            text = secondaryText,
+            fontSize = 10.sp,
+            fontWeight = FontWeight.Medium,
+            color = contentColor.copy(alpha = 0.85f),
+            maxLines = 1
+        )
     }
 }
 

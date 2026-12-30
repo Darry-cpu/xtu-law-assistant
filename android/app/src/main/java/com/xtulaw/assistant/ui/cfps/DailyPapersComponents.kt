@@ -20,16 +20,15 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
-import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -70,16 +69,23 @@ import com.xtulaw.assistant.data.local.DailyPaperWithState
 import com.xtulaw.assistant.domain.LawDisciplineClassifier
 import com.xtulaw.assistant.domain.LawFuzzySearch
 import com.xtulaw.assistant.ui.common.BiliPaiPullToRefreshBox
+import com.xtulaw.assistant.ui.common.CardAccentTile
 import com.xtulaw.assistant.ui.common.GlassCard
 import com.xtulaw.assistant.ui.common.GlassCircleIconButton
 import com.xtulaw.assistant.ui.common.LiquidGlassSurface
+import com.xtulaw.assistant.ui.common.LiquidScrollableFilterBar
 import com.xtulaw.assistant.ui.common.LocalIsTabletSheet
 import com.xtulaw.assistant.ui.common.SoftPillBadge
 import com.xtulaw.assistant.ui.common.SystemIntents
 import com.xtulaw.assistant.ui.common.adaptiveNavigationBarsPadding
 import com.xtulaw.assistant.ui.common.adaptiveStatusBarsPadding
 import com.xtulaw.assistant.ui.common.bounceClickable
+import com.xtulaw.assistant.ui.theme.MintGreen
 import com.xtulaw.assistant.ui.theme.SoftAmber
+import com.xtulaw.assistant.ui.theme.StatusAmberBgDark
+import com.xtulaw.assistant.ui.theme.StatusAmberBgLight
+import com.xtulaw.assistant.ui.theme.StatusGreenBgDark
+import com.xtulaw.assistant.ui.theme.StatusGreenBgLight
 import java.time.LocalDate
 
 /**
@@ -193,32 +199,32 @@ internal fun DailyPapersListPane(
     }
 
     Column(modifier = modifier.fillMaxSize()) {
-        // 学科与已收藏筛选胶囊栏
-        LazyRow(
-            contentPadding = PaddingValues(horizontal = horizontalPad, vertical = 6.dp),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-            modifier = Modifier.fillMaxWidth()
+        // 与「法学征文」完全一致的液态玻璃凹槽筛选轨道（支持横滑）
+        Box(
+            contentAlignment = if (isWideScreen) Alignment.CenterStart else Alignment.Center,
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = horizontalPad, vertical = 6.dp)
         ) {
-            items(filterOptions) { option ->
-                val isSelected = activeFilter == option
-                val label = if (option == PAPER_FILTER_BOOKMARKED && bookmarkedCount > 0) {
-                    "已收藏 ($bookmarkedCount)"
-                } else {
-                    option
-                }
-                PaperFilterChip(
-                    label = label,
-                    selected = isSelected,
-                    onClick = {
-                        if (option == PAPER_FILTER_BOOKMARKED) {
-                            onSelectBookmarkedOnly(true)
-                        } else {
-                            onSelectBookmarkedOnly(false)
-                            selectedDiscipline = option
-                        }
+            LiquidScrollableFilterBar(
+                items = filterOptions,
+                selected = activeFilter,
+                labelOf = { option ->
+                    if (option == PAPER_FILTER_BOOKMARKED && bookmarkedCount > 0) {
+                        "已收藏 ($bookmarkedCount)"
+                    } else {
+                        option
                     }
-                )
-            }
+                },
+                onSelect = { option ->
+                    if (option == PAPER_FILTER_BOOKMARKED) {
+                        onSelectBookmarkedOnly(true)
+                    } else {
+                        onSelectBookmarkedOnly(false)
+                        selectedDiscipline = option
+                    }
+                }
+            )
         }
 
         if (expandedDiscipline != null && searchQuery.isNotBlank()) {
@@ -275,7 +281,7 @@ internal fun DailyPapersListPane(
                 }
             } else {
                 LazyVerticalGrid(
-                    columns = if (isWideScreen) GridCells.Adaptive(minSize = 270.dp) else GridCells.Fixed(1),
+                    columns = if (isWideScreen) GridCells.Adaptive(minSize = 310.dp) else GridCells.Fixed(1),
                     contentPadding = PaddingValues(
                         start = horizontalPad,
                         end = horizontalPad,
@@ -335,52 +341,6 @@ internal fun DailyPapersListPane(
     }
 }
 
-@Composable
-private fun PaperFilterChip(
-    label: String,
-    selected: Boolean,
-    onClick: () -> Unit
-) {
-    val isDark = isSystemInDarkTheme()
-    val bgColor by animateColorAsState(
-        targetValue = when {
-            selected -> MaterialTheme.colorScheme.primary
-            isDark -> Color(0xFF1A1E29)
-            else -> Color.White.copy(alpha = 0.85f)
-        },
-        animationSpec = tween(180),
-        label = "paperChipBg"
-    )
-    val fgColor by animateColorAsState(
-        targetValue = if (selected) Color.White else MaterialTheme.colorScheme.onSurfaceVariant,
-        animationSpec = tween(180),
-        label = "paperChipFg"
-    )
-    val borderColor = when {
-        selected -> Color.Transparent
-        isDark -> Color.White.copy(alpha = 0.10f)
-        else -> Color.Black.copy(alpha = 0.06f)
-    }
-
-    Box(
-        contentAlignment = Alignment.Center,
-        modifier = Modifier
-            .clip(CircleShape)
-            .background(bgColor)
-            .border(0.75.dp, borderColor, CircleShape)
-            .bounceClickable(pressedScale = 0.92f, haptic = true, onClick = onClick)
-            .padding(horizontal = 13.dp, vertical = 7.dp)
-    ) {
-        Text(
-            text = label,
-            fontSize = 12.sp,
-            fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
-            color = fgColor,
-            maxLines = 1
-        )
-    }
-}
-
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun DailyPaperCard(
@@ -391,135 +351,122 @@ private fun DailyPaperCard(
     modifier: Modifier = Modifier
 ) {
     val p = item.paper
+    val isDark = isSystemInDarkTheme()
     val unread = !item.isRead
     val starScale by animateFloatAsState(
         targetValue = if (item.isBookmarked) 1.15f else 1f,
         animationSpec = spring(dampingRatio = Spring.DampingRatioMediumBouncy),
         label = "paperStarScale"
     )
-    val yearIssue = listOfNotNull(
-        p.publishYear.takeIf { it > 0 }?.toString(),
-        p.issue.takeIf { it.isNotBlank() }
-    ).joinToString(" ")
+
+    val yearLabel = if (p.publishYear > 0) "${p.publishYear}" else "核心"
+    val issueLabel = p.issue.ifBlank { "核心刊" }
+    val (tileBg, tileFg) = when {
+        item.isBookmarked -> (if (isDark) StatusAmberBgDark else StatusAmberBgLight) to SoftAmber
+        unread -> MaterialTheme.colorScheme.primaryContainer to MaterialTheme.colorScheme.primary
+        else -> MaterialTheme.colorScheme.surfaceVariant to MaterialTheme.colorScheme.onSurfaceVariant
+    }
+    val disciplineBg = if (isDark) StatusGreenBgDark else StatusGreenBgLight
+    val authorText = p.authorList.joinToString("、").ifBlank { "佚名" }
 
     GlassCard(
         cornerRadius = 18.dp,
         onClick = onClick,
-        modifier = modifier.fillMaxWidth()
+        modifier = modifier
+            .fillMaxWidth()
+            .then(if (compactGrid) Modifier.heightIn(min = 130.dp) else Modifier)
     ) {
-        Column(
-            verticalArrangement = Arrangement.spacedBy(8.dp),
-            modifier = Modifier.padding(15.dp)
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(if (compactGrid) 11.dp else 14.dp),
+            modifier = Modifier
+                .fillMaxWidth()
+                .align(Alignment.Center)
+                .padding(if (compactGrid) 13.dp else 14.dp)
         ) {
-            // 顶行：未读点 + 期刊名徽章 + 年期（左占满） + 星标收藏（右对齐贴边）
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                modifier = Modifier.fillMaxWidth()
+            // 左侧圆角年期状态块（与「法学征文」CleanCfpCard 完全统一）
+            CardAccentTile(
+                primaryText = yearLabel,
+                secondaryText = issueLabel,
+                containerColor = tileBg,
+                contentColor = tileFg,
+                compact = compactGrid
+            )
+
+            // 右侧极简信息栈
+            Column(
+                verticalArrangement = Arrangement.spacedBy(5.dp),
+                modifier = Modifier.weight(1f)
             ) {
                 Row(
-                    verticalAlignment = Alignment.CenterVertically,
+                    verticalAlignment = Alignment.Top,
                     horizontalArrangement = Arrangement.spacedBy(6.dp),
-                    modifier = Modifier.weight(1f)
+                    modifier = Modifier.fillMaxWidth()
                 ) {
-                    if (unread) {
-                        Box(
-                            modifier = Modifier
-                                .size(7.dp)
-                                .clip(CircleShape)
-                                .background(MaterialTheme.colorScheme.primary)
+                    FlowRow(
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        verticalArrangement = Arrangement.spacedBy(4.dp),
+                        modifier = Modifier.weight(1f)
+                    ) {
+                        SoftPillBadge(
+                            text = p.journal.ifBlank { "法学核心期刊" },
+                            containerColor = MaterialTheme.colorScheme.surfaceVariant,
+                            contentColor = MaterialTheme.colorScheme.onSurfaceVariant
                         )
-                    }
-                    SoftPillBadge(
-                        text = p.journal.ifBlank { "法学核心期刊" },
-                        containerColor = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.85f),
-                        contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
-                        modifier = Modifier.weight(1f, fill = false)
-                    )
-                    if (yearIssue.isNotBlank()) {
+                        p.tagList.firstOrNull()?.let { tag ->
+                            SoftPillBadge(
+                                text = tag,
+                                containerColor = disciplineBg,
+                                contentColor = MintGreen
+                            )
+                        }
                         Text(
-                            text = yearIssue,
+                            text = authorText,
                             style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            maxLines = 1
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.align(Alignment.CenterVertically)
                         )
+                        if (item.personalNote.isNotBlank()) {
+                            SoftPillBadge(
+                                text = "有批注",
+                                containerColor = if (isDark) StatusAmberBgDark else StatusAmberBgLight,
+                                contentColor = SoftAmber
+                            )
+                        }
                     }
+
+                    Icon(
+                        imageVector = if (item.isBookmarked) Icons.Filled.Star else Icons.Outlined.StarBorder,
+                        contentDescription = if (item.isBookmarked) "取消收藏" else "星标收藏",
+                        tint = if (item.isBookmarked) SoftAmber else MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier
+                            .size(20.dp)
+                            .graphicsLayer(scaleX = starScale, scaleY = starScale)
+                            .bounceClickable(pressedScale = 0.82f, haptic = true, showRipple = false, onClick = onToggleBookmark)
+                    )
                 }
-                Icon(
-                    imageVector = if (item.isBookmarked) Icons.Filled.Star else Icons.Outlined.StarBorder,
-                    contentDescription = if (item.isBookmarked) "取消收藏" else "星标收藏",
-                    tint = if (item.isBookmarked) SoftAmber else MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier
-                        .size(21.dp)
-                        .graphicsLayer(scaleX = starScale, scaleY = starScale)
-                        .bounceClickable(pressedScale = 0.82f, haptic = true, showRipple = false, onClick = onToggleBookmark)
+
+                // 篇名
+                Text(
+                    text = p.title,
+                    style = if (compactGrid) MaterialTheme.typography.titleSmall.copy(fontSize = 14.5.sp, lineHeight = 20.sp) else MaterialTheme.typography.titleMedium,
+                    fontWeight = if (unread) FontWeight.Bold else FontWeight.SemiBold,
+                    color = MaterialTheme.colorScheme.onSurface,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis
+                )
+
+                // 2 行摘要预览
+                Text(
+                    text = p.abstractText.ifBlank { "点击进入纯阅读详情页查看完整题录、关键词与添加个人批注。" },
+                    style = MaterialTheme.typography.bodySmall.copy(lineHeight = 18.sp),
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis
                 )
             }
-
-            // 篇名
-            Text(
-                text = p.title,
-                style = MaterialTheme.typography.titleMedium.copy(
-                    fontSize = if (compactGrid) 16.sp else 16.sp,
-                    lineHeight = 23.sp
-                ),
-                fontWeight = if (unread) FontWeight.Bold else FontWeight.SemiBold,
-                color = MaterialTheme.colorScheme.onSurface,
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis
-            )
-
-            // 作者 + 学科标签
-            FlowRow(
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
-                verticalArrangement = Arrangement.spacedBy(4.dp),
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                val authorText = p.authorList.joinToString("、").ifBlank { "佚名" }
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(3.dp),
-                    modifier = Modifier.align(Alignment.CenterVertically)
-                ) {
-                    Icon(
-                        imageVector = Icons.Default.Person,
-                        contentDescription = null,
-                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.size(13.dp)
-                    )
-                    Text(
-                        text = authorText,
-                        style = MaterialTheme.typography.labelMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                }
-                p.tagList.take(2).forEach { tag ->
-                    SoftPillBadge(
-                        text = tag,
-                        containerColor = MaterialTheme.colorScheme.surfaceVariant,
-                        contentColor = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                }
-                if (item.personalNote.isNotBlank()) {
-                    SoftPillBadge(
-                        text = "有批注",
-                        containerColor = SoftAmber.copy(alpha = 0.16f),
-                        contentColor = SoftAmber
-                    )
-                }
-            }
-
-            // 2-3 行摘要预览
-            Text(
-                text = p.abstractText.ifBlank { "点击进入纯阅读详情页查看完整题录、关键词与添加个人批注。" },
-                style = MaterialTheme.typography.bodySmall.copy(lineHeight = 19.sp),
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                minLines = if (compactGrid) 3 else 2,
-                maxLines = 3,
-                overflow = TextOverflow.Ellipsis
-            )
         }
     }
 }

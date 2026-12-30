@@ -74,3 +74,62 @@ export function LiquidSegmentedTabs<T extends string>({
     </div>
   );
 }
+
+/**
+ * 与「法学征文」二级分段胶囊同源的可横向滚动液态玻璃筛选轨道：
+ * 用于选项较多（6~14 项）的二级列表（每日论文 / 通知公告 / 规章制度），保持全局统一视觉语言。
+ */
+export function LiquidScrollableFilterBar<T extends string>({
+  items,
+  selected,
+  onSelect,
+}: {
+  items: Array<{ value: T; label: string }>;
+  selected: T;
+  onSelect: (val: T) => void;
+}) {
+  return (
+    <div
+      style={{
+        display: 'inline-flex',
+        alignItems: 'center',
+        gap: 2,
+        maxWidth: '100%',
+        height: 40,
+        padding: 4,
+        borderRadius: 999,
+        background: 'var(--seg-track)',
+        border: '1px solid var(--card-border)',
+        overflowX: 'auto',
+      }}
+    >
+      {items.map((item) => {
+        const active = item.value === selected;
+        return (
+          <button
+            key={item.value}
+            type="button"
+            onClick={() => onSelect(item.value)}
+            className="bounce-btn"
+            style={{
+              height: '100%',
+              borderRadius: 999,
+              border: 'none',
+              background: active ? 'var(--seg-thumb)' : 'transparent',
+              boxShadow: active ? '0 2px 8px rgba(0, 0, 0, 0.12)' : 'none',
+              color: active ? 'var(--brand-primary)' : 'var(--text-secondary)',
+              fontSize: 12.5,
+              fontWeight: active ? 700 : 500,
+              padding: '0 14px',
+              whiteSpace: 'nowrap',
+              flexShrink: 0,
+              transition: 'background 0.2s ease, color 0.2s ease, box-shadow 0.2s ease',
+            }}
+          >
+            {item.label}
+          </button>
+        );
+      })}
+    </div>
+  );
+}

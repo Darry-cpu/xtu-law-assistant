@@ -16,22 +16,23 @@ import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
-import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -69,14 +70,22 @@ import com.xtulaw.assistant.data.local.NoticeWithState
 import com.xtulaw.assistant.data.local.RuleWithState
 import com.xtulaw.assistant.domain.LawFuzzySearch
 import com.xtulaw.assistant.ui.common.BiliPaiPullToRefreshBox
+import com.xtulaw.assistant.ui.common.CardAccentTile
 import com.xtulaw.assistant.ui.common.GlassCard
 import com.xtulaw.assistant.ui.common.GlassCircleIconButton
 import com.xtulaw.assistant.ui.common.LiquidGlassSurface
+import com.xtulaw.assistant.ui.common.LiquidScrollableFilterBar
 import com.xtulaw.assistant.ui.common.SoftPillBadge
 import com.xtulaw.assistant.ui.common.bounceClickable
 import com.xtulaw.assistant.ui.theme.MintGreen
 import com.xtulaw.assistant.ui.theme.SoftAmber
 import com.xtulaw.assistant.ui.theme.SoftCoral
+import com.xtulaw.assistant.ui.theme.StatusAmberBgDark
+import com.xtulaw.assistant.ui.theme.StatusAmberBgLight
+import com.xtulaw.assistant.ui.theme.StatusGreenBgDark
+import com.xtulaw.assistant.ui.theme.StatusGreenBgLight
+import com.xtulaw.assistant.ui.theme.StatusRedBgDark
+import com.xtulaw.assistant.ui.theme.StatusRedBgLight
 
 internal enum class NoticeFilter(val label: String) {
     ALL("全部"),
@@ -206,24 +215,25 @@ fun NoticesListScreen(
             }
         }
 
-        // 分类筛选胶囊栏
-        LazyRow(
-            contentPadding = PaddingValues(horizontal = 16.dp, vertical = 4.dp),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-            modifier = Modifier.fillMaxWidth()
+        // 与「法学征文」一致的液态玻璃筛选轨道
+        Box(
+            contentAlignment = if (isWideScreen) Alignment.CenterStart else Alignment.Center,
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp, vertical = 4.dp)
         ) {
-            items(NoticeFilter.entries) { filter ->
-                val label = if (filter == NoticeFilter.UNREAD && unreadCount > 0) {
-                    "未读 ($unreadCount)"
-                } else {
-                    filter.label
-                }
-                GlassFilterPill(
-                    label = label,
-                    selected = selectedFilter == filter,
-                    onClick = { selectedFilter = filter }
-                )
-            }
+            LiquidScrollableFilterBar(
+                items = NoticeFilter.entries,
+                selected = selectedFilter,
+                labelOf = { filter ->
+                    if (filter == NoticeFilter.UNREAD && unreadCount > 0) {
+                        "未读 ($unreadCount)"
+                    } else {
+                        filter.label
+                    }
+                },
+                onSelect = { selectedFilter = it }
+            )
         }
 
         BiliPaiPullToRefreshBox(
@@ -436,24 +446,25 @@ fun RulesListScreen(
             }
         }
 
-        // 分类筛选胶囊栏
-        LazyRow(
-            contentPadding = PaddingValues(horizontal = 16.dp, vertical = 6.dp),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-            modifier = Modifier.fillMaxWidth()
+        // 与「法学征文」一致的液态玻璃筛选轨道
+        Box(
+            contentAlignment = if (isWideScreen) Alignment.CenterStart else Alignment.Center,
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp, vertical = 6.dp)
         ) {
-            items(RuleFilter.entries) { filter ->
-                val label = if (filter == RuleFilter.BOOKMARKED && bookmarkedCount > 0) {
-                    "已收藏 ($bookmarkedCount)"
-                } else {
-                    filter.label
-                }
-                GlassFilterPill(
-                    label = label,
-                    selected = selectedFilter == filter,
-                    onClick = { selectedFilter = filter }
-                )
-            }
+            LiquidScrollableFilterBar(
+                items = RuleFilter.entries,
+                selected = selectedFilter,
+                labelOf = { filter ->
+                    if (filter == RuleFilter.BOOKMARKED && bookmarkedCount > 0) {
+                        "已收藏 ($bookmarkedCount)"
+                    } else {
+                        filter.label
+                    }
+                },
+                onSelect = { selectedFilter = it }
+            )
         }
 
         AnimatedContent(
@@ -552,6 +563,28 @@ internal fun GlassFilterPill(
     }
 }
 
+private fun splitPublishDateForTile(publishDate: String): Pair<String, String> {
+    val parts = publishDate.trim().split("-")
+    return if (parts.size >= 3 && parts[0].length == 4) {
+        "${parts[1]}-${parts[2]}" to "${parts[0]}年"
+    } else {
+        publishDate.takeLast(5).ifBlank { "最新" } to "公告"
+    }
+}
+
+private fun shortRuleTileLabel(tags: List<String>, title: String): String {
+    return when {
+        tags.contains("本科生") || title.contains("本科") -> "本科"
+        tags.contains("硕士") || title.contains("硕士") -> "硕士"
+        tags.contains("博士") || title.contains("博士") -> "博士"
+        tags.contains("学位授予") || title.contains("学位") -> "学位"
+        tags.contains("推免转专业") || title.contains("推免") -> "推免"
+        tags.contains("毕业论文") || title.contains("论文") -> "论文"
+        else -> "制度"
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun NoticeFullCard(
     item: NoticeWithState,
@@ -562,6 +595,7 @@ internal fun NoticeFullCard(
     modifier: Modifier = Modifier
 ) {
     val notice = item.notice
+    val isDark = isSystemInDarkTheme()
     val unread = !item.isRead
     val starScale by animateFloatAsState(
         targetValue = if (item.isBookmarked) 1.15f else 1f,
@@ -574,119 +608,158 @@ internal fun NoticeFullCard(
         label = "noticePinPop"
     )
 
+    val (monthDay, yearText) = remember(notice.publishDate) { splitPublishDateForTile(notice.publishDate) }
+    val (tilePrimary, tileSub, tileBg, tileFg) = when {
+        item.isUserPinned -> listOf(
+            monthDay,
+            "已置顶",
+            if (isDark) StatusRedBgDark else StatusRedBgLight,
+            SoftCoral
+        )
+        unread -> listOf(
+            monthDay,
+            "未读",
+            MaterialTheme.colorScheme.primaryContainer,
+            MaterialTheme.colorScheme.primary
+        )
+        else -> listOf(
+            monthDay,
+            yearText,
+            MaterialTheme.colorScheme.surfaceVariant,
+            MaterialTheme.colorScheme.onSurfaceVariant
+        )
+    }
+
     GlassCard(
         cornerRadius = 18.dp,
         onClick = onClick,
-        modifier = modifier.fillMaxWidth()
+        modifier = modifier
+            .fillMaxWidth()
+            .then(if (uniformGrid) Modifier.heightIn(min = 126.dp) else Modifier)
     ) {
-        Column(
-            verticalArrangement = Arrangement.spacedBy(8.dp),
-            modifier = Modifier.padding(15.dp)
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(if (uniformGrid) 11.dp else 14.dp),
+            modifier = Modifier
+                .fillMaxWidth()
+                .align(Alignment.Center)
+                .padding(if (uniformGrid) 13.dp else 14.dp)
         ) {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                if (unread) {
-                    Box(
-                        modifier = Modifier
-                            .size(8.dp)
-                            .clip(CircleShape)
-                            .background(MaterialTheme.colorScheme.primary)
-                    )
-                }
-                if (item.isUserPinned) {
-                    SoftPillBadge(
-                        text = "已置顶",
-                        containerColor = SoftCoral.copy(alpha = 0.16f),
-                        contentColor = SoftCoral
-                    )
-                }
-                notice.tagList.take(2).forEach { tag ->
-                    SoftPillBadge(
-                        text = tag,
-                        containerColor = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.78f),
-                        contentColor = MaterialTheme.colorScheme.onPrimaryContainer
-                    )
-                }
-                Spacer(Modifier.weight(1f))
-                Text(
-                    text = notice.publishDate,
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-            }
-
-            Text(
-                text = notice.title,
-                style = MaterialTheme.typography.titleSmall,
-                fontWeight = if (unread) FontWeight.Bold else FontWeight.Medium,
-                color = if (unread) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant,
-                minLines = if (uniformGrid) 2 else 1,
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis
+            CardAccentTile(
+                primaryText = tilePrimary as String,
+                secondaryText = tileSub as String,
+                containerColor = tileBg as Color,
+                contentColor = tileFg as Color,
+                compact = uniformGrid
             )
 
-            if (notice.summary.isNotBlank() || uniformGrid) {
+            Column(
+                verticalArrangement = Arrangement.spacedBy(5.dp),
+                modifier = Modifier.weight(1f)
+            ) {
+                Row(
+                    verticalAlignment = Alignment.Top,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    FlowRow(
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        verticalArrangement = Arrangement.spacedBy(4.dp),
+                        modifier = Modifier.weight(1f)
+                    ) {
+                        val tags = notice.tagList.take(2)
+                        if (tags.isEmpty()) {
+                            SoftPillBadge(
+                                text = "院务通知",
+                                containerColor = MaterialTheme.colorScheme.surfaceVariant,
+                                contentColor = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        } else {
+                            tags.forEachIndexed { idx, tag ->
+                                SoftPillBadge(
+                                    text = tag,
+                                    containerColor = if (idx == 0) {
+                                        MaterialTheme.colorScheme.surfaceVariant
+                                    } else {
+                                        MaterialTheme.colorScheme.primaryContainer
+                                    },
+                                    contentColor = if (idx == 0) {
+                                        MaterialTheme.colorScheme.onSurfaceVariant
+                                    } else {
+                                        MaterialTheme.colorScheme.primary
+                                    }
+                                )
+                            }
+                        }
+                        if (notice.attachmentList.isNotEmpty()) {
+                            SoftPillBadge(
+                                text = "附件 ${notice.attachmentList.size}",
+                                containerColor = if (isDark) StatusGreenBgDark else StatusGreenBgLight,
+                                contentColor = MintGreen
+                            )
+                        }
+                        if (notice.isExternal) {
+                            Text(
+                                text = "公众号",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.align(Alignment.CenterVertically)
+                            )
+                        }
+                    }
+
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Icon(
+                            imageVector = if (item.isUserPinned) Icons.Filled.PushPin else Icons.Outlined.PushPin,
+                            contentDescription = if (item.isUserPinned) "取消置顶" else "置顶通知",
+                            tint = if (item.isUserPinned) SoftCoral else MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier
+                                .size(18.dp)
+                                .graphicsLayer(
+                                    scaleX = pinScale,
+                                    scaleY = pinScale,
+                                    rotationZ = if (item.isUserPinned) 0f else 28f
+                                )
+                                .bounceClickable(pressedScale = 0.84f, haptic = true, showRipple = false, onClick = onTogglePin)
+                        )
+                        Icon(
+                            imageVector = if (item.isBookmarked) Icons.Filled.Star else Icons.Outlined.StarBorder,
+                            contentDescription = "收藏通知",
+                            tint = if (item.isBookmarked) SoftAmber else MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier
+                                .size(20.dp)
+                                .graphicsLayer(scaleX = starScale, scaleY = starScale)
+                                .bounceClickable(pressedScale = 0.84f, haptic = true, showRipple = false, onClick = onToggleBookmark)
+                        )
+                    }
+                }
+
                 Text(
-                    text = notice.summary.ifBlank { "点击查看通知完整正文与附件详情" },
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    text = notice.title,
+                    style = if (uniformGrid) MaterialTheme.typography.titleSmall.copy(fontSize = 14.5.sp, lineHeight = 20.sp) else MaterialTheme.typography.titleMedium,
+                    fontWeight = if (unread) FontWeight.Bold else FontWeight.Medium,
+                    color = if (unread) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant,
                     minLines = if (uniformGrid) 2 else 1,
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis
                 )
-            }
 
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                if (notice.attachmentList.isNotEmpty()) {
-                    SoftPillBadge(
-                        text = "附件 ${notice.attachmentList.size} 个",
-                        containerColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.12f),
-                        contentColor = MaterialTheme.colorScheme.primary
-                    )
-                    Spacer(Modifier.width(8.dp))
-                }
-                if (notice.isExternal) {
-                    SoftPillBadge(
-                        text = "微信公众号",
-                        containerColor = MintGreen.copy(alpha = 0.14f),
-                        contentColor = MintGreen
-                    )
-                }
-                Spacer(Modifier.weight(1f))
-                Icon(
-                    imageVector = if (item.isUserPinned) Icons.Filled.PushPin else Icons.Outlined.PushPin,
-                    contentDescription = if (item.isUserPinned) "取消置顶" else "置顶通知",
-                    tint = if (item.isUserPinned) SoftCoral else MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier
-                        .size(19.dp)
-                        .graphicsLayer(
-                            scaleX = pinScale,
-                            scaleY = pinScale,
-                            rotationZ = if (item.isUserPinned) 0f else 28f
-                        )
-                        .bounceClickable(pressedScale = 0.84f, haptic = true, showRipple = false, onClick = onTogglePin)
-                )
-                Spacer(Modifier.width(12.dp))
-                Icon(
-                    imageVector = if (item.isBookmarked) Icons.Filled.Star else Icons.Outlined.StarBorder,
-                    contentDescription = "收藏通知",
-                    tint = if (item.isBookmarked) SoftAmber else MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier
-                        .size(21.dp)
-                        .graphicsLayer(scaleX = starScale, scaleY = starScale)
-                        .bounceClickable(pressedScale = 0.84f, haptic = true, showRipple = false, onClick = onToggleBookmark)
+                Text(
+                    text = notice.summary.ifBlank { "${notice.publishDate} · 湘潭大学法学学部官网通知" },
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
                 )
             }
         }
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun RuleFullCard(
     item: RuleWithState,
@@ -697,6 +770,7 @@ internal fun RuleFullCard(
     modifier: Modifier = Modifier
 ) {
     val rule = item.rule
+    val isDark = isSystemInDarkTheme()
     val starScale by animateFloatAsState(
         targetValue = if (item.isBookmarked) 1.16f else 1f,
         animationSpec = spring(dampingRatio = Spring.DampingRatioMediumBouncy),
@@ -708,114 +782,146 @@ internal fun RuleFullCard(
         label = "rulePinPop"
     )
 
+    val tilePrimary = remember(rule.tags, rule.title) { shortRuleTileLabel(rule.tagList, rule.title) }
+    val yearPart = rule.publishDate.take(4).ifBlank { "制度" }
+    val tileSub = when {
+        item.isUserPinned -> "已置顶"
+        rule.attachmentList.isNotEmpty() -> "${rule.attachmentList.size} 附件"
+        else -> "${yearPart}年"
+    }
+    val (tileBg, tileFg) = when {
+        item.isUserPinned -> (if (isDark) StatusRedBgDark else StatusRedBgLight) to SoftCoral
+        item.isBookmarked -> (if (isDark) StatusAmberBgDark else StatusAmberBgLight) to SoftAmber
+        rule.attachmentList.isNotEmpty() -> (if (isDark) StatusGreenBgDark else StatusGreenBgLight) to MintGreen
+        else -> MaterialTheme.colorScheme.primaryContainer to MaterialTheme.colorScheme.primary
+    }
+
     GlassCard(
         cornerRadius = 18.dp,
         onClick = onClick,
-        modifier = modifier.fillMaxWidth()
+        modifier = modifier
+            .fillMaxWidth()
+            .then(if (uniformGrid) Modifier.heightIn(min = 126.dp) else Modifier)
     ) {
-        Column(
-            verticalArrangement = Arrangement.spacedBy(8.dp),
-            modifier = Modifier.padding(15.dp)
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(if (uniformGrid) 11.dp else 14.dp),
+            modifier = Modifier
+                .fillMaxWidth()
+                .align(Alignment.Center)
+                .padding(if (uniformGrid) 13.dp else 14.dp)
         ) {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                if (item.isUserPinned) {
-                    SoftPillBadge(
-                        text = "已置顶",
-                        containerColor = SoftCoral.copy(alpha = 0.16f),
-                        contentColor = SoftCoral
-                    )
-                }
-                rule.tagList.take(3).forEach { tag ->
-                    SoftPillBadge(
-                        text = tag,
-                        containerColor = MaterialTheme.colorScheme.surfaceVariant,
-                        contentColor = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                }
-                Spacer(Modifier.weight(1f))
-                Icon(
-                    imageVector = if (item.isUserPinned) Icons.Filled.PushPin else Icons.Outlined.PushPin,
-                    contentDescription = if (item.isUserPinned) "取消置顶" else "置顶制度",
-                    tint = if (item.isUserPinned) SoftCoral else MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier
-                        .size(19.dp)
-                        .graphicsLayer(
-                            scaleX = pinScale,
-                            scaleY = pinScale,
-                            rotationZ = if (item.isUserPinned) 0f else 28f
-                        )
-                        .bounceClickable(pressedScale = 0.82f, haptic = true, showRipple = false, onClick = onTogglePin)
-                )
-                Spacer(Modifier.width(10.dp))
-                Icon(
-                    imageVector = if (item.isBookmarked) Icons.Filled.Star else Icons.Outlined.StarBorder,
-                    contentDescription = "星标收藏",
-                    tint = if (item.isBookmarked) SoftAmber else MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier
-                        .size(22.dp)
-                        .graphicsLayer(scaleX = starScale, scaleY = starScale)
-                        .bounceClickable(pressedScale = 0.82f, haptic = true, showRipple = false, onClick = onToggleBookmark)
-                )
-            }
-
-            Text(
-                text = rule.title,
-                style = MaterialTheme.typography.titleSmall,
-                fontWeight = FontWeight.SemiBold,
-                color = MaterialTheme.colorScheme.onSurface,
-                minLines = if (uniformGrid) 2 else 1,
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis
+            CardAccentTile(
+                primaryText = tilePrimary,
+                secondaryText = tileSub,
+                containerColor = tileBg,
+                contentColor = tileFg,
+                compact = uniformGrid
             )
 
-            if (rule.summary.isNotBlank() || uniformGrid) {
+            Column(
+                verticalArrangement = Arrangement.spacedBy(5.dp),
+                modifier = Modifier.weight(1f)
+            ) {
+                Row(
+                    verticalAlignment = Alignment.Top,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    FlowRow(
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        verticalArrangement = Arrangement.spacedBy(4.dp),
+                        modifier = Modifier.weight(1f)
+                    ) {
+                        val tags = rule.tagList.take(2)
+                        if (tags.isEmpty()) {
+                            SoftPillBadge(
+                                text = "规章制度",
+                                containerColor = MaterialTheme.colorScheme.surfaceVariant,
+                                contentColor = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        } else {
+                            tags.forEachIndexed { idx, tag ->
+                                SoftPillBadge(
+                                    text = tag,
+                                    containerColor = if (idx == 0) {
+                                        MaterialTheme.colorScheme.surfaceVariant
+                                    } else {
+                                        if (isDark) StatusGreenBgDark else StatusGreenBgLight
+                                    },
+                                    contentColor = if (idx == 0) {
+                                        MaterialTheme.colorScheme.onSurfaceVariant
+                                    } else {
+                                        MintGreen
+                                    }
+                                )
+                            }
+                        }
+                        if (rule.publishDate.isNotBlank()) {
+                            Text(
+                                text = rule.publishDate,
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                maxLines = 1,
+                                modifier = Modifier.align(Alignment.CenterVertically)
+                            )
+                        }
+                    }
+
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Icon(
+                            imageVector = if (item.isUserPinned) Icons.Filled.PushPin else Icons.Outlined.PushPin,
+                            contentDescription = if (item.isUserPinned) "取消置顶" else "置顶制度",
+                            tint = if (item.isUserPinned) SoftCoral else MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier
+                                .size(18.dp)
+                                .graphicsLayer(
+                                    scaleX = pinScale,
+                                    scaleY = pinScale,
+                                    rotationZ = if (item.isUserPinned) 0f else 28f
+                                )
+                                .bounceClickable(pressedScale = 0.82f, haptic = true, showRipple = false, onClick = onTogglePin)
+                        )
+                        Icon(
+                            imageVector = if (item.isBookmarked) Icons.Filled.Star else Icons.Outlined.StarBorder,
+                            contentDescription = "星标收藏",
+                            tint = if (item.isBookmarked) SoftAmber else MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier
+                                .size(20.dp)
+                                .graphicsLayer(scaleX = starScale, scaleY = starScale)
+                                .bounceClickable(pressedScale = 0.82f, haptic = true, showRipple = false, onClick = onToggleBookmark)
+                        )
+                    }
+                }
+
                 Text(
-                    text = rule.summary.ifBlank { "点击阅读制度条款全文与下载附件" },
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    text = rule.title,
+                    style = if (uniformGrid) MaterialTheme.typography.titleSmall.copy(fontSize = 14.5.sp, lineHeight = 20.sp) else MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.SemiBold,
+                    color = MaterialTheme.colorScheme.onSurface,
                     minLines = if (uniformGrid) 2 else 1,
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis
                 )
-            }
 
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                modifier = Modifier.fillMaxWidth()
-            ) {
                 Text(
-                    text = "发布于 ${rule.publishDate}",
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                    text = buildString {
+                        val s = rule.summary.trim()
+                        if (s.isNotBlank()) {
+                            append(s)
+                        } else {
+                            append("全量离线可查")
+                            if (rule.attachmentList.isNotEmpty()) append(" · 含 ${rule.attachmentList.size} 个附件可下载")
+                        }
+                    },
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
                 )
-                if (rule.attachmentList.isNotEmpty()) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(3.dp),
-                        modifier = Modifier
-                            .clip(CircleShape)
-                            .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.12f))
-                            .padding(horizontal = 8.dp, vertical = 3.dp)
-                    ) {
-                        Icon(
-                            Icons.Default.AttachFile,
-                            null,
-                            tint = MaterialTheme.colorScheme.primary,
-                            modifier = Modifier.size(12.dp)
-                        )
-                        Text(
-                            text = "${rule.attachmentList.size} 个附件可下载",
-                            fontSize = 11.sp,
-                            fontWeight = FontWeight.SemiBold,
-                            color = MaterialTheme.colorScheme.primary
-                        )
-                    }
-                }
             }
         }
     }

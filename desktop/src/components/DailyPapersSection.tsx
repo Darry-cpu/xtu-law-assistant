@@ -12,6 +12,7 @@ import { STANDARD_LAW_DISCIPLINES } from '../../shared/lawDisciplineClassifier';
 import { expandedDisciplineLabel, matchLawFuzzyScore } from '../../shared/lawFuzzySearch';
 import type { CachedDailyPaper, DailyPaperWithState } from '../../shared/types';
 import { BiliPaiRefreshContainer } from './BiliPaiRefreshPill';
+import { LiquidScrollableFilterBar } from './LiquidSegmentedTabs';
 
 /**
  * 标准中文法学引注格式：作者：《篇名》，载《期刊》XXXX年第X期
@@ -140,49 +141,30 @@ export const DailyPapersListView: React.FC<DailyPapersListViewProps> = ({
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', flex: 1, minHeight: 0 }}>
-      {/* 学科与已收藏筛选胶囊栏 */}
+      {/* 与「法学征文」同源的液态玻璃凹槽筛选轨道 */}
       <div
         style={{
           display: 'flex',
-          alignItems: 'center',
-          gap: 7,
+          justifyContent: 'center',
           padding: '0 22px 10px',
-          overflowX: 'auto',
           flexShrink: 0,
         }}
       >
-        {filterOptions.map((opt) => {
-          const isSelected = activeFilter === opt;
-          const label = opt === FILTER_BOOKMARKED && bookmarkedCount > 0 ? `已收藏 (${bookmarkedCount})` : opt;
-          return (
-            <button
-              key={opt}
-              type="button"
-              onClick={() => {
-                if (opt === FILTER_BOOKMARKED) {
-                  onSelectBookmarkedOnly(true);
-                } else {
-                  onSelectBookmarkedOnly(false);
-                  setSelectedDiscipline(opt);
-                }
-              }}
-              style={{
-                border: isSelected ? 'none' : '1px solid var(--border-subtle)',
-                borderRadius: 999,
-                padding: '5px 12px',
-                fontSize: 12,
-                fontWeight: isSelected ? 600 : 500,
-                cursor: 'pointer',
-                whiteSpace: 'nowrap',
-                background: isSelected ? 'var(--primary)' : 'var(--bg-surface)',
-                color: isSelected ? '#fff' : 'var(--text-secondary)',
-                transition: 'all 0.18s ease',
-              }}
-            >
-              {label}
-            </button>
-          );
-        })}
+        <LiquidScrollableFilterBar
+          items={filterOptions.map((opt) => ({
+            value: opt,
+            label: opt === FILTER_BOOKMARKED && bookmarkedCount > 0 ? `已收藏 (${bookmarkedCount})` : opt,
+          }))}
+          selected={activeFilter}
+          onSelect={(opt) => {
+            if (opt === FILTER_BOOKMARKED) {
+              onSelectBookmarkedOnly(true);
+            } else {
+              onSelectBookmarkedOnly(false);
+              setSelectedDiscipline(opt);
+            }
+          }}
+        />
       </div>
 
       {expandedLabel && searchQuery.trim() && (
@@ -270,89 +252,105 @@ const DailyPaperCard: React.FC<{
 }> = React.memo(({ item, onClick, onToggleBookmark }) => {
   const p = item.paper;
   const unread = !item.isRead;
-  const yearIssue = [p.publishYear > 0 ? String(p.publishYear) : '', p.issue].filter(Boolean).join(' ');
+  const yearLabel = p.publishYear > 0 ? String(p.publishYear) : '核心';
+  const issueLabel = p.issue || '核心刊';
+  const tileBg = item.isBookmarked
+    ? 'var(--amber-bg)'
+    : unread
+      ? 'var(--primary-container)'
+      : 'var(--bg-subtle)';
+  const tileColor = item.isBookmarked
+    ? 'var(--amber-text)'
+    : unread
+      ? 'var(--on-primary-container)'
+      : 'var(--text-secondary)';
+  const authorText = p.authors.length > 0 ? p.authors.join('、') : '佚名';
 
   return (
     <article
       onClick={onClick}
       className="glass-card glass-card-interactive"
-      style={{ padding: 15, display: 'flex', flexDirection: 'column', gap: 9 }}
+      style={{ padding: 15, display: 'flex', gap: 14, alignItems: 'center' }}
     >
-      <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-        {unread && (
-          <span
-            style={{
-              width: 7,
-              height: 7,
-              borderRadius: '50%',
-              background: 'var(--primary)',
-              flexShrink: 0,
+      {/* 左侧圆角年期方块（与「法学征文」CfpCard 统一设计语言） */}
+      <div
+        style={{
+          width: 68,
+          height: 68,
+          borderRadius: 16,
+          background: tileBg,
+          color: tileColor,
+          display: 'flex',
+          flexDirection: 'column',
+          alignItems: 'center',
+          justifyContent: 'center',
+          flexShrink: 0,
+        }}
+      >
+        <div style={{ fontSize: 16, fontWeight: 800, lineHeight: 1.1 }}>{yearLabel}</div>
+        <div style={{ fontSize: 10.5, fontWeight: 600, opacity: 0.86, marginTop: 3 }}>{issueLabel}</div>
+      </div>
+
+      {/* 右侧极简信息栈 */}
+      <div style={{ flex: 1, minWidth: 0, display: 'flex', flexDirection: 'column', gap: 6 }}>
+        <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap', flex: 1, minWidth: 0 }}>
+            <span
+              className="soft-pill muted"
+              style={{ maxWidth: 165, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}
+            >
+              {p.journal || '法学核心期刊'}
+            </span>
+            {p.disciplineTags[0] && (
+              <span className="soft-pill green">{p.disciplineTags[0]}</span>
+            )}
+            <span style={{ fontSize: 11.5, color: 'var(--text-secondary)', whiteSpace: 'nowrap' }}>
+              {authorText}
+            </span>
+            {item.personalNote && <span className="soft-pill amber">有批注</span>}
+          </div>
+          <button
+            type="button"
+            className="btn-ghost"
+            title={item.isBookmarked ? '取消收藏' : '星标收藏'}
+            onClick={(e) => {
+              e.stopPropagation();
+              onToggleBookmark();
             }}
-          />
-        )}
-        <span className="soft-pill blue" style={{ maxWidth: 210, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
-          {p.journal || '法学核心期刊'}
-        </span>
-        {yearIssue && (
-          <span style={{ fontSize: 11.5, color: 'var(--text-secondary)', whiteSpace: 'nowrap' }}>
-            {yearIssue}
-          </span>
-        )}
-        <button
-          type="button"
-          className="btn-ghost"
-          title={item.isBookmarked ? '取消收藏' : '星标收藏'}
-          onClick={(e) => {
-            e.stopPropagation();
-            onToggleBookmark();
+            style={{ padding: 4, color: item.isBookmarked ? 'var(--amber)' : 'var(--text-secondary)', flexShrink: 0 }}
+          >
+            <Star size={16} fill={item.isBookmarked ? 'currentColor' : 'none'} />
+          </button>
+        </div>
+
+        <div
+          style={{
+            fontSize: 14.5,
+            fontWeight: unread ? 700 : 600,
+            lineHeight: 1.4,
+            color: 'var(--text-primary)',
+            display: '-webkit-box',
+            WebkitLineClamp: 2,
+            WebkitBoxOrient: 'vertical',
+            overflow: 'hidden',
           }}
-          style={{ marginLeft: 'auto', padding: 4, color: item.isBookmarked ? 'var(--amber)' : 'var(--text-secondary)' }}
         >
-          <Star size={17} fill={item.isBookmarked ? 'currentColor' : 'none'} />
-        </button>
-      </div>
+          {p.title}
+        </div>
 
-      <div
-        style={{
-          fontSize: 15,
-          fontWeight: unread ? 700 : 600,
-          lineHeight: 1.42,
-          color: 'var(--text-primary)',
-          display: '-webkit-box',
-          WebkitLineClamp: 2,
-          WebkitBoxOrient: 'vertical',
-          overflow: 'hidden',
-          minHeight: 42,
-        }}
-      >
-        {p.title}
-      </div>
-
-      <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
-        <span style={{ display: 'inline-flex', alignItems: 'center', gap: 4, fontSize: 12, color: 'var(--text-secondary)' }}>
-          <User size={12} /> {p.authors.length > 0 ? p.authors.join('、') : '佚名'}
-        </span>
-        {p.disciplineTags.slice(0, 2).map((t) => (
-          <span key={t} className="soft-pill muted">
-            {t}
-          </span>
-        ))}
-        {item.personalNote && <span className="soft-pill amber">有批注</span>}
-      </div>
-
-      <div
-        style={{
-          fontSize: 12.5,
-          lineHeight: 1.6,
-          color: 'var(--text-secondary)',
-          display: '-webkit-box',
-          WebkitLineClamp: 3,
-          WebkitBoxOrient: 'vertical',
-          overflow: 'hidden',
-          minHeight: 60,
-        }}
-      >
-        {p.abstract || '点击进入纯阅读详情页查看完整题录、关键词与个人阅读批注。'}
+        <div
+          style={{
+            fontSize: 12,
+            lineHeight: 1.5,
+            color: 'var(--text-secondary)',
+            display: '-webkit-box',
+            WebkitLineClamp: 2,
+            WebkitBoxOrient: 'vertical',
+            overflow: 'hidden',
+          }}
+        >
+          {p.abstract || '点击进入纯阅读详情页查看完整题录、关键词与个人阅读批注。'}
+        </div>
       </div>
     </article>
   );
