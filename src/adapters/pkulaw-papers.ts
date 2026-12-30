@@ -703,6 +703,11 @@ export async function syncDailyCorePapers(options: DailyPapersSyncOptions = {}):
     ((q: string, sy: number, ey: number, ps: number) =>
       fetchJournalArticlesViaPkulawCli(q, sy, ey, ps, authorization));
 
+  // 若走官方 CLI，在循环查刊前先一次性完成登录与工具清单初始化，认证失败时立即快速退出，避免重复重试 16 次
+  if (!options.fetcher) {
+    await ensurePkulawCliReady(authorization);
+  }
+
   const allCandidates: RawJournalArticle[] = [];
   const queriedJournals: string[] = [];
 
