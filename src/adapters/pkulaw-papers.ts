@@ -567,20 +567,28 @@ export function loadExistingDailyPapers(outputPath = 'data/daily-papers.json'): 
   }
 }
 
+function normalizeAuthorizationHeader(raw: string): string {
+  const cleaned = (raw || '').trim().replace(/^["']|["']$/g, '').trim();
+  if (!cleaned) return '';
+  if (/^bearer\s+/i.test(cleaned)) return cleaned;
+  return `Bearer ${cleaned}`;
+}
+
 /**
  * 通过官方 @pkulaw/mcp-cli 调用 search_journal_articles（鉴权严格通过环境变量 PKULAW_MCP_AUTHORIZATION）
  */
-async function runPkulawCli(args: string[], authorization: string): Promise<string> {
+async function runPkulawCli(args: string[], authorization: string, timeoutMs = 45_000): Promise<string> {
+  const normalizedAuth = normalizeAuthorizationHeader(authorization);
   const env = {
     ...process.env,
-    PKULAW_MCP_AUTHORIZATION: authorization,
+    PKULAW_MCP_AUTHORIZATION: normalizedAuth,
   };
   const isWin = process.platform === 'win32';
   const npxBin = isWin ? 'npx.cmd' : 'npx';
   const fullArgs = ['-y', '@pkulaw/mcp-cli', ...args];
   const { stdout } = await execFileAsync(npxBin, fullArgs, {
     env,
-    timeout: 45_000,
+    timeout: timeoutMs,
     maxBuffer: 8 * 1024 * 1024,
     windowsHide: true,
   });
@@ -592,10 +600,31 @@ let cliAuthInitialized = false;
 async function ensurePkulawCliReady(authorization: string): Promise<void> {
   if (cliAuthInitialized) return;
   const cfgFile = join(homedir(), '.pkulaw', 'mcp', 'config.json');
-  const toolsCache = join(homedir(), '.pkulaw', 'mcp', 'tools-cache.json');
-  if (!existsSync(cfgFile) || !existsSync(toolsCache)) {
+  const toolsCache = join(homedir(), '.pkulaw', 'mcp', 'cache', 'tools.json');
+  const hasJournalTool = () => {
+    if (!existsSync(toolsCache)) return false;
+    try {
+      return readFileSync(toolsCache, 'utf-8').includes('search_journal_articles');
+    } catch {
+      return false;
+    }
+  };
+
+  if (!existsSync(cfgFile) || !hasJournalTool()) {
     // 非交互读取 PKULAW_MCP_AUTHORIZATION 环境变量写入配置并拉取 tools/list（不在命令行参数暴露密钥）
-    await runPkulawCli(['auth', 'login'], authorization);
+    const loginOut = await runPkulawCli(['auth', 'login'], authorization, 90_000);
+    if (loginOut.trim()) {
+      console.log(`[pkulaw-papers] auth login 输出:\n${loginOut.trim()}`);
+    }
+  }
+  if (!hasJournalTool()) {
+    const updOut = await runPkulawCli(['tools', 'update'], authorization, 90_000);
+    if (updOut.trim()) {
+      console.log(`[pkulaw-papers] tools update 输出:\n${updOut.trim()}`);
+    }
+  }
+  if (!hasJournalTool()) {
+    throw new Error('PKULAW_CLI_TOOLS_CACHE_MISSING: 工具清单未包含 search_journal_articles，请检查 PKULAW_MCP_AUTHORIZATION 是否有效及网络连通性');
   }
   cliAuthInitialized = true;
 }
