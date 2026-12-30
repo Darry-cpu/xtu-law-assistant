@@ -78,6 +78,7 @@ export interface DailyPapersSyncOptions {
   pageSize?: number;             // 每次 CLI 查询 page_size（最大 20），默认 10
   authorization?: string;        // 仅来自环境变量 PKULAW_MCP_AUTHORIZATION
   dryRun?: boolean;
+  force?: boolean;               // 当日已满 dailyCount 篇时是否强制追加刷新
   fetcher?: (journalQuery: string, startYear: number, endYear: number, pageSize: number) => Promise<RawJournalArticle[]>;
 }
 
@@ -229,7 +230,13 @@ export function selectDailyTargetJournals(
 function cleanStringList(input: unknown): string[] {
   if (Array.isArray(input)) {
     return input
-      .map((x) => String(x ?? '').trim())
+      .map((x) => {
+        if (x && typeof x === 'object') {
+          const rec = x as Record<string, unknown>;
+          return String(rec.name ?? rec.author ?? rec.text ?? rec.label ?? '').trim();
+        }
+        return String(x ?? '').trim();
+      })
       .filter((x) => x.length > 0 && x.toLowerCase() !== 'null');
   }
   if (typeof input === 'string') {
@@ -275,6 +282,9 @@ export function parsePkulawArticlesPayload(rawOutput: string, fallbackJournal = 
 
   if (parsed && typeof parsed === 'object') {
     const obj = parsed as Record<string, unknown>;
+    const dataObj = obj.data && typeof obj.data === 'object' && !Array.isArray(obj.data)
+      ? (obj.data as Record<string, unknown>)
+      : null;
     const rawList = (
       Array.isArray(parsed)
         ? parsed
@@ -286,11 +296,25 @@ export function parsePkulawArticlesPayload(rawOutput: string, fallbackJournal = 
               ? obj.results
               : Array.isArray(obj.list)
                 ? obj.list
-                : Array.isArray(obj.data)
-                  ? obj.data
-                  : obj.data && typeof obj.data === 'object' && Array.isArray((obj.data as Record<string, unknown>).items)
-                    ? (obj.data as Record<string, unknown>).items
-                    : []
+                : Array.isArray(obj.records)
+                  ? obj.records
+                  : Array.isArray(obj.rows)
+                    ? obj.rows
+                    : Array.isArray(obj.papers)
+                      ? obj.papers
+                      : Array.isArray(obj.hits)
+                        ? obj.hits
+                        : Array.isArray(obj.data)
+                          ? obj.data
+                          : dataObj && Array.isArray(dataObj.items)
+                            ? dataObj.items
+                            : dataObj && Array.isArray(dataObj.articles)
+                              ? dataObj.articles
+                              : dataObj && Array.isArray(dataObj.results)
+                                ? dataObj.results
+                                : dataObj && Array.isArray(dataObj.list)
+                                  ? dataObj.list
+                                  : []
     ) as Array<Record<string, unknown>>;
 
     if (rawList.length > 0) {
@@ -298,13 +322,16 @@ export function parsePkulawArticlesPayload(rawOutput: string, fallbackJournal = 
         .map((r): RawJournalArticle | null => {
           const title = String(r.title ?? r.article_title ?? r.name ?? '').replace(/\s+/g, ' ').trim();
           if (!title) return null;
-          const journal = String(r.journal ?? r.journal_name ?? r.periodical ?? r.source ?? fallbackJournal)
-            .replace(/\s+/g, ' ')
-            .trim();
-          const authors = cleanStringList(r.authors ?? r.author ?? r.author_names);
-          const publish_year = parseYear(r.publish_year ?? r.year ?? r.pub_year ?? r.publish_date);
-          const issue = normalizeIssue(r.issue ?? r.issue_no ?? r.period ?? r.issue_number);
-          const abstractText = String(r.abstract ?? r.summary ?? r.article_summary ?? '')
+          const rawJournal = r.journal ?? r.journal_name ?? r.periodical ?? r.publication ?? r.source ?? fallbackJournal;
+          const journalVal =
+            rawJournal && typeof rawJournal === 'object'
+              ? String((rawJournal as Record<string, unknown>).name ?? (rawJournal as Record<string, unknown>).title ?? fallbackJournal)
+              : String(rawJournal ?? fallbackJournal);
+          const journal = journalVal.replace(/\s+/g, ' ').trim();
+          const authors = cleanStringList(r.authors ?? r.author ?? r.author_names ?? r.creators);
+          const publish_year = parseYear(r.publish_year ?? r.year ?? r.pub_year ?? r.publish_date ?? r.date);
+          const issue = normalizeIssue(r.issue ?? r.issue_no ?? r.period ?? r.issue_number ?? r.volume_issue);
+          const abstractText = String(r.abstract ?? r.summary ?? r.article_summary ?? r.abstract_text ?? '')
             .replace(/\s+/g, ' ')
             .trim();
           const keywords = cleanStringList(r.keywords ?? r.keyword);
@@ -329,6 +356,14 @@ export function parsePkulawArticlesPayload(rawOutput: string, fallbackJournal = 
         .map((c) => (typeof c.text === 'string' ? c.text : ''))
         .join('\n');
       if (joined.trim()) return parsePkulawArticlesText(joined, fallbackJournal);
+    }
+
+    if (typeof obj.total === 'number' && obj.total === 0) {
+      return [];
+    }
+    const keys = Object.keys(obj);
+    if (keys.length > 0) {
+      console.warn(`[pkulaw-papers] 未识别的 JSON 结构（keys=${keys.join(',')}），尝试文本兜底解析`);
     }
   }
 
@@ -640,17 +675,17 @@ export async function fetchJournalArticlesViaPkulawCli(
   const stdout = await runPkulawCli(
     [
       'search_journal_articles',
-      '--search-type',
+      '--search_type',
       'keyword',
-      '--journal-name',
+      '--journal_name',
       journalQuery,
-      '--start-year',
+      '--start_year',
       String(startYear),
-      '--end-year',
+      '--end_year',
       String(endYear),
       '--sort',
       'year_desc',
-      '--page-size',
+      '--page_size',
       String(Math.max(1, Math.min(20, pageSize))),
       '--json',
     ],
@@ -676,6 +711,19 @@ export async function syncDailyCorePapers(options: DailyPapersSyncOptions = {}):
   const authorization = (options.authorization ?? process.env.PKULAW_MCP_AUTHORIZATION ?? '').trim();
 
   const existingItems = loadExistingDailyPapers(outputPath);
+
+  const existingTodayCount = existingItems.filter((item) => item.push_date === pushDate).length;
+  if (!options.force && !options.fetcher && existingTodayCount >= dailyCount) {
+    console.log(`[pkulaw-papers] ${pushDate} 今日已推送 ${existingTodayCount} 篇，跳过重复拉取以节约额度。`);
+    return {
+      skipped: true,
+      reason: 'ALREADY_PUSHED_TODAY',
+      push_date: pushDate,
+      selected: [],
+      payload: mergeDailyPapersArchive(existingItems, [], pushDate, retentionDays),
+      queried_journals: [],
+    };
+  }
 
   if (!authorization && !options.fetcher) {
     console.log('[pkulaw-papers] 未配置环境变量 PKULAW_MCP_AUTHORIZATION，优雅跳过核心论文同步。');
