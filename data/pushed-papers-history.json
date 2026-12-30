@@ -1,5 +1,5 @@
 {
-  "updated_at": "2026-12-30T12:12:17.683Z",
+  "updated_at": "2026-12-30T12:56:50.664Z",
   "entries": [
     {
       "id": "paper_fc33ea552b9021",
@@ -79,6 +79,86 @@
       "push_date": "2026-12-29",
       "title": "低空经济安全治理体系的法律构建",
       "journal": "中国法学",
+      "publish_year": 2026
+    },
+    {
+      "id": "paper_d60855c428d80c",
+      "fingerprint": "法学杂志::刑事诉讼法再修改中地域管辖的问题与完善",
+      "push_date": "2026-12-30",
+      "title": "《刑事诉讼法》再修改中地域管辖的问题与完善",
+      "journal": "法学杂志",
+      "publish_year": 2026
+    },
+    {
+      "id": "paper_1d55d8e0af925c",
+      "fingerprint": "法学杂志::刑民交叉案件中已决事实的跨程序效力",
+      "push_date": "2026-12-30",
+      "title": "刑民交叉案件中已决事实的跨程序效力",
+      "journal": "法学杂志",
+      "publish_year": 2026
+    },
+    {
+      "id": "paper_1b0798a37570fa",
+      "fingerprint": "中国法律评论::中国民事诉讼法的三重特征",
+      "push_date": "2026-12-30",
+      "title": "中国民事诉讼法的三重特征",
+      "journal": "中国法律评论",
+      "publish_year": 2026
+    },
+    {
+      "id": "paper_3f5e60e17a222d",
+      "fingerprint": "中国法律评论::中国行政法学自主知识体系的本体建构范式兼容与成熟路径",
+      "push_date": "2026-12-30",
+      "title": "中国行政法学自主知识体系的本体建构、范式兼容与成熟路径",
+      "journal": "中国法律评论",
+      "publish_year": 2026
+    },
+    {
+      "id": "paper_10b38376152ba6",
+      "fingerprint": "青少年犯罪问题::个人数据直接保护的刑法限度",
+      "push_date": "2026-12-30",
+      "title": "个人数据直接保护的刑法限度",
+      "journal": "青少年犯罪问题",
+      "publish_year": 2025
+    },
+    {
+      "id": "paper_f47f52ede7c3f9",
+      "fingerprint": "青少年犯罪问题::全国统一大市场视域下招投标领域新型腐败的刑事规制",
+      "push_date": "2026-12-30",
+      "title": "全国统一大市场视域下招投标领域新型腐败的刑事规制",
+      "journal": "青少年犯罪问题",
+      "publish_year": 2025
+    },
+    {
+      "id": "paper_7e4e2eabd340ff",
+      "fingerprint": "法学杂志::刑法修正中的行刑断档问题与应对",
+      "push_date": "2026-12-30",
+      "title": "刑法修正中的行刑断档问题与应对",
+      "journal": "法学杂志",
+      "publish_year": 2026
+    },
+    {
+      "id": "paper_57ff54f9dafc5d",
+      "fingerprint": "法学杂志::可持续发展报告适用证券法第85条的重大性和交易因果关系问题研究",
+      "push_date": "2026-12-30",
+      "title": "可持续发展报告适用《证券法》第85条的重大性和交易因果关系问题研究",
+      "journal": "法学杂志",
+      "publish_year": 2026
+    },
+    {
+      "id": "paper_ed888546dd7cb4",
+      "fingerprint": "法学杂志::基于场景的医疗人工智能致损的侵权责任",
+      "push_date": "2026-12-30",
+      "title": "基于场景的医疗人工智能致损的侵权责任",
+      "journal": "法学杂志",
+      "publish_year": 2026
+    },
+    {
+      "id": "paper_570c12089a2a7f",
+      "fingerprint": "法学杂志::监护委托中被监护人致人损害的解释论重构",
+      "push_date": "2026-12-30",
+      "title": "监护委托中被监护人致人损害的解释论重构",
+      "journal": "法学杂志",
       "publish_year": 2026
     }
   ]
