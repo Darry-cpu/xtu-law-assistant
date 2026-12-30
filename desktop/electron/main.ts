@@ -44,7 +44,12 @@ import {
   safeDeleteFile,
 } from './photoArchive';
 import { DesktopStore } from './store';
-import { fetchCfpsFromMirrors, parseLecturePosterSmart, syncLecturesAndMirrors } from './sync';
+import {
+  fetchCfpsFromMirrors,
+  fetchDailyPapersFromMirrors,
+  parseLecturePosterSmart,
+  syncLecturesAndMirrors,
+} from './sync';
 import { checkForWindowsUpdate, downloadWindowsUpdate, isValidWindowsExeFile } from './updater';
 
 dns.setDefaultResultOrder('ipv4first');
@@ -483,6 +488,37 @@ function registerIpcHandlers(): void {
     const pinned = store.toggleRulePinned(id);
     broadcastAll();
     return { pinned, state: store.getStateBundle(APP_VERSION) };
+  });
+
+  ipcMain.handle('sync:papers', async () => {
+    const settings = store.getSettings();
+    const res = await fetchDailyPapersFromMirrors(settings.dataRepoSlug || 'Darry-cpu/xtu-law-assistant').catch(
+      () => null
+    );
+    if (res && res.items.length > 0) {
+      store.upsertDailyPapers(res.items);
+      broadcastAll();
+      return { ok: true, message: `已从云端同步 ${res.items.length} 篇每日核心法学论文（${res.sourceLabel}）` };
+    }
+    return { ok: false, message: '当前网络受限，继续展示本地核心论文缓存' };
+  });
+
+  ipcMain.handle('paper:markRead', (_e, id: string) => {
+    store.markPaperRead(id);
+    broadcastAll();
+    return store.getStateBundle(APP_VERSION);
+  });
+
+  ipcMain.handle('paper:toggleBookmark', (_e, id: string) => {
+    store.togglePaperBookmarked(id);
+    broadcastAll();
+    return store.getStateBundle(APP_VERSION);
+  });
+
+  ipcMain.handle('paper:updateNote', (_e, id: string, note: string) => {
+    store.updatePaperNote(id, note);
+    broadcastAll();
+    return store.getStateBundle(APP_VERSION);
   });
 
   ipcMain.handle('checkin:pickPhoto', async (_e, yearCode: string, eventDate: string) => {

@@ -54,6 +54,7 @@
           "cfps.json",
           "notices.json",
           "rules.json",
+          "daily-papers.json",
           "latest-release.json"
         ]
       }

@@ -10,6 +10,7 @@ import com.xtulaw.assistant.data.local.AcademicYearGoalEntity
 import com.xtulaw.assistant.data.local.AppSettings
 import com.xtulaw.assistant.data.local.CachedLectureEntity
 import com.xtulaw.assistant.data.local.CfpWithState
+import com.xtulaw.assistant.data.local.DailyPaperWithState
 import com.xtulaw.assistant.data.local.LectureCheckinEntity
 import com.xtulaw.assistant.data.local.LectureWithState
 import com.xtulaw.assistant.data.local.NoticeWithState
@@ -83,6 +84,9 @@ class XtuAppViewModel(application: Application) : AndroidViewModel(application) 
     val rules: StateFlow<List<RuleWithState>> = repo.rulesFlow
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
+    val dailyPapers: StateFlow<List<DailyPaperWithState>> = repo.dailyPapersFlow
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+
     val goals: StateFlow<List<AcademicYearGoalEntity>> = repo.goalsFlow
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
@@ -126,6 +130,12 @@ class XtuAppViewModel(application: Application) : AndroidViewModel(application) 
 
     private val _lastCfpsRefreshOk = MutableStateFlow(true)
     val lastCfpsRefreshOk: StateFlow<Boolean> = _lastCfpsRefreshOk.asStateFlow()
+
+    private val _isSyncingPapers = MutableStateFlow(false)
+    val isSyncingPapers: StateFlow<Boolean> = _isSyncingPapers.asStateFlow()
+
+    private val _lastPapersRefreshOk = MutableStateFlow(true)
+    val lastPapersRefreshOk: StateFlow<Boolean> = _lastPapersRefreshOk.asStateFlow()
 
     private val _busyCount = MutableStateFlow(0)
     private val _isBusy = MutableStateFlow(false)
@@ -854,5 +864,40 @@ class XtuAppViewModel(application: Application) : AndroidViewModel(application) 
 
     fun setClipboardPromptEnabled(enabled: Boolean) {
         viewModelScope.launch { repo.settingsStore.updateClipboardPrompt(enabled) }
+    }
+
+    fun syncDailyPapersNow() {
+        if (_isSyncingPapers.value) return
+        viewModelScope.launch {
+            _isSyncingPapers.value = true
+            try {
+                val msg = repo.syncDailyPapersNow()
+                _lastPapersRefreshOk.value = msg.startsWith("已同步")
+                toast(msg, if (_lastPapersRefreshOk.value) ToastTone.SUCCESS else ToastTone.INFO)
+            } catch (e: Exception) {
+                _lastPapersRefreshOk.value = false
+                toast("论文同步失败：${e.message}", ToastTone.ERROR)
+            } finally {
+                _isSyncingPapers.value = false
+            }
+        }
+    }
+
+    fun markPaperRead(paperId: String) {
+        viewModelScope.launch { repo.markPaperRead(paperId) }
+    }
+
+    fun togglePaperBookmarked(paperId: String) {
+        viewModelScope.launch {
+            val bookmarked = repo.togglePaperBookmarked(paperId)
+            toast(if (bookmarked) "已星标收藏该篇论文" else "已取消论文收藏", ToastTone.SUCCESS)
+        }
+    }
+
+    fun updatePaperNote(paperId: String, note: String) {
+        viewModelScope.launch {
+            repo.updatePaperNote(paperId, note)
+            toast("阅读批注已保存", ToastTone.SUCCESS)
+        }
     }
 }

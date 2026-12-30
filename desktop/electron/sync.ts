@@ -5,6 +5,7 @@ import { sanitizeApiKey } from '../shared/apiConfigShareCodec';
 import type {
   AppSettings,
   CachedCfp,
+  CachedDailyPaper,
   CachedLecture,
   CachedNotice,
   CachedRule,
@@ -15,6 +16,7 @@ import { extractLectureScheduleFromOcrText, recognizeImageBufferWithWindowsOcr }
 import {
   DesktopStore,
   parseCfpsJsonPayload,
+  parseDailyPapersJsonPayload,
   parseLecturesJsonPayload,
   parseNoticesJsonPayload,
   parseRulesJsonPayload,
@@ -212,6 +214,24 @@ export async function fetchRulesFromMirrors(
     if (!text) continue;
     try {
       const items = parseRulesJsonPayload(text);
+      if (items.length > 0) {
+        return { items, sourceLabel: `云端镜像 (${new URL(url).host})` };
+      }
+    } catch {
+      // try next mirror
+    }
+  }
+  return null;
+}
+
+export async function fetchDailyPapersFromMirrors(
+  repoSlug: string
+): Promise<{ items: CachedDailyPaper[]; sourceLabel: string } | null> {
+  for (const url of buildMirrorUrls(repoSlug, 'data/daily-papers.json')) {
+    const text = await httpGetText(bustUrl(url), 6_000);
+    if (!text) continue;
+    try {
+      const items = parseDailyPapersJsonPayload(text);
       if (items.length > 0) {
         return { items, sourceLabel: `云端镜像 (${new URL(url).host})` };
       }
@@ -659,15 +679,17 @@ export async function syncLecturesAndMirrors(
   let cfpCount = 0;
   let noticeCount = 0;
   let ruleCount = 0;
+  let paperCount = 0;
   const sources: string[] = [];
 
   const pullFromMirrors = async () => {
     if (!settings.dataRepoSlug.trim()) return;
-    const [lecRes, cfpRes, noticeRes, ruleRes] = await Promise.all([
+    const [lecRes, cfpRes, noticeRes, ruleRes, paperRes] = await Promise.all([
       fetchLecturesFromMirrors(settings.dataRepoSlug).catch(() => null),
       fetchCfpsFromMirrors(settings.dataRepoSlug).catch(() => null),
       fetchNoticesFromMirrors(settings.dataRepoSlug).catch(() => null),
       fetchRulesFromMirrors(settings.dataRepoSlug).catch(() => null),
+      fetchDailyPapersFromMirrors(settings.dataRepoSlug).catch(() => null),
     ]);
     if (lecRes && lecRes.items.length > 0) {
       store.mergeLecturesProtectingParsedSchedule(lecRes.items);
@@ -687,6 +709,11 @@ export async function syncLecturesAndMirrors(
       store.mergeRulesProtectingContent(ruleRes.items);
       ruleCount = ruleRes.items.length;
       if (sources.length === 0) sources.push(ruleRes.sourceLabel);
+    }
+    if (paperRes && paperRes.items.length > 0) {
+      store.upsertDailyPapers(paperRes.items);
+      paperCount = paperRes.items.length;
+      if (sources.length === 0) sources.push(paperRes.sourceLabel);
     }
   };
 
@@ -729,7 +756,7 @@ export async function syncLecturesAndMirrors(
     }
   }
 
-  if (lectureCount > 0 || cfpCount > 0 || noticeCount > 0 || ruleCount > 0) {
+  if (lectureCount > 0 || cfpCount > 0 || noticeCount > 0 || ruleCount > 0 || paperCount > 0) {
     const label = sources[0] || '湘大官网直连';
     store.updateSettings({ lastSyncTimeMs: Date.now(), lastSyncSource: label });
     const parts = [
@@ -737,6 +764,7 @@ export async function syncLecturesAndMirrors(
       cfpCount > 0 ? `${cfpCount} 条征文` : '',
       noticeCount > 0 ? `${noticeCount} 条公告` : '',
       ruleCount > 0 ? `${ruleCount} 项制度` : '',
+      paperCount > 0 ? `${paperCount} 篇论文` : '',
     ].filter(Boolean);
     return {
       ok: true,

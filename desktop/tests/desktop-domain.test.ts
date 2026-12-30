@@ -22,6 +22,7 @@ import {
 } from '../dist-electron/shared/cfpAudienceFilter.js';
 import { classifyLawDisciplines } from '../dist-electron/shared/lawDisciplineClassifier.js';
 import {
+  parseDailyPapersJsonPayload,
   parseNoticesJsonPayload,
   parseRulesJsonPayload,
   tagNoticeByTitle,
@@ -456,4 +457,43 @@ test('LawDisciplineClassifier (desktop): fixes hallucinated 民商法 and classi
     }),
     ['法学综合']
   );
+});
+
+test('Desktop Daily Papers parsing: pure metadata, auto-discipline fallback & zero URLs', () => {
+  const papers = parseDailyPapersJsonPayload(
+    JSON.stringify({
+      items: [
+        {
+          id: 'paper_001',
+          push_date: '2026-12-30',
+          title: '中国犯罪参与体系单一制的规范属性论证成',
+          authors: ['黄明儒'],
+          journal: '中国法学',
+          publish_year: 2026,
+          issue: '第5期',
+          abstract: '围绕刑法规范属性与二元形式单一正犯体系展开论证。',
+          keywords: ['犯罪参与体系', '刑法规范属性'],
+          discipline_tags: ['刑法'],
+        },
+        {
+          id: 'paper_002',
+          push_date: '2026-12-30',
+          title: '实质性化解行政争议的制度因应与法治保障',
+          authors: ['江必新'],
+          journal: '行政法学研究',
+          publish_year: 2026,
+          issue: '第6期',
+          abstract: '系统总结新时代行政诉讼实质性化解行政争议的制度经验。',
+          keywords: ['行政诉讼'],
+        },
+      ],
+    })
+  );
+  assert.equal(papers.length, 2);
+  assert.equal(papers[0].journal, '中国法学');
+  assert.deepEqual(papers[0].authors, ['黄明儒']);
+  assert.deepEqual(papers[0].disciplineTags, ['刑法']);
+  assert.ok(papers[1].disciplineTags.includes('宪法行政法'));
+  assert.equal('url' in papers[0], false);
+  assert.equal('sourceUrl' in papers[0], false);
 });

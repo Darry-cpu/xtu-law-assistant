@@ -18,17 +18,20 @@ import {
   type AppSettings,
   type AppStateBundle,
   type CachedCfp,
+  type CachedDailyPaper,
   type CachedLecture,
   type CachedNotice,
   type CachedRule,
   type CfpUserState,
   type CfpWithState,
+  type DailyPaperWithState,
   type DocumentAttachment,
   type LectureCheckin,
   type LectureUserState,
   type LectureWithState,
   type NoticeUserState,
   type NoticeWithState,
+  type PaperUserState,
   type RuleUserState,
   type RuleWithState,
   type TrackStatus,
@@ -44,6 +47,8 @@ interface PersistedDatabase {
   noticeStates: Record<string, NoticeUserState>;
   rules: CachedRule[];
   ruleStates: Record<string, RuleUserState>;
+  dailyPapers: CachedDailyPaper[];
+  paperStates: Record<string, PaperUserState>;
   goals: Record<string, AcademicYearGoal>;
   checkins: LectureCheckin[];
   nextCheckinId: number;
@@ -132,7 +137,7 @@ export class DesktopStore {
   private createEmptyDb(): PersistedDatabase {
     const { byokApiKey: _b, yuanbaoApiKey: _y, ...rest } = DEFAULT_SETTINGS;
     return {
-      schemaVersion: 2,
+      schemaVersion: 3,
       lectures: [],
       lectureStates: {},
       cfps: [],
@@ -141,6 +146,8 @@ export class DesktopStore {
       noticeStates: {},
       rules: [],
       ruleStates: {},
+      dailyPapers: [],
+      paperStates: {},
       goals: {},
       checkins: [],
       nextCheckinId: 1,
@@ -160,7 +167,7 @@ export class DesktopStore {
       return {
         ...base,
         ...raw,
-        schemaVersion: Math.max(2, Number(raw.schemaVersion || 1)),
+        schemaVersion: Math.max(3, Number(raw.schemaVersion || 1)),
         lectures: Array.isArray(raw.lectures) ? raw.lectures : [],
         lectureStates: raw.lectureStates && typeof raw.lectureStates === 'object' ? raw.lectureStates : {},
         cfps: Array.isArray(raw.cfps) ? raw.cfps : [],
@@ -169,6 +176,8 @@ export class DesktopStore {
         noticeStates: raw.noticeStates && typeof raw.noticeStates === 'object' ? raw.noticeStates : {},
         rules: Array.isArray(raw.rules) ? raw.rules : [],
         ruleStates: raw.ruleStates && typeof raw.ruleStates === 'object' ? raw.ruleStates : {},
+        dailyPapers: Array.isArray(raw.dailyPapers) ? raw.dailyPapers : [],
+        paperStates: raw.paperStates && typeof raw.paperStates === 'object' ? raw.paperStates : {},
         goals: raw.goals && typeof raw.goals === 'object' ? raw.goals : {},
         checkins: Array.isArray(raw.checkins) ? raw.checkins : [],
         nextCheckinId: typeof raw.nextCheckinId === 'number' && raw.nextCheckinId > 0 ? raw.nextCheckinId : 1,
@@ -259,6 +268,20 @@ export class DesktopStore {
           const parsed = parseRulesJsonPayload(readFileSync(rulesPath, 'utf8'));
           if (parsed.length > 0) {
             this.db.rules = parsed;
+            changed = true;
+          }
+        } catch {
+          // ignore
+        }
+      }
+    }
+    if (this.db.dailyPapers.length === 0) {
+      const papersPath = join(bundledDir, 'daily-papers.json');
+      if (existsSync(papersPath)) {
+        try {
+          const parsed = parseDailyPapersJsonPayload(readFileSync(papersPath, 'utf8'));
+          if (parsed.length > 0) {
+            this.db.dailyPapers = parsed;
             changed = true;
           }
         } catch {
@@ -779,6 +802,79 @@ export class DesktopStore {
     return next;
   }
 
+  getDailyPapersWithState(): DailyPaperWithState[] {
+    return [...this.db.dailyPapers]
+      .sort((a, b) => {
+        if (a.pushDate !== b.pushDate) return b.pushDate.localeCompare(a.pushDate);
+        if (a.publishYear !== b.publishYear) return b.publishYear - a.publishYear;
+        return a.id.localeCompare(b.id);
+      })
+      .map((paper) => {
+        const userState = this.db.paperStates[paper.id] ?? null;
+        return {
+          paper,
+          userState,
+          isRead: Boolean(userState?.isRead),
+          isBookmarked: Boolean(userState?.isBookmarked),
+          personalNote: userState?.personalNote || '',
+        };
+      });
+  }
+
+  upsertDailyPapers(items: CachedDailyPaper[]): void {
+    if (items.length === 0) return;
+    const byId = new Map<string, CachedDailyPaper>();
+    for (const cur of this.db.dailyPapers) byId.set(cur.id, cur);
+    for (const incoming of items) byId.set(incoming.id, incoming);
+    // 保留近 30 天 + 所有已收藏或有笔记的论文
+    const cutoffDate = formatIsoDate(new Date(Date.now() - 30 * 86400_000));
+    this.db.dailyPapers = Array.from(byId.values()).filter((p) => {
+      const st = this.db.paperStates[p.id];
+      if (st?.isBookmarked || (st?.personalNote && st.personalNote.trim().length > 0)) return true;
+      return !p.pushDate || p.pushDate >= cutoffDate;
+    });
+    this.persist();
+  }
+
+  markPaperRead(paperId: string): void {
+    const prev = this.db.paperStates[paperId] || {
+      paperId,
+      isRead: false,
+      isBookmarked: false,
+      personalNote: '',
+      updatedAt: 0,
+    };
+    if (prev.isRead) return;
+    this.db.paperStates[paperId] = { ...prev, isRead: true, updatedAt: Date.now() };
+    this.persist();
+  }
+
+  togglePaperBookmarked(paperId: string): boolean {
+    const prev = this.db.paperStates[paperId] || {
+      paperId,
+      isRead: false,
+      isBookmarked: false,
+      personalNote: '',
+      updatedAt: 0,
+    };
+    const next = !prev.isBookmarked;
+    this.db.paperStates[paperId] = { ...prev, isBookmarked: next, updatedAt: Date.now() };
+    this.persist();
+    return next;
+  }
+
+  updatePaperNote(paperId: string, note: string): void {
+    const prev = this.db.paperStates[paperId] || {
+      paperId,
+      isRead: false,
+      isBookmarked: false,
+      personalNote: '',
+      updatedAt: 0,
+    };
+    this.db.paperStates[paperId] = { ...prev, personalNote: note.trim(), updatedAt: Date.now() };
+    this.persist();
+  }
+
   ensureYearGoal(yearCode: string): AcademicYearGoal {
     if (!this.db.goals[yearCode]) {
       const info = parseYearCode(yearCode);
@@ -857,6 +953,7 @@ export class DesktopStore {
       cfps: this.getCfpsWithState(),
       notices: this.getNoticesWithState(),
       rules: this.getRulesWithState(),
+      dailyPapers: this.getDailyPapersWithState(),
       goals: this.getGoals(),
       checkins: this.getCheckins(),
       settings: this.getSettings(),
@@ -1043,6 +1140,52 @@ export function parseRulesJsonPayload(jsonText: string): CachedRule[] {
       attachments: parseAttachmentsArray(o.attachments),
       sourceUrl: String(o.source_url ?? '').trim(),
       isExternal: Boolean(o.is_external),
+      syncedAt: now,
+    });
+  }
+  return out;
+}
+
+export function parseDailyPapersJsonPayload(jsonText: string): CachedDailyPaper[] {
+  const root = JSON.parse(jsonText) as { items?: Array<Record<string, unknown>> };
+  const arr = Array.isArray(root.items) ? root.items : [];
+  const now = Date.now();
+  const out: CachedDailyPaper[] = [];
+  const toList = (v: unknown): string[] => {
+    if (Array.isArray(v)) return v.map((x) => String(x ?? '').trim()).filter(Boolean);
+    if (typeof v === 'string') return v.split(/[、,，;；]+/).map((x) => x.trim()).filter(Boolean);
+    return [];
+  };
+  for (const o of arr) {
+    const id = String(o.id ?? '').trim();
+    const title = String(o.title ?? '').trim();
+    const pushDate = String(o.push_date ?? '').trim();
+    if (!id || !title || !pushDate) continue;
+    const journal = String(o.journal ?? '').trim();
+    const abstractText = String(o.abstract ?? '').trim();
+    const keywords = toList(o.keywords);
+    const rawTags = toList(o.discipline_tags);
+    const tags =
+      rawTags.length > 0
+        ? rawTags
+        : parseDisciplineTagList(
+            classifyLawDisciplinesCsv({
+              title,
+              organizer: journal,
+              requirements: `${abstractText} ${keywords.join(' ')}`,
+            })
+          );
+    out.push({
+      id,
+      pushDate,
+      title,
+      authors: toList(o.authors),
+      journal,
+      publishYear: Number(o.publish_year) || 0,
+      issue: String(o.issue ?? '').trim(),
+      abstract: abstractText,
+      keywords,
+      disciplineTags: tags,
       syncedAt: now,
     });
   }

@@ -16,6 +16,7 @@ import {
   Search,
   Settings,
   Sparkles,
+  Star,
   Trash2,
   X,
 } from 'lucide-react';
@@ -28,23 +29,30 @@ import { daysUntilDeadline } from '../../shared/lectureStatus';
 import {
   TRACK_STATUS_LABELS,
   type CfpWithState,
+  type DailyPaperWithState,
   type ParsedCfpDraft,
   type TrackStatus,
 } from '../../shared/types';
 import { BiliPaiRefreshContainer } from '../components/BiliPaiRefreshPill';
+import { DailyPaperDetailView, DailyPapersListView } from '../components/DailyPapersSection';
 import { LiquidSegmentedTabs } from '../components/LiquidSegmentedTabs';
 import { SmoothOverlayDrawer } from '../components/SmoothOverlayDrawer';
 
+type CfpChannelMode = 'CFPS' | 'PAPERS';
 type CfpSegment = 'ALL' | '会议' | '期刊' | '比赛' | 'MINE';
 
 interface CfpsPageProps {
   cfps: CfpWithState[];
+  dailyPapers: DailyPaperWithState[];
   isSyncing: boolean;
   lastRefreshSucceeded: boolean;
+  isSyncingPapers: boolean;
+  lastPapersRefreshSucceeded: boolean;
   isBusy: boolean;
   manualModalSeed: string | null;
   onOpenSettings: () => void;
   onRefreshCfps: () => void;
+  onRefreshPapers: () => void;
   onOpenManualModal: (seed: string) => void;
   onCloseManualModal: () => void;
   onUpdateTrack: (id: string, status: TrackStatus, note: string) => void;
@@ -52,16 +60,23 @@ interface CfpsPageProps {
   onAddCalendar: (id: string) => void;
   onSaveManualCfp: (draft: ParsedCfpDraft) => Promise<void>;
   onDeleteManualCfp: (id: string) => void;
+  onMarkPaperRead: (id: string) => void;
+  onTogglePaperBookmark: (id: string) => void;
+  onUpdatePaperNote: (id: string, note: string) => void;
   onToast: (msg: string, tone?: 'info' | 'success' | 'error') => void;
 }
 
 export const CfpsPage: React.FC<CfpsPageProps> = ({
   cfps,
+  dailyPapers,
   isSyncing,
   lastRefreshSucceeded,
+  isSyncingPapers,
+  lastPapersRefreshSucceeded,
   manualModalSeed,
   onOpenSettings,
   onRefreshCfps,
+  onRefreshPapers,
   onOpenManualModal,
   onCloseManualModal,
   onUpdateTrack,
@@ -69,12 +84,23 @@ export const CfpsPage: React.FC<CfpsPageProps> = ({
   onAddCalendar,
   onSaveManualCfp,
   onDeleteManualCfp,
+  onMarkPaperRead,
+  onTogglePaperBookmark,
+  onUpdatePaperNote,
   onToast,
 }) => {
+  const [channelMode, setChannelMode] = useState<CfpChannelMode>('CFPS');
   const [searchQuery, setSearchQuery] = useState('');
   const [segment, setSegment] = useState<CfpSegment>('ALL');
   const [showExpired, setShowExpired] = useState(false);
   const [detailId, setDetailId] = useState<string | null>(null);
+  const [paperDetailId, setPaperDetailId] = useState<string | null>(null);
+  const [papersBookmarkedOnly, setPapersBookmarkedOnly] = useState(false);
+
+  const bookmarkedPapersCount = useMemo(
+    () => dailyPapers.filter((p) => p.isBookmarked).length,
+    [dailyPapers]
+  );
 
   const expandedLabel = useMemo(() => expandedDisciplineLabel(searchQuery), [searchQuery]);
 
@@ -126,9 +152,14 @@ export const CfpsPage: React.FC<CfpsPageProps> = ({
     [cfps, detailId]
   );
 
+  const activePaperDetail = useMemo(
+    () => (paperDetailId ? dailyPapers.find((p) => p.paper.id === paperDetailId) ?? null : null),
+    [dailyPapers, paperDetailId]
+  );
+
   return (
     <div style={{ display: 'flex', flexDirection: 'column', height: '100%', minHeight: 0 }}>
-      {/* 顶部栏：齿轮设置 + 搜索胶囊 + 刷新 + 添加征文 */}
+      {/* 顶部栏：齿轮设置 + 搜索胶囊 + 刷新 + 上下文动作键 */}
       <div style={{ display: 'flex', alignItems: 'center', gap: 12, padding: '6px 22px 10px', flexShrink: 0 }}>
         <button className="glass-circle-btn" title="设置" onClick={onOpenSettings}>
           <Settings size={19} />
@@ -150,7 +181,11 @@ export const CfpsPage: React.FC<CfpsPageProps> = ({
           <input
             value={searchQuery}
             onChange={(e) => setSearchQuery(e.target.value)}
-            placeholder="搜征文、期刊或学科（如民商法、数字法）…"
+            placeholder={
+              channelMode === 'CFPS'
+                ? '搜征文、期刊或学科（如民商法、数字法）…'
+                : '搜核心论文篇名、作者、期刊或学科（如刑法、数字法）…'
+            }
             style={{
               flex: 1,
               border: 'none',
@@ -167,41 +202,104 @@ export const CfpsPage: React.FC<CfpsPageProps> = ({
           )}
         </div>
 
-        <button className="glass-circle-btn" title="刷新最新征文" onClick={onRefreshCfps} disabled={isSyncing}>
-          <RefreshCw size={17} style={{ animation: isSyncing ? 'spinArc 0.8s linear infinite' : 'none' }} />
-        </button>
-
         <button
-          className="btn-primary"
-          style={{ height: 40, padding: '0 16px' }}
-          onClick={() => onOpenManualModal('')}
+          className="glass-circle-btn"
+          title={channelMode === 'CFPS' ? '刷新最新征文' : '同步每日核心论文'}
+          onClick={channelMode === 'CFPS' ? onRefreshCfps : onRefreshPapers}
+          disabled={channelMode === 'CFPS' ? isSyncing : isSyncingPapers}
         >
-          <Plus size={17} /> 录入征文
+          <RefreshCw
+            size={17}
+            style={{
+              animation: (channelMode === 'CFPS' ? isSyncing : isSyncingPapers)
+                ? 'spinArc 0.8s linear infinite'
+                : 'none',
+            }}
+          />
         </button>
-      </div>
 
-      {/* 分段胶囊 */}
-      <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 8, padding: '0 22px 10px', flexShrink: 0 }}>
-        <LiquidSegmentedTabs
-          items={[
-            { value: 'ALL', label: '全部' },
-            { value: '会议', label: '会议' },
-            { value: '期刊', label: '期刊' },
-            { value: '比赛', label: '比赛' },
-            { value: 'MINE', label: '我的' },
-          ]}
-          selected={segment}
-          onSelect={setSegment}
-          tabMinWidth={64}
-        />
-        {expandedLabel && searchQuery.trim() && (
-          <span className="soft-pill blue">
-            已按「{expandedLabel}」广义学科语义扩展检索 · 命中 {activeList.length + expiredList.length} 条
-          </span>
+        {channelMode === 'CFPS' ? (
+          <button
+            className="btn-primary"
+            style={{ height: 40, padding: '0 16px' }}
+            onClick={() => onOpenManualModal('')}
+          >
+            <Plus size={17} /> 录入征文
+          </button>
+        ) : (
+          <button
+            className="btn-secondary"
+            style={{
+              height: 40,
+              padding: '0 14px',
+              color: papersBookmarkedOnly ? 'var(--amber)' : undefined,
+            }}
+            onClick={() => setPapersBookmarkedOnly((v) => !v)}
+          >
+            <Star size={15} fill={papersBookmarkedOnly ? 'currentColor' : 'none'} />
+            {bookmarkedPapersCount > 0 ? `已收藏 ${bookmarkedPapersCount}` : '已收藏'}
+          </button>
         )}
       </div>
 
-      <BiliPaiRefreshContainer
+      {/* 顶部左右液态滑块分段切换（参照「院务」频道）：法学征文 | 每日论文 */}
+      <div
+        style={{
+          display: 'flex',
+          alignItems: 'center',
+          justifyContent: 'center',
+          gap: 12,
+          padding: '0 22px 8px',
+          flexShrink: 0,
+        }}
+      >
+        <LiquidSegmentedTabs
+          items={[
+            { value: 'CFPS' as const, label: `法学征文 · ${activeList.length}` },
+            { value: 'PAPERS' as const, label: `每日论文 · ${dailyPapers.length}` },
+          ]}
+          selected={channelMode}
+          onSelect={setChannelMode}
+          tabMinWidth={128}
+        />
+      </div>
+
+      {channelMode === 'PAPERS' ? (
+        <DailyPapersListView
+          papers={dailyPapers}
+          searchQuery={searchQuery}
+          bookmarkedOnly={papersBookmarkedOnly}
+          isSyncing={isSyncingPapers}
+          lastRefreshSucceeded={lastPapersRefreshSucceeded}
+          onSelectBookmarkedOnly={setPapersBookmarkedOnly}
+          onRefresh={onRefreshPapers}
+          onOpenDetail={(id) => setPaperDetailId(id)}
+          onToggleBookmark={onTogglePaperBookmark}
+        />
+      ) : (
+        <>
+          {/* 征文子分类分段胶囊 */}
+          <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 8, padding: '0 22px 10px', flexShrink: 0 }}>
+            <LiquidSegmentedTabs
+              items={[
+                { value: 'ALL', label: '全部' },
+                { value: '会议', label: '会议' },
+                { value: '期刊', label: '期刊' },
+                { value: '比赛', label: '比赛' },
+                { value: 'MINE', label: '我的' },
+              ]}
+              selected={segment}
+              onSelect={setSegment}
+              tabMinWidth={64}
+            />
+            {expandedLabel && searchQuery.trim() && (
+              <span className="soft-pill blue">
+                已按「{expandedLabel}」广义学科语义扩展检索 · 命中 {activeList.length + expiredList.length} 条
+              </span>
+            )}
+          </div>
+
+          <BiliPaiRefreshContainer
         isRefreshing={isSyncing}
         lastRefreshSucceeded={lastRefreshSucceeded}
         onRefresh={onRefreshCfps}
@@ -270,6 +368,8 @@ export const CfpsPage: React.FC<CfpsPageProps> = ({
           </div>
         )}
       </BiliPaiRefreshContainer>
+        </>
+      )}
 
       {/* 征文详情抽屉 */}
       <SmoothOverlayDrawer open={Boolean(activeDetail)} onClose={() => setDetailId(null)}>
@@ -284,6 +384,20 @@ export const CfpsPage: React.FC<CfpsPageProps> = ({
               setDetailId(null);
               onDeleteManualCfp(activeDetail.cfp.id);
             }}
+            onToast={onToast}
+          />
+        )}
+      </SmoothOverlayDrawer>
+
+      {/* 每日核心论文纯阅读抽屉（无外链跳转） */}
+      <SmoothOverlayDrawer open={Boolean(activePaperDetail)} onClose={() => setPaperDetailId(null)}>
+        {activePaperDetail && (
+          <DailyPaperDetailView
+            item={activePaperDetail}
+            onBack={() => setPaperDetailId(null)}
+            onMarkRead={() => onMarkPaperRead(activePaperDetail.paper.id)}
+            onToggleBookmark={() => onTogglePaperBookmark(activePaperDetail.paper.id)}
+            onSaveNote={(note) => onUpdatePaperNote(activePaperDetail.paper.id, note)}
             onToast={onToast}
           />
         )}

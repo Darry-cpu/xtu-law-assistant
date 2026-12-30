@@ -151,6 +151,36 @@ export interface RuleWithState {
   isUserPinned: boolean;
 }
 
+export interface CachedDailyPaper {
+  id: string;
+  pushDate: string; // YYYY-MM-DD
+  title: string;
+  authors: string[];
+  journal: string;
+  publishYear: number;
+  issue: string;
+  abstract: string;
+  keywords: string[];
+  disciplineTags: string[];
+  syncedAt: number;
+}
+
+export interface PaperUserState {
+  paperId: string;
+  isRead: boolean;
+  isBookmarked: boolean;
+  personalNote: string;
+  updatedAt: number;
+}
+
+export interface DailyPaperWithState {
+  paper: CachedDailyPaper;
+  userState: PaperUserState | null;
+  isRead: boolean;
+  isBookmarked: boolean;
+  personalNote: string;
+}
+
 export interface AcademicYearGoal {
   yearCode: string;
   startDate: string;
@@ -295,6 +325,7 @@ export interface AppStateBundle {
   cfps: CfpWithState[];
   notices: NoticeWithState[];
   rules: RuleWithState[];
+  dailyPapers: DailyPaperWithState[];
   goals: AcademicYearGoal[];
   checkins: LectureCheckin[];
   settings: AppSettings;

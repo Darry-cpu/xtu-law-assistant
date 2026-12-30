@@ -83,6 +83,7 @@ import com.xtulaw.assistant.ui.affairs.ArticleDetailModel
 import com.xtulaw.assistant.ui.affairs.ArticleDetailPage
 import com.xtulaw.assistant.ui.cfps.CfpDetailPage
 import com.xtulaw.assistant.ui.cfps.CfpsScreen
+import com.xtulaw.assistant.ui.cfps.DailyPaperDetailPage
 import com.xtulaw.assistant.ui.checkin.CheckinDetailPage
 import com.xtulaw.assistant.ui.checkin.CheckinScreen
 import com.xtulaw.assistant.ui.common.AppUpdateModalDialog
@@ -116,6 +117,7 @@ fun MainScreen(viewModel: XtuAppViewModel) {
     val cfps by viewModel.cfps.collectAsState()
     val notices by viewModel.notices.collectAsState()
     val rules by viewModel.rules.collectAsState()
+    val dailyPapers by viewModel.dailyPapers.collectAsState()
     val goals by viewModel.goals.collectAsState()
     val selectedYearCode by viewModel.selectedYearCode.collectAsState()
     val yearCheckins by viewModel.currentYearCheckins.collectAsState()
@@ -125,6 +127,8 @@ fun MainScreen(viewModel: XtuAppViewModel) {
     val lastLecturesRefreshOk by viewModel.lastLecturesRefreshOk.collectAsState()
     val isSyncingCfps by viewModel.isSyncingCfps.collectAsState()
     val lastCfpsRefreshOk by viewModel.lastCfpsRefreshOk.collectAsState()
+    val isSyncingPapers by viewModel.isSyncingPapers.collectAsState()
+    val lastPapersRefreshOk by viewModel.lastPapersRefreshOk.collectAsState()
     val isBusy by viewModel.isBusy.collectAsState()
     val isTestingYuanbao by viewModel.isTestingYuanbao.collectAsState()
     val yuanbaoTestFeedback by viewModel.yuanbaoTestFeedback.collectAsState()
@@ -157,6 +161,7 @@ fun MainScreen(viewModel: XtuAppViewModel) {
     // 沉浸式二级页与详情页路由（全部以 ID 实时关联数据流 + 保留退场动画最后一帧内容，消除关闭瞬间白屏闪现）
     var detailLectureId by remember { mutableStateOf<String?>(null) }
     var detailCfpId by remember { mutableStateOf<String?>(null) }
+    var detailPaperId by remember { mutableStateOf<String?>(null) }
     var detailCheckinId by remember { mutableStateOf<Long?>(null) }
     var detailArticleKey by remember { mutableStateOf<ArticleDetailKey?>(null) }
 
@@ -173,6 +178,9 @@ fun MainScreen(viewModel: XtuAppViewModel) {
     val activeCfp = remember(cfps, detailCfpId) {
         detailCfpId?.let { id -> cfps.firstOrNull { it.cfp.id == id } }
     }
+    val activePaper = remember(dailyPapers, detailPaperId) {
+        detailPaperId?.let { id -> dailyPapers.firstOrNull { it.paper.id == id } }
+    }
     val activeCheckin = remember(allCheckins, detailCheckinId) {
         detailCheckinId?.let { id -> allCheckins.firstOrNull { it.id == id } }
     }
@@ -188,16 +196,19 @@ fun MainScreen(viewModel: XtuAppViewModel) {
 
     var renderedLecture by remember { mutableStateOf<com.xtulaw.assistant.data.local.LectureWithState?>(null) }
     var renderedCfp by remember { mutableStateOf<com.xtulaw.assistant.data.local.CfpWithState?>(null) }
+    var renderedPaper by remember { mutableStateOf<com.xtulaw.assistant.data.local.DailyPaperWithState?>(null) }
     var renderedCheckin by remember { mutableStateOf<LectureCheckinEntity?>(null) }
     var renderedArticle by remember { mutableStateOf<ArticleDetailModel?>(null) }
     if (activeLecture != null) renderedLecture = activeLecture
     if (activeCfp != null) renderedCfp = activeCfp
+    if (activePaper != null) renderedPaper = activePaper
     if (activeCheckin != null) renderedCheckin = activeCheckin
     if (activeArticle != null) renderedArticle = activeArticle
 
     val hasOverlayOpen = showCheckinPage ||
         activeLecture != null ||
         activeCfp != null ||
+        activePaper != null ||
         activeCheckin != null ||
         activeArticle != null ||
         showSettings
@@ -217,6 +228,7 @@ fun MainScreen(viewModel: XtuAppViewModel) {
         detailArticleKey = null
         detailLectureId = null
         detailCfpId = null
+        detailPaperId = null
         detailCheckinId = null
         viewModel.selectTab(tab)
     }
@@ -361,14 +373,20 @@ fun MainScreen(viewModel: XtuAppViewModel) {
 
                                 MainTab.CFPS -> CfpsScreen(
                                     cfps = cfps,
+                                    dailyPapers = dailyPapers,
                                     isSyncing = isSyncingCfps,
                                     lastRefreshSucceeded = lastCfpsRefreshOk,
+                                    isSyncingPapers = isSyncingPapers,
+                                    lastPapersRefreshSucceeded = lastPapersRefreshOk,
                                     isBusy = isBusy,
                                     manualDialogSeed = manualCfpSeed,
                                     isWideScreen = isWideScreen,
                                     onOpenSettings = { viewModel.openSettings(true) },
                                     onRefreshCfps = viewModel::syncCfpsNow,
+                                    onRefreshPapers = viewModel::syncDailyPapersNow,
                                     onOpenDetail = { detailCfpId = it },
+                                    onOpenPaperDetail = { detailPaperId = it },
+                                    onTogglePaperBookmark = viewModel::togglePaperBookmarked,
                                     onOpenManualDialog = viewModel::openManualCfpDialog,
                                     onCloseManualDialog = viewModel::closeManualCfpDialog,
                                     onParseText = viewModel::parseCfpInputAsync,
@@ -556,6 +574,24 @@ fun MainScreen(viewModel: XtuAppViewModel) {
                             detailCfpId = null
                             viewModel.deleteManualCfp(item.cfp.id)
                         },
+                        onToast = viewModel::toast
+                    )
+                }
+            }
+
+            SmoothOverlayPage(
+                visible = activePaper != null,
+                isWideScreen = isWideScreen,
+                maxSheetWidth = if (isExpandedScreen) 760.dp else 660.dp,
+                onDismiss = { detailPaperId = null }
+            ) {
+                renderedPaper?.let { paperItem ->
+                    DailyPaperDetailPage(
+                        item = paperItem,
+                        onBack = { detailPaperId = null },
+                        onMarkRead = { viewModel.markPaperRead(paperItem.paper.id) },
+                        onToggleBookmark = { viewModel.togglePaperBookmarked(paperItem.paper.id) },
+                        onSaveNote = { note -> viewModel.updatePaperNote(paperItem.paper.id, note) },
                         onToast = viewModel::toast
                     )
                 }

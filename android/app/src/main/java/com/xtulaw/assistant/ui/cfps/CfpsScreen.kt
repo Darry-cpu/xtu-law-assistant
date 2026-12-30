@@ -7,9 +7,13 @@ import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.horizontalScroll
@@ -59,7 +63,9 @@ import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material.icons.filled.ImageSearch
 import androidx.compose.material.icons.filled.OpenInBrowser
 import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.filled.Star
 import androidx.compose.material.icons.outlined.Settings
+import androidx.compose.material.icons.outlined.StarBorder
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
@@ -89,9 +95,11 @@ import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.xtulaw.assistant.data.local.CfpWithState
+import com.xtulaw.assistant.data.local.DailyPaperWithState
 import com.xtulaw.assistant.data.local.TrackStatus
 import com.xtulaw.assistant.data.remote.ParsedCfpDraft
 import com.xtulaw.assistant.domain.CfpAudienceFilter
@@ -120,6 +128,11 @@ import com.xtulaw.assistant.ui.theme.StatusGreenBgLight
 import com.xtulaw.assistant.ui.theme.StatusRedBgDark
 import com.xtulaw.assistant.ui.theme.StatusRedBgLight
 
+private enum class CfpChannelMode(val label: String) {
+    CFPS("法学征文"),
+    PAPERS("每日论文")
+}
+
 private enum class CfpSegment(val label: String) {
     ALL("全部"),
     MEETING("会议"),
@@ -131,23 +144,33 @@ private enum class CfpSegment(val label: String) {
 @Composable
 fun CfpsScreen(
     cfps: List<CfpWithState>,
+    dailyPapers: List<DailyPaperWithState> = emptyList(),
     isSyncing: Boolean,
     lastRefreshSucceeded: Boolean = true,
+    isSyncingPapers: Boolean = false,
+    lastPapersRefreshSucceeded: Boolean = true,
     isBusy: Boolean,
     manualDialogSeed: String?,
     isWideScreen: Boolean,
     onOpenSettings: () -> Unit,
     onRefreshCfps: () -> Unit,
+    onRefreshPapers: () -> Unit = {},
     onOpenDetail: (String) -> Unit,
+    onOpenPaperDetail: (String) -> Unit = {},
+    onTogglePaperBookmark: (String) -> Unit = {},
     onOpenManualDialog: (String) -> Unit,
     onCloseManualDialog: () -> Unit,
     onParseText: (String, (ParsedCfpDraft) -> Unit, (String) -> Unit) -> Unit,
     onParseScreenshot: (Uri, (ParsedCfpDraft) -> Unit, (String) -> Unit) -> Unit,
     onSaveManualCfp: (ParsedCfpDraft) -> Unit
 ) {
+    var channelMode by remember { mutableStateOf(CfpChannelMode.CFPS) }
     var searchQuery by remember { mutableStateOf("") }
     var segment by remember { mutableStateOf(CfpSegment.ALL) }
     var showExpired by remember { mutableStateOf(false) }
+    var papersBookmarkedOnly by remember { mutableStateOf(false) }
+
+    val bookmarkedPapersCount = remember(dailyPapers) { dailyPapers.count { it.isBookmarked } }
 
     val expandedDiscipline = remember(searchQuery) {
         LawFuzzySearch.expandedDisciplineLabel(searchQuery)
@@ -203,7 +226,7 @@ fun CfpsScreen(
             .fillMaxSize()
             .statusBarsPadding()
     ) {
-        // 顶部 BiliPai 风格：手机端显示设置图标，平板端显示频道标题 + 搜索胶囊 + 录入征文胶囊按钮
+        // 顶部 BiliPai 风格：手机端显示设置图标，平板端显示频道标题 + 搜索胶囊 + 右侧上下文按钮
         val horizontalPad = if (isWideScreen) 20.dp else 16.dp
         Row(
             verticalAlignment = Alignment.CenterVertically,
@@ -214,7 +237,7 @@ fun CfpsScreen(
         ) {
             if (isWideScreen) {
                 Text(
-                    text = "法学征文",
+                    text = if (channelMode == CfpChannelMode.CFPS) "法学征文" else "每日论文",
                     style = MaterialTheme.typography.headlineSmall.copy(fontSize = 21.sp),
                     fontWeight = FontWeight.Bold,
                     color = MaterialTheme.colorScheme.onBackground,
@@ -252,7 +275,11 @@ fun CfpsScreen(
                     Box(modifier = Modifier.weight(1f)) {
                         if (searchQuery.isEmpty()) {
                             Text(
-                                text = "搜征文、期刊或学科（如民商法）…",
+                                text = if (channelMode == CfpChannelMode.CFPS) {
+                                    "搜征文、期刊或学科（如民商法）…"
+                                } else {
+                                    "搜论文篇名、作者、期刊或学科…"
+                                },
                                 style = MaterialTheme.typography.bodyMedium,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 maxLines = 1,
@@ -283,42 +310,74 @@ fun CfpsScreen(
                 }
             }
 
-            // 添加征文按钮：平板端升级为与「集章/全部已读」等高的胶囊按钮，手机端保持醒目圆形
-            if (isWideScreen) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(5.dp),
-                    modifier = Modifier
-                        .height(42.dp)
-                        .clip(CircleShape)
-                        .background(MaterialTheme.colorScheme.primary)
-                        .bounceClickable(pressedScale = 0.92f, haptic = true) { onOpenManualDialog("") }
-                        .padding(horizontal = 14.dp)
-                ) {
-                    Icon(Icons.Default.Add, contentDescription = "录入征文", tint = Color.White, modifier = Modifier.size(17.dp))
-                    Text(
-                        text = "录入征文",
-                        fontSize = 12.5.sp,
-                        fontWeight = FontWeight.SemiBold,
-                        color = Color.White,
-                        maxLines = 1
-                    )
+            // 右侧上下文动作键：法学征文 -> 录入征文；每日论文 -> 星标收藏筛选
+            if (channelMode == CfpChannelMode.CFPS) {
+                if (isWideScreen) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(5.dp),
+                        modifier = Modifier
+                            .height(42.dp)
+                            .clip(CircleShape)
+                            .background(MaterialTheme.colorScheme.primary)
+                            .bounceClickable(pressedScale = 0.92f, haptic = true) { onOpenManualDialog("") }
+                            .padding(horizontal = 14.dp)
+                    ) {
+                        Icon(Icons.Default.Add, contentDescription = "录入征文", tint = Color.White, modifier = Modifier.size(17.dp))
+                        Text(
+                            text = "录入征文",
+                            fontSize = 12.5.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            color = Color.White,
+                            maxLines = 1
+                        )
+                    }
+                } else {
+                    Box(
+                        contentAlignment = Alignment.Center,
+                        modifier = Modifier
+                            .size(40.dp)
+                            .clip(CircleShape)
+                            .background(MaterialTheme.colorScheme.primary)
+                            .bounceClickable(pressedScale = 0.88f, haptic = true) { onOpenManualDialog("") }
+                    ) {
+                        Icon(Icons.Default.Add, contentDescription = "添加征文", tint = Color.White, modifier = Modifier.size(21.dp))
+                    }
                 }
             } else {
-                Box(
-                    contentAlignment = Alignment.Center,
+                LiquidGlassSurface(
+                    shape = CircleShape,
+                    shadowElevation = 4.dp,
                     modifier = Modifier
-                        .size(40.dp)
-                        .clip(CircleShape)
-                        .background(MaterialTheme.colorScheme.primary)
-                        .bounceClickable(pressedScale = 0.88f, haptic = true) { onOpenManualDialog("") }
+                        .height(42.dp)
+                        .bounceClickable(pressedScale = 0.92f, haptic = true) {
+                            papersBookmarkedOnly = !papersBookmarkedOnly
+                        }
                 ) {
-                    Icon(Icons.Default.Add, contentDescription = "添加征文", tint = Color.White, modifier = Modifier.size(21.dp))
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(4.dp),
+                        modifier = Modifier.padding(horizontal = 11.dp, vertical = 8.dp)
+                    ) {
+                        Icon(
+                            imageVector = if (papersBookmarkedOnly || bookmarkedPapersCount > 0) Icons.Filled.Star else Icons.Outlined.StarBorder,
+                            contentDescription = "已收藏论文",
+                            tint = if (papersBookmarkedOnly || bookmarkedPapersCount > 0) SoftAmber else MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.size(15.dp)
+                        )
+                        Text(
+                            text = if (bookmarkedPapersCount > 0) "收藏 $bookmarkedPapersCount" else "已收藏",
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            color = if (papersBookmarkedOnly) SoftAmber else MaterialTheme.colorScheme.onSurface,
+                            maxLines = 1
+                        )
+                    }
                 }
             }
         }
 
-        // 分段胶囊（全部 · 会议 · 期刊 · 比赛 · 我的）：平板左对齐 + 右侧统计提示
+        // 顶部左右液态滑块分段切换（参照「院务」频道）：法学征文 | 每日论文
         if (isWideScreen) {
             Row(
                 verticalAlignment = Alignment.CenterVertically,
@@ -327,18 +386,24 @@ fun CfpsScreen(
                     .fillMaxWidth()
                     .padding(horizontal = horizontalPad, vertical = 4.dp)
             ) {
-                Box(modifier = Modifier.horizontalScroll(rememberScrollState())) {
-                    LiquidSegmentedTabs(
-                        items = CfpSegment.entries,
-                        selected = segment,
-                        labelOf = { it.label },
-                        onSelect = { segment = it },
-                        tabMinWidth = 60.dp
-                    )
-                }
-                Spacer(Modifier.width(12.dp))
+                LiquidSegmentedTabs(
+                    items = CfpChannelMode.entries,
+                    selected = channelMode,
+                    labelOf = { mode ->
+                        when (mode) {
+                            CfpChannelMode.CFPS -> "法学征文 · ${activeList.size}"
+                            CfpChannelMode.PAPERS -> "每日论文 · ${dailyPapers.size}"
+                        }
+                    },
+                    onSelect = { channelMode = it },
+                    tabMinWidth = 122.dp
+                )
                 Text(
-                    text = "征稿中 ${activeList.size} 项",
+                    text = if (channelMode == CfpChannelMode.CFPS) {
+                        "征稿中 ${activeList.size} 项"
+                    } else {
+                        "74本核心刊 · 近三年每日10篇"
+                    },
                     style = MaterialTheme.typography.labelMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     maxLines = 1
@@ -349,44 +414,100 @@ fun CfpsScreen(
                 contentAlignment = Alignment.Center,
                 modifier = Modifier
                     .fillMaxWidth()
-                    .horizontalScroll(rememberScrollState())
                     .padding(horizontal = 16.dp, vertical = 4.dp)
             ) {
                 LiquidSegmentedTabs(
-                    items = CfpSegment.entries,
-                    selected = segment,
-                    labelOf = { it.label },
-                    onSelect = { segment = it },
-                    tabMinWidth = 60.dp
+                    items = CfpChannelMode.entries,
+                    selected = channelMode,
+                    labelOf = { mode ->
+                        when (mode) {
+                            CfpChannelMode.CFPS -> "法学征文"
+                            CfpChannelMode.PAPERS -> if (dailyPapers.isNotEmpty()) "每日论文 · ${dailyPapers.size}" else "每日论文"
+                        }
+                    },
+                    onSelect = { channelMode = it },
+                    tabMinWidth = 122.dp
                 )
             }
         }
 
-        if (expandedDiscipline != null && searchQuery.isNotBlank()) {
-            Box(
-                contentAlignment = Alignment.Center,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 16.dp, vertical = 4.dp)
-            ) {
-                SoftPillBadge(
-                    text = "已按「$expandedDiscipline」广义学科语义扩展检索 · 命中 ${activeList.size + expiredList.size} 条",
-                    containerColor = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.75f),
-                    contentColor = MaterialTheme.colorScheme.onPrimaryContainer
-                )
-            }
-        }
-
-        BiliPaiPullToRefreshBox(
-            isRefreshing = isSyncing,
-            lastRefreshSucceeded = lastRefreshSucceeded,
-            onRefresh = onRefreshCfps,
-            pullingText = "下拉检索征文",
-            releaseText = "松手立即检索",
-            refreshingText = "正在检索最新征文…",
-            completedText = "已更新最新征文",
+        // 左右分段内容区（物理弹簧横滑切换：法学征文 | 每日论文）
+        AnimatedContent(
+            targetState = channelMode,
+            transitionSpec = {
+                val forward = targetState.ordinal > initialState.ordinal
+                val slideSpring = spring<IntOffset>(dampingRatio = 0.86f, stiffness = 380f)
+                val enter = slideInHorizontally(
+                    animationSpec = slideSpring,
+                    initialOffsetX = { if (forward) (it * 0.25f).toInt() else -(it * 0.25f).toInt() }
+                ) + fadeIn(tween(200, easing = FastOutSlowInEasing))
+                val exit = slideOutHorizontally(
+                    animationSpec = slideSpring,
+                    targetOffsetX = { if (forward) -(it * 0.15f).toInt() else (it * 0.15f).toInt() }
+                ) + fadeOut(tween(150))
+                enter togetherWith exit
+            },
+            label = "cfpPaperChannelTransition",
             modifier = Modifier.weight(1f)
-        ) {
+        ) { activeMode ->
+            if (activeMode == CfpChannelMode.PAPERS) {
+                DailyPapersListPane(
+                    papers = dailyPapers,
+                    searchQuery = searchQuery,
+                    bookmarkedOnly = papersBookmarkedOnly,
+                    isSyncing = isSyncingPapers,
+                    lastRefreshSucceeded = lastPapersRefreshSucceeded,
+                    isWideScreen = isWideScreen,
+                    onSelectBookmarkedOnly = { papersBookmarkedOnly = it },
+                    onRefresh = onRefreshPapers,
+                    onOpenDetail = onOpenPaperDetail,
+                    onToggleBookmark = onTogglePaperBookmark,
+                    modifier = Modifier.fillMaxSize()
+                )
+            } else {
+                Column(modifier = Modifier.fillMaxSize()) {
+                    // 征文子分类胶囊（全部 · 会议 · 期刊 · 比赛 · 我的）
+                    Box(
+                        contentAlignment = if (isWideScreen) Alignment.CenterStart else Alignment.Center,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .horizontalScroll(rememberScrollState())
+                            .padding(horizontal = horizontalPad, vertical = 4.dp)
+                    ) {
+                        LiquidSegmentedTabs(
+                            items = CfpSegment.entries,
+                            selected = segment,
+                            labelOf = { it.label },
+                            onSelect = { segment = it },
+                            tabMinWidth = 60.dp
+                        )
+                    }
+
+                    if (expandedDiscipline != null && searchQuery.isNotBlank()) {
+                        Box(
+                            contentAlignment = Alignment.Center,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 16.dp, vertical = 4.dp)
+                        ) {
+                            SoftPillBadge(
+                                text = "已按「$expandedDiscipline」广义学科语义扩展检索 · 命中 ${activeList.size + expiredList.size} 条",
+                                containerColor = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.75f),
+                                contentColor = MaterialTheme.colorScheme.onPrimaryContainer
+                            )
+                        }
+                    }
+
+                    BiliPaiPullToRefreshBox(
+                        isRefreshing = isSyncing,
+                        lastRefreshSucceeded = lastRefreshSucceeded,
+                        onRefresh = onRefreshCfps,
+                        pullingText = "下拉检索征文",
+                        releaseText = "松手立即检索",
+                        refreshingText = "正在检索最新征文…",
+                        completedText = "已更新最新征文",
+                        modifier = Modifier.weight(1f)
+                    ) {
             AnimatedContent(
                 targetState = Triple(segment, searchQuery, activeList.isEmpty() && expiredList.isEmpty()),
                 transitionSpec = { fadeIn(tween(200)) togetherWith fadeOut(tween(150)) },
@@ -476,6 +597,9 @@ fun CfpsScreen(
                             }
                         }
                     }
+                }
+            }
+        }
                 }
             }
         }

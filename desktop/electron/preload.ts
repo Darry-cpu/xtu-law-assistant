@@ -16,6 +16,7 @@ export interface XtuDesktopApi {
   getState: () => Promise<AppStateBundle>;
   syncLectures: (preferDirectWebsite: boolean) => Promise<{ ok: boolean; message: string }>;
   syncCfps: () => Promise<{ ok: boolean; message: string; needYuanbaoKey?: boolean }>;
+  syncPapers: () => Promise<{ ok: boolean; message: string }>;
   toggleLectureInterested: (lectureId: string) => Promise<AppStateBundle>;
   parseLecturePoster: (lectureId: string) => Promise<{ extract: PosterAiExtract; state: AppStateBundle }>;
   addLectureToCalendar: (lectureId: string) => Promise<{ ok: boolean; state: AppStateBundle }>;
@@ -33,6 +34,9 @@ export interface XtuDesktopApi {
   markRuleRead: (ruleId: string) => Promise<AppStateBundle>;
   toggleRuleBookmark: (ruleId: string) => Promise<AppStateBundle>;
   toggleRulePin: (ruleId: string) => Promise<{ pinned: boolean; state: AppStateBundle }>;
+  markPaperRead: (paperId: string) => Promise<AppStateBundle>;
+  togglePaperBookmark: (paperId: string) => Promise<AppStateBundle>;
+  updatePaperNote: (paperId: string, note: string) => Promise<AppStateBundle>;
   pickAndPrepareCheckinPhoto: (yearCode: string, eventDate: string) => Promise<ProcessedPhotoResult | null>;
   prepareCheckinPhotoFromDataUrl: (
     dataUrl: string,
@@ -103,6 +107,7 @@ const api: XtuDesktopApi = {
   getState: () => ipcRenderer.invoke('app:getState'),
   syncLectures: (preferDirect) => ipcRenderer.invoke('sync:lectures', preferDirect),
   syncCfps: () => ipcRenderer.invoke('sync:cfps'),
+  syncPapers: () => ipcRenderer.invoke('sync:papers'),
   toggleLectureInterested: (id) => ipcRenderer.invoke('lecture:toggleInterested', id),
   parseLecturePoster: (id) => ipcRenderer.invoke('lecture:parsePoster', id),
   addLectureToCalendar: (id) => ipcRenderer.invoke('lecture:addCalendar', id),
@@ -120,6 +125,9 @@ const api: XtuDesktopApi = {
   markRuleRead: (id) => ipcRenderer.invoke('rule:markRead', id),
   toggleRuleBookmark: (id) => ipcRenderer.invoke('rule:toggleBookmark', id),
   toggleRulePin: (id) => ipcRenderer.invoke('rule:togglePin', id),
+  markPaperRead: (id) => ipcRenderer.invoke('paper:markRead', id),
+  togglePaperBookmark: (id) => ipcRenderer.invoke('paper:toggleBookmark', id),
+  updatePaperNote: (id, note) => ipcRenderer.invoke('paper:updateNote', id, note),
   pickAndPrepareCheckinPhoto: (yearCode, eventDate) =>
     ipcRenderer.invoke('checkin:pickPhoto', yearCode, eventDate),
   prepareCheckinPhotoFromDataUrl: (dataUrl, yearCode, eventDate) =>

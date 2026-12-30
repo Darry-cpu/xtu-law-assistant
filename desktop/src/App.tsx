@@ -31,6 +31,7 @@ export const App: React.FC = () => {
     cfps: [],
     notices: [],
     rules: [],
+    dailyPapers: [],
     goals: [],
     checkins: [],
     settings: DEFAULT_SETTINGS,
@@ -45,6 +46,8 @@ export const App: React.FC = () => {
   const [lastLectureRefreshOk, setLastLectureRefreshOk] = useState(false);
   const [isSyncingCfps, setIsSyncingCfps] = useState(false);
   const [lastCfpRefreshOk, setLastCfpRefreshOk] = useState(false);
+  const [isSyncingPapers, setIsSyncingPapers] = useState(false);
+  const [lastPapersRefreshOk, setLastPapersRefreshOk] = useState(false);
   const [isBusy, setIsBusy] = useState(false);
 
   const [manualCfpSeed, setManualCfpSeed] = useState<string | null>(null);
@@ -525,8 +528,11 @@ export const App: React.FC = () => {
             ) : (
               <CfpsPage
                 cfps={bundle.cfps}
+                dailyPapers={bundle.dailyPapers}
                 isSyncing={isSyncingCfps}
                 lastRefreshSucceeded={lastCfpRefreshOk}
+                isSyncingPapers={isSyncingPapers}
+                lastPapersRefreshSucceeded={lastPapersRefreshOk}
                 isBusy={isBusy}
                 manualModalSeed={manualCfpSeed}
                 onOpenSettings={() => {
@@ -534,6 +540,20 @@ export const App: React.FC = () => {
                   setSettingsOpen(true);
                 }}
                 onRefreshCfps={handleRefreshCfps}
+                onRefreshPapers={async () => {
+                  if (isSyncingPapers) return;
+                  setIsSyncingPapers(true);
+                  try {
+                    const res = await window.xtuDesktop.syncPapers();
+                    setLastPapersRefreshOk(res.ok);
+                    showToast(res.message, res.ok ? 'success' : 'info');
+                  } catch (e) {
+                    setLastPapersRefreshOk(false);
+                    showToast(`论文同步失败：${e instanceof Error ? e.message : String(e)}`, 'error');
+                  } finally {
+                    setIsSyncingPapers(false);
+                  }
+                }}
                 onOpenManualModal={(seed) => setManualCfpSeed(seed)}
                 onCloseManualModal={() => setManualCfpSeed(null)}
                 onUpdateTrack={async (id, status: TrackStatus, note: string) => {
@@ -551,6 +571,19 @@ export const App: React.FC = () => {
                   const next = await window.xtuDesktop.deleteManualCfp(id);
                   setBundle(next);
                   showToast('已删除手工收录的征文', 'info');
+                }}
+                onMarkPaperRead={async (id) => {
+                  const next = await window.xtuDesktop.markPaperRead(id);
+                  setBundle(next);
+                }}
+                onTogglePaperBookmark={async (id) => {
+                  const next = await window.xtuDesktop.togglePaperBookmark(id);
+                  setBundle(next);
+                }}
+                onUpdatePaperNote={async (id, note) => {
+                  const next = await window.xtuDesktop.updatePaperNote(id, note);
+                  setBundle(next);
+                  showToast('阅读批注已保存', 'success');
                 }}
                 onToast={showToast}
               />

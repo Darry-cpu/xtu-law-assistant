@@ -565,5 +565,14 @@ class ParsersAndArchiveTest {
 
         assertEquals(5, com.xtulaw.assistant.data.local.AppDatabase.MIGRATION_5_6.startVersion)
         assertEquals(6, com.xtulaw.assistant.data.local.AppDatabase.MIGRATION_5_6.endVersion)
+
+        assertEquals(
+            "黄明儒：《中国犯罪参与体系单一制的规范属性论证成》，载《中国法学》2026年第5期",
+            com.xtulaw.assistant.ui.cfps.formatPaperCitation(first)
+        )
+        assertEquals(
+            "张三、李四：《行政协议司法审查标准的类型化重构》，载《行政法学研究》2025年第3期",
+            com.xtulaw.assistant.ui.cfps.formatPaperCitation(second)
+        )
     }
 }
