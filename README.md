@@ -33,42 +33,89 @@
 
 ---
 
-## ✨ 界面预览（Android 手机 / 平板 · Windows 桌面端）
+## ✨ 界面预览（v2.0 全端实机截图：Windows · 平板横竖屏 · 手机）
 
+### 💻 Windows 桌面端 `v2.0`
 <div align="center">
 <table>
   <tr>
-    <td align="center" width="33%">
-      <img src="docs/screenshots/win-lectures-light.png" width="300" alt="Windows浅色模式-讲座雷达" /><br/>
-      <sub><b>Windows · 讲座雷达（浅色）</b><br/>BiliPai 悬浮玻璃侧栏 + 学科语义模糊检索</sub>
+    <td align="center" width="50%">
+      <img src="docs/screenshots/win-lectures-light.png" width="440" alt="Windows浅色模式-讲座雷达" /><br/>
+      <sub><b>Windows · 讲座雷达（浅色）</b><br/>三栏液态玻璃侧边栏 + 顶栏「0/8 集章」入口 + 学科语义模糊检索</sub>
     </td>
-    <td align="center" width="33%">
-      <img src="docs/screenshots/win-cfps-dark.png" width="300" alt="Windows深色模式-法学征文" /><br/>
-      <sub><b>Windows · 法学征文雷达（深色）</b><br/>免 Key 云端同步 + Ctrl+V 截图离线 OCR</sub>
+    <td align="center" width="50%">
+      <img src="docs/screenshots/win-affairs-light.png" width="440" alt="Windows浅色模式-院务频道" /><br/>
+      <sub><b>Windows · 全新「院务」频道（浅色）</b><br/>通知公告 / 规章制度左右切换 + 置顶收藏 + 附件一键下载</sub>
     </td>
-    <td align="center" width="33%">
-      <img src="docs/screenshots/win-checkin-light.png" width="300" alt="Windows浅色模式-学年打卡墙" /><br/>
-      <sub><b>Windows · 学年 8 次印章墙</b><br/>EXIF/aHash 防伪核验 + 与安卓互通 ZIP 包</sub>
+  </tr>
+  <tr>
+    <td align="center" width="50%">
+      <img src="docs/screenshots/win-cfps-dark.png" width="440" alt="Windows深色模式-法学征文" /><br/>
+      <sub><b>Windows · 精准法学征文（深色）</b><br/>受众徽章 + 12 学科纠偏与手动修改 + Ctrl+V 截图离线 OCR</sub>
+    </td>
+    <td align="center" width="50%">
+      <img src="docs/screenshots/win-checkin-light.png" width="440" alt="Windows浅色模式-学年打卡墙" /><br/>
+      <sub><b>Windows · 学年 8 次听讲印章墙</b><br/>EXIF/aHash 防伪核验 + 与安卓互通 ZIP 证明包</sub>
+    </td>
+  </tr>
+</table>
+</div>
+
+### 📲 Android 平板端 `v2.0`（横屏 3 列 · 竖屏 2 列 · iPadOS 级居中玻璃浮窗）
+<div align="center">
+<table>
+  <tr>
+    <td align="center" width="50%">
+      <img src="docs/screenshots/tablet-landscape-lectures-dark.png" width="440" alt="平板横屏-3列讲座画廊" /><br/>
+      <sub><b>平板横屏 · 3 列讲座画廊（深色）</b><br/>品牌悬浮玻璃侧边栏 + 频道快捷动作键 + 等高杂志卡片</sub>
+    </td>
+    <td align="center" width="50%">
+      <img src="docs/screenshots/tablet-landscape-cfps-dark.png" width="440" alt="平板横屏-3列法学征文" /><br/>
+      <sub><b>平板横屏 · 3 列法学征文看板（深色）</b><br/>精准受众与学科分类 + 顶部等高「录入征文」胶囊</sub>
     </td>
   </tr>
 </table>
 <table>
   <tr>
     <td align="center" width="25%">
+      <img src="docs/screenshots/tablet-lectures-dark.png" width="210" alt="平板竖屏-2列讲座" /><br/>
+      <sub><b>平板竖屏 · 2 列讲座</b><br/>双列对齐海报与灰阶滤镜</sub>
+    </td>
+    <td align="center" width="25%">
+      <img src="docs/screenshots/tablet-affairs-dark.png" width="210" alt="平板竖屏-2列院务" /><br/>
+      <sub><b>平板竖屏 · 2 列院务</b><br/>公告与规章网格左对齐</sub>
+    </td>
+    <td align="center" width="25%">
+      <img src="docs/screenshots/tablet-cfps-dark.png" width="210" alt="平板竖屏-2列等高征文" /><br/>
+      <sub><b>平板竖屏 · 2 列等高征文</b><br/>精准学科归类 · 基线严密</sub>
+    </td>
+    <td align="center" width="25%">
+      <img src="docs/screenshots/tablet-detail-sheet-dark.png" width="210" alt="平板-居中悬浮液态玻璃详情浮窗" /><br/>
+      <sub><b>平板 · 居中玻璃详情浮窗</b><br/>28dp 圆角高光 · 最佳阅读宽</sub>
+    </td>
+  </tr>
+</table>
+</div>
+
+### 📱 Android 手机端 `v2.0`
+<div align="center">
+<table>
+  <tr>
+    <td align="center" width="25%">
       <img src="docs/screenshots/phone-lectures-light.png" width="210" alt="手机浅色模式-讲座雷达" /><br/>
-      <sub><b>手机 · 讲座雷达（浅色）</b><br/>过期灰阶滤镜 + 微信征文灵动弹窗</sub>
+      <sub><b>手机 · 讲座与集章入口</b><br/>三栏液态胶囊底栏 + 下拉同步</sub>
     </td>
     <td align="center" width="25%">
-      <img src="docs/screenshots/phone-settings-widgets.png" width="210" alt="手机浅色模式-设置与小部件" /><br/>
-      <sub><b>手机 · 设置与小部件中心</b><br/>一键固定 1×4 / 2×2 / 2×4 小部件</sub>
+      <img src="docs/screenshots/phone-cfps-light.png" width="210" alt="手机浅色模式-法学征文" /><br/>
+      <sub><b>手机 · 精准法学征文</b><br/>受众徽章 + 12 学科清晰换行</sub>
     </td>
     <td align="center" width="25%">
-      <img src="docs/screenshots/tablet-lectures-dark.png" width="210" alt="平板深色模式-讲座雷达" /><br/>
-      <sub><b>平板 · 讲座瀑布流（深色）</b><br/>悬浮玻璃侧边栏 + 无字纯净模式</sub>
+      <img src="docs/screenshots/phone-cfp-detail-light.png" width="210" alt="手机浅色模式-征文详情与改学科" /><br/>
+      <sub><b>手机 · 详情页「改学科」</b><br/>行政法准确归类 + 一键修改</sub>
     </td>
     <td align="center" width="25%">
-      <img src="docs/screenshots/tablet-checkin-dark.png" width="210" alt="平板深色模式-学年集章墙" /><br/>
-      <sub><b>平板 · 学年 8 次集章墙</b><br/>进度环 + 期末一键导出材料包</sub>
+      <img src="docs/screenshots/phone-discipline-edit-light.png" width="210" alt="手机浅色模式-12学科选择面板" /><br/>
+      <sub><b>手机 · 12 学科自定义面板</b><br/>多选/自定义 · 同步永不覆盖</sub>
     </td>
   </tr>
 </table>
@@ -84,13 +131,18 @@
 - **动态状态与过期灰阶滤镜**：按本机时间实时区分 `正在开讲` / `即将开始` / `时间见海报` / `已结束`；已过期讲座自动叠加低饱和度高级灰滤镜，一眼区分新旧，同时保留「补打卡」入口。
 - **免权限写入系统日历**：一键拉起手机原生系统日历新建日程，系统级闹钟提醒绝不畏惧国产 ROM 杀后台。
 
-### 2. 🔍 13 大法学学科模糊与语义检索
+### 2. 🏛️ 院务通知公告与规章制度全量库（v2.0 新增）
+- **双栏目统一收录**：自动同步湘潭大学法学学部「通知公告」（高频增量）与「规章制度」（全量离线可查），内置置顶旧文防误判机制。
+- **左右分段与个性化管理**：左右液态滑块一键切换「通知公告 | 规章制度」，支持分类筛选（未读 / 招生 / 公示 / 学术征稿 / 奖助 / 本硕博 / 学位培养）、用户自定义置顶、星标收藏与一键全部标为已读。
+- **清晰阅读与附件直下**：自动清洗官网富文本脏样式，深浅色模式同样舒适易读，底部固定托盘列出全部 `.pdf / .doc / .docx / .xls / .xlsx` 与博达下载附件，一键调用系统打开或下载。
+
+### 3. 🔍 13 大法学学科模糊与语义检索
 - 内置中国法学学科知识图谱（`LawFuzzySearch`），支持 **上下位概念自动扩展**：
   - 例如在顶部搜索框输入 **`民商法`**，会自动匹配包含 *民法典、破产法、公司、合同、侵权、担保、商事仲裁、数据财产权、营商环境* 等广义民商事讲座与征文。
   - 完整覆盖：民商法、民法、商法、刑法、诉讼法、宪法行政法、经济法、知识产权、数字法、国际法、法理法史、环境资源法、劳动法。
 - 支持 **中英文简称互通**（`AI` / `知产` / `IP` / `民诉` / `刑诉` / `涉外`）、**跳字子序列模糊匹配**（如搜 `破产路径` 命中《破产法修法的逻辑与路径》）及 **1 字错别字容错**（如搜 `数据发` 命中《数据法》）。
 
-### 3. 📸 学年 8 次听讲集章打卡与材料包导出
+### 4. 📸 学年 8 次听讲集章打卡与材料包导出（并入「讲座」右上角）
 - **自动学年归属规则**：严格遵循湘大法学学部周期（当年 `9 月 1 日` 至次年 `6 月 30 日`）；7–8 月暑假默认停留在刚结束的学年，方便整理和导出期末听讲证明。
 - **L1 离线照片校验（永不阻塞提交）**：
   - 压缩前先无损读取原始 EXIF 拍摄时间与方向（兜底 `MediaStore.DATE_TAKEN`），自动旋转校正并压为 `1600px WebP` 存至应用私有目录，极省空间。
@@ -101,22 +153,24 @@
   - `photos/01_讲座名.jpg`（自动转通用 JPG 兼容教务系统与 WPS/Word）
   - `backup.json`（换机/重装后在设置页一键导入完整恢复全部记录与照片）
 
-### 4. 📝 全网法学征文追踪 & 微信三通道秒录
-- **腾讯云元宝搜索直连**：严格对齐腾讯云官方 `SearchPro`（与 `/Mcp` Streamable HTTP）协议，在征文页点刷新即可用官方免费额度（2000 次/月）实时检索最新法学会年会、核心期刊选题指南与研究生征文大赛。
+### 5. 📝 精准法学征文追踪、12 学科纠偏与微信三通道秒录
+- **四重精准过滤 + 跨源语义去重**：仅保留面向 **中国大陆及港澳**、适合 **在读硕博研究生 / 在校学生 / 不限对象** 的纯法学公开征文，自动剔除仅限本校、仅限实务界与泛人文社科噪声，并合并重复转载。
+- **12 学科精准归类 + 支持用户随时修改**：三端统一 12 学科加权分类与 AI 幻觉纠偏器（彻底解决误判「民商法」问题）；详情页提供「改学科」入口，支持多选最多 3 个标准学科或填写自定义细分学科，修改保存在独立用户状态表，云端同步刷新永不覆盖。
+- **腾讯云元宝搜索直连**：严格对齐腾讯云官方 `SearchPro`（与 `/Mcp` Streamable HTTP）协议，支持云端定时免 Key 同步，也可按需填入个人免费额度（2000 次/月）在端侧实时检索。
 - **微信征文三通道录入**：
   1. **剪贴板自动识别**：在微信复制征文文字/链接切回 App，顶部自动滑出灵动玻璃条（30 秒后自动带平滑动画退场），一键自动抽取标题、截稿日期、投稿邮箱与学科标签；
   2. **系统分享直通**：在微信/浏览器/相册点「分享 → 解析法学征文入库」直接核对入库；
   3. **长图截图 AI 识图**：遇公众号长图或网页防盗链验证时，直接选截图调用视觉模型自动填表。
 - **全流程追踪与阶梯提醒**：支持 `已关注 → 拟写中 → 已投稿 → 已录用` 一键切换，截稿前 7/3/1 天离线本地通知 + 系统日历全天事件，已截止征文自动施加灰阶弱化滤镜。
 
-### 5. 🧩 三款自适应桌面小部件（速览 + 防杀后台）
+### 6. 🧩 三款自适应桌面小部件（速览 + 防杀后台）
 - **`1×4` 极简横条**：单行展示最新讲座或临近征文、`X/8` 打卡徽章、一键拍照与手动刷新。
 - **`2×2` 打卡方卡**：学年 `X/8` 打卡进度条 + 最近讲座/征文倒计时聚焦卡片。
 - **`2×4` 全景看板**：双栏同屏掌握 **左栏近期讲座 + 右栏征文倒计时 + 底部学年进度条**。
 - **防杀后台保活联动**：三款小部件按系统 30 分钟周期唤醒并续活 `ReminderWorker` 提醒队列，大幅降低 ColorOS / 澎湃 OS 杀后台概率；在 App **「设置 → 桌面小组件」** 内支持一键固定到桌面。
 
-### 6. 🎨 极简液态玻璃美学、流畅动效与自动更新
-- 借鉴 [BiliPai](https://github.com/jay3-yy/BiliPai) 极简液态玻璃视觉体系，手机悬浮玻璃胶囊底栏 + 平板自适应玻璃侧边栏，支持「导航栏仅显示图标」无字纯净模式。
+### 7. 🎨 极简液态玻璃美学、平板端重塑与安全加固
+- 借鉴 [BiliPai](https://github.com/jay3-yy/BiliPai) 极简液态玻璃视觉体系，手机悬浮三栏玻璃胶囊底栏 + 平板端品牌悬浮玻璃侧边栏（竖屏 2 列 / 横屏 3 列等高杂志网格 + iPadOS 风格 28dp 圆角居中悬浮详情浮窗），支持「导航栏仅显示图标」无字纯净模式。
 - 物理弹簧点击回弹、分段胶囊真实物理滑块、二级详情页视差微缩推入、灵动岛风格顶部悬浮胶囊提示，以及 4 页动画式新手引导（随时可在设置重看）。
 - **应用内强提醒更新弹窗（支持跳过 & 一键自动下载安装）**：启动时自动对比 GitHub Releases 最新版本，发现新版弹出液态玻璃更新卡（可选择「暂不更新（跳过）」或「忽略此版本」）；点击「立即自动下载更新」后在弹窗内直接显示实时进度条下载（内置国内镜像加速与 APK 魔数校验），下载完成自动拉起系统安装器。
 
@@ -131,22 +185,22 @@ flowchart LR
     subgraph Cloud["云端免费自动化（可选 GitHub Actions）"]
         A["湘大法学官网<br/>law.xtu.edu.cn"] -->|每2小时抓取| C["Node/TS 同步管道<br/>src/xtu-cli.ts"]
         B["腾讯云元宝搜索<br/>SearchPro API"] -->|早8/晚8检索| C
-        C --> D["静态 JSON<br/>data/lectures.json & cfps.json"]
+        C --> D["静态 JSON<br/>lectures / notices / rules / cfps"]
     end
 
-    subgraph App["原生 Android App（Kotlin + Compose + Room）"]
-        D -.->|多级 CDN 镜像 / 离线预置| E["XtuLawRepository"]
+    subgraph App["跨平台客户端（Android Compose + Windows Electron）"]
+        D -.->|多级 CDN 镜像 / 离线预置| E["Repository / DesktopStore"]
         A -->|直连兜底刷新| E
-        B -->|手机直连实时搜| E
-        E --> F["Room 6表解耦存储<br/>远端缓存表 ⊥ 用户状态表"]
-        F --> G["主界面 3 大频道<br/>讲座 / 征文 / 打卡"]
+        B -->|端侧直连实时搜| E
+        E --> F["10表解耦存储（Room v5 无损迁移）<br/>远端缓存表 ⊥ 用户状态表"]
+        F --> G["主界面 3 大频道<br/>讲座（含集章打卡）/ 院务 / 征文"]
         F --> H["1×4 / 2×2 / 2×4<br/>桌面小部件 & 后台提醒"]
-        I["Android Keystore<br/>AES-GCM 加密存储"] --> E
+        I["Keystore AES-GCM / Win DPAPI<br/>本地加密存储 + 备份排除"] --> E
     end
 ```
 
-- **数据表严格解耦**：远端缓存表（`cached_lectures` / `cached_cfps`）与用户交互状态表（`lecture_user_state` / `cfp_user_state`）物理分离，同步刷新绝不覆盖你的收藏、投稿进度、备忘与打卡记录。
-- **隐私与安全**：所有 API 密钥均通过 `DataStore + Android Keystore (AES-256-GCM)` 仅保存在用户本机，不经过任何第三方中转服务器；APK 与仓库中零硬编码密钥。
+- **数据表严格解耦**：远端缓存表（`cached_lectures` / `cached_notices` / `cached_rules` / `cached_cfps`）与用户交互状态表（`lecture_user_state` / `notice_user_state` / `rule_user_state` / `cfp_user_state`）物理分离，Room 数据库提供显式无损迁移至 **v5**，同步刷新与覆盖升级绝不覆盖你的收藏、自定义置顶、自定义学科、投稿进度、备忘与打卡记录。
+- **隐私与安全**：Android API 密钥经 `DataStore + Android Keystore (AES-256-GCM)` 加密并配置系统云备份排除规则；Windows 桌面端经 `DPAPI` 加密并启用 Electron `sandbox: true`、严格 CSP 及防路径穿越/ZIP 炸弹/CSV 公式注入防护。
 
 ---
 
@@ -221,20 +275,20 @@ xtu-law-assistant/
 ├── desktop/                          # Windows 桌面端（Electron + React + TypeScript + WinRT OCR）
 │   ├── electron/                     # 主进程、DPAPI加密存储、WinRT离线OCR、镜像更新、托盘与快捷方式
 │   ├── shared/                       # 13学科模糊检索、学年规则、状态引擎与安卓互通口令编解码
-│   ├── src/                          # BiliPai 液态玻璃 React 界面（讲座 / 征文 / 打卡 / 设置 / 引导）
+│   ├── src/                          # BiliPai 液态玻璃 React 界面（讲座 / 院务 / 征文 / 打卡 / 设置 / 引导）
 │   └── tests/                        # Node 单元测试
 │   └── app/src/main/
-│       ├── assets/data/              # 预置离线快照（冷启动秒开）
+│       ├── assets/data/              # 预置离线快照（讲座 / 通知 / 规章 / 征文，冷启动秒开）
 │       ├── java/com/xtulaw/assistant/
-│       │   ├── data/                 # Room 6表、Keystore加密存储、网络抓取、元宝搜索、ZIP归档
-│       │   ├── domain/               # 学年规则、讲座实时状态、EXIF+aHash校验、13学科模糊检索
+│       │   ├── data/                 # Room 10表（v5无损迁移）、Keystore加密、网络抓取、元宝搜索、ZIP归档
+│       │   ├── domain/               # 学年规则、状态引擎、EXIF+aHash校验、12学科分类器、13学科模糊检索
 │       │   ├── share/                # 系统分享直通 ShareReceiverActivity
-│       │   ├── ui/                   # 讲座 / 征文 / 打卡 / 设置 / 4页新手引导 / 液态玻璃组件
+│       │   ├── ui/                   # 讲座 / 院务 / 征文 / 打卡 / 设置 / 4页引导 / 平板悬浮浮窗与玻璃组件
 │       │   ├── widget/               # 1×4 / 2×2 / 2×4 桌面小部件引擎与 Provider
 │       │   └── worker/               # WorkManager 后台同步与本地截稿/开讲提醒
-│       └── res/                      # 浅色/深色主题资源、小部件 XML 布局与自绘三拱门图标
-├── config/                           # 湘大法学官网与法学征文检索词矩阵配置
-├── data/                             # 增量同步生成的 lectures.json / cfps.json / ocr-cache.json
+│       └── res/                      # 浅色/深色主题、备份排除规则、小部件 XML 布局与自绘三拱门图标
+├── config/                           # 湘大法学官网、院务栏目与法学征文检索词矩阵配置
+├── data/                             # 增量同步生成的 lectures / notices / rules / cfps / latest-release.json
 ├── docs/                             # 设计规范 SPEC.md 与真机展示截图
 ├── src/                              # Node/TS 抓取适配器、视觉解析与元宝搜索管道
 ├── tests/                            # Node/TS 单元测试
