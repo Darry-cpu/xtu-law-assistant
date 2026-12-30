@@ -779,8 +779,10 @@ export async function syncDailyCorePapers(options: DailyPapersSyncOptions = {}):
 
     allCandidates.push(...fetchedForJournal);
 
-    // 提前检测是否已凑够充足的高多样性候选（>= dailyCount * 2）以节约额度
-    if (allCandidates.length >= dailyCount * 3) {
+    // 提前检测是否已凑够充足的高多样性候选（至少覆盖 6 本有结果的核心期刊，确保每刊最多 2 篇、单日覆盖 >=5 本刊）
+    const distinctSourceJournals = new Set(allCandidates.map((c) => normalizeJournalName(c.journal)).filter(Boolean));
+    const minDistinctJournals = Math.min(targetJournals.length, Math.ceil(dailyCount / 2) + 1);
+    if (allCandidates.length >= dailyCount * 3 && distinctSourceJournals.size >= minDistinctJournals) {
       const preview = selectDailyPapersFromCandidates({
         candidates: allCandidates,
         whitelist,
@@ -788,7 +790,8 @@ export async function syncDailyCorePapers(options: DailyPapersSyncOptions = {}):
         pushDate,
         dailyCount,
       });
-      if (preview.length >= dailyCount) break;
+      const previewJournalCount = new Set(preview.map((p) => p.journal)).size;
+      if (preview.length >= dailyCount && previewJournalCount >= Math.min(5, dailyCount)) break;
     }
   }
 
