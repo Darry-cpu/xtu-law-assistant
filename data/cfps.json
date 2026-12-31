@@ -1,5 +1,5 @@
 {
-  "updated_at": "2026-12-31T11:45:49+08:00",
+  "updated_at": "2026-12-31T20:10:28+08:00",
   "items": [
     {
       "id": "cfp_f6ed1d64",
@@ -332,6 +332,22 @@
       "source_url": "https://www.toutiao.com/article/7723796248301470246/",
       "publish_date": "2026-12-27",
       "target_audience": "不限对象"
+    },
+    {
+      "id": "cfp_b99716e2",
+      "title": "《涉外法治研究》稿约",
+      "category": "期刊",
+      "organizer": "中山大学法学院､中山大学涉外法治研究院",
+      "discipline_tags": [
+        "国际法"
+      ],
+      "deadline": null,
+      "email": "swfzyjbjb@126.com",
+      "requirements": "来稿体裁不限,论文､评论､书评､案例评析､研究综述､译文皆可,稿件以万字以上为宜,务必符合学术规范。",
+      "source_url": "https://www.yeyulingfeng.com/a/1920036.html",
+      "publish_date": "2026-12-26",
+      "target_audience": "不限对象",
+      "canonical_event": "《涉外法治研究》稿约"
     },
     {
       "id": "cfp_f3229862",

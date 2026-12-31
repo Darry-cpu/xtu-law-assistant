@@ -744,5 +744,89 @@
     "valid": false,
     "reject_kind": "discipline",
     "reject_reason": "缺少明确法学/法律学科要素（非纯法学征文）"
+  },
+  "https://www.shanxilawsociety.org.cn": {
+    "schema_version": 2,
+    "audited_at": "2026-12-31T20:10:15+08:00",
+    "valid": false,
+    "reject_kind": "scope",
+    "reject_reason": "仅限外校校内"
+  },
+  "http://www.lnfxw.cn": {
+    "schema_version": 2,
+    "audited_at": "2026-12-31T20:10:15+08:00",
+    "valid": false,
+    "reject_kind": "is_active_cfp",
+    "reject_reason": "凡已召开会议新闻/综述、获奖公示、期刊要目、文艺副刊、讲座通知、SEO中介页、企业案例申报，一律 false"
+  },
+  "http://cslai.org/zhuanwei/20261229/39029.html": {
+    "schema_version": 2,
+    "audited_at": "2026-12-31T20:10:17+08:00",
+    "valid": false,
+    "reject_kind": "is_active_cfp",
+    "reject_reason": "已召开会议新闻/综述"
+  },
+  "http://lnfxw.cn": {
+    "schema_version": 2,
+    "audited_at": "2026-12-31T20:10:17+08:00",
+    "valid": false,
+    "reject_kind": "is_active_cfp",
+    "reject_reason": "凡已召开会议新闻/综述、获奖公示、期刊要目、文艺副刊、讲座通知、SEO中介页、企业案例申报，一律 false"
+  },
+  "https://fazhi.yunnan.cn/system/2026/12/31/034237153.shtml": {
+    "schema_version": 2,
+    "audited_at": "2026-12-31T20:10:22+08:00",
+    "valid": false,
+    "reject_kind": "noise",
+    "reject_reason": "会议新闻回顾或已发表文章（无截稿日与投稿方式）"
+  },
+  "https://www.shanxilawsociety.org.cn/tzgg/art/2026/art_26e179fe44b747a1ae22f1656a969ec5.html": {
+    "schema_version": 2,
+    "audited_at": "2026-12-31T20:10:22+08:00",
+    "valid": false,
+    "reject_kind": "region",
+    "reject_reason": "主办方位于山西省，不在中国大陆、中国香港或中国澳门"
+  },
+  "http://www.npc.gov.cn/npc/c2/kgfb/202612/t20261229_459607.html": {
+    "schema_version": 2,
+    "audited_at": "2026-12-31T20:10:24+08:00",
+    "valid": false,
+    "reject_kind": "is_active_cfp",
+    "reject_reason": "凡已召开会议新闻/综述、获奖公示、期刊要目、文艺副刊、讲座通知、SEO中介页、企业案例申报，一律 false"
+  },
+  "http://www.npc.gov.cn/c2/c30834/202612/t20261231_459876.html": {
+    "schema_version": 2,
+    "audited_at": "2026-12-31T20:10:25+08:00",
+    "valid": false,
+    "reject_kind": "noise",
+    "reject_reason": "会议新闻回顾或已发表文章（无截稿日与投稿方式）"
+  },
+  "https://www.bjfxh.org.cn/?eqid=e1d60f0d000bec400000000264301a7d%2F": {
+    "schema_version": 2,
+    "audited_at": "2026-12-31T20:10:27+08:00",
+    "valid": false,
+    "reject_kind": "is_active_cfp",
+    "reject_reason": "凡已召开会议新闻/综述、获奖公示、期刊要目、文艺副刊、讲座通知、SEO中介页、企业案例申报，一律 false"
+  },
+  "https://www.yeyulingfeng.com/a/1920036.html": {
+    "schema_version": 2,
+    "audited_at": "2026-12-31T20:10:28+08:00",
+    "valid": true,
+    "item": {
+      "id": "cfp_b99716e2",
+      "title": "《涉外法治研究》稿约",
+      "category": "期刊",
+      "organizer": "中山大学法学院､中山大学涉外法治研究院",
+      "discipline_tags": [
+        "国际法"
+      ],
+      "deadline": null,
+      "email": "swfzyjbjb@126.com",
+      "requirements": "来稿体裁不限,论文､评论､书评､案例评析､研究综述､译文皆可,稿件以万字以上为宜,务必符合学术规范。",
+      "source_url": "https://www.yeyulingfeng.com/a/1920036.html",
+      "publish_date": "2026-12-26",
+      "target_audience": "不限对象",
+      "canonical_event": "《涉外法治研究》稿约"
+    }
   }
 }
