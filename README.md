@@ -23,9 +23,9 @@
 
 | 平台 | 版本 | 国内高速镜像 1（免梯子推荐） | 国内高速镜像 2（香港节点备用） |
 | :--- | :--- | :--- | :--- |
-| **Android 手机 / 平板** | `v2.1` APK | [点击秒下 APK](https://gh-proxy.org/https://github.com/Darry-cpu/xtu-law-assistant/releases/download/v2.1/xtu-law-assistant.apk) | [备用线路下载 APK](https://hk.gh-proxy.org/https://github.com/Darry-cpu/xtu-law-assistant/releases/download/v2.1/xtu-law-assistant.apk) |
-| **Windows 安装版（推荐）** | `v2.1` Setup（自动建桌面图标） | [点击秒下 Setup.exe](https://gh-proxy.org/https://github.com/Darry-cpu/xtu-law-assistant/releases/download/v2.1/xtu-law-assistant-win-setup.exe) | [备用线路下载 Setup.exe](https://hk.gh-proxy.org/https://github.com/Darry-cpu/xtu-law-assistant/releases/download/v2.1/xtu-law-assistant-win-setup.exe) |
-| **Windows 便携绿色版** | `v2.1` Portable（免安装单文件） | [点击秒下 Portable.exe](https://gh-proxy.org/https://github.com/Darry-cpu/xtu-law-assistant/releases/download/v2.1/xtu-law-assistant-win-portable.exe) | [备用线路下载 Portable.exe](https://hk.gh-proxy.org/https://github.com/Darry-cpu/xtu-law-assistant/releases/download/v2.1/xtu-law-assistant-win-portable.exe) |
+| **Android 手机 / 平板** | `v2.2` APK | [点击秒下 APK](https://gh-proxy.org/https://github.com/Darry-cpu/xtu-law-assistant/releases/download/v2.2/xtu-law-assistant.apk) | [备用线路下载 APK](https://hk.gh-proxy.org/https://github.com/Darry-cpu/xtu-law-assistant/releases/download/v2.2/xtu-law-assistant.apk) |
+| **Windows 安装版（推荐）** | `v2.2` Setup（自动建桌面图标） | [点击秒下 Setup.exe](https://gh-proxy.org/https://github.com/Darry-cpu/xtu-law-assistant/releases/download/v2.2/xtu-law-assistant-win-setup.exe) | [备用线路下载 Setup.exe](https://hk.gh-proxy.org/https://github.com/Darry-cpu/xtu-law-assistant/releases/download/v2.2/xtu-law-assistant-win-setup.exe) |
+| **Windows 便携绿色版** | `v2.2` Portable（免安装单文件） | [点击秒下 Portable.exe](https://gh-proxy.org/https://github.com/Darry-cpu/xtu-law-assistant/releases/download/v2.2/xtu-law-assistant-win-portable.exe) | [备用线路下载 Portable.exe](https://hk.gh-proxy.org/https://github.com/Darry-cpu/xtu-law-assistant/releases/download/v2.2/xtu-law-assistant-win-portable.exe) |
 
 - **GitHub Releases 官方发布页**：[查看全部历史版本](https://github.com/Darry-cpu/xtu-law-assistant/releases)
 
@@ -33,9 +33,9 @@
 
 ---
 
-## ✨ 界面预览（v2.1 全端实机截图：每日核心论文 · 统一液态玻璃二级列表 · 平板与桌面端）
+## ✨ 界面预览（v2.2 全端实机截图：每日核心论文 · 统一液态玻璃二级列表 · 平板与桌面端）
 
-### 📚 全新「每日核心论文」与统一二级列表设计语言（`v2.1` 新增）
+### 📚 全新「每日核心论文」与统一二级列表设计语言（`v2.2`）
 <div align="center">
 <table>
   <tr>
@@ -77,7 +77,7 @@
 </table>
 </div>
 
-### 💻 Windows 桌面端 `v2.1`
+### 💻 Windows 桌面端 `v2.2`
 <div align="center">
 <table>
   <tr>
