@@ -511,7 +511,7 @@ function registerIpcHandlers(): void {
     if (res && res.items.length > 0) {
       store.upsertDailyPapers(res.items);
       broadcastAll();
-      return { ok: true, message: `已从云端同步 ${res.items.length} 篇每日核心法学论文（${res.sourceLabel}）` };
+      return { ok: true, message: `已同步 ${res.items.length} 篇核心论文` };
     }
     return { ok: false, message: '当前网络受限，继续展示本地核心论文缓存' };
   });

@@ -259,7 +259,7 @@ class XtuLawRepository(
             settingsStore.recordSyncResult(label)
             WidgetUpdater.requestRefreshAsync(context)
             buildString {
-                append("同步成功（$label）：更新 $lectureCount 场讲座")
+                append("同步成功 · 更新 $lectureCount 场讲座")
                 if (cfpCount > 0) append("、$cfpCount 条征文")
                 if (noticeCount > 0) append("、$noticeCount 条公告")
                 if (ruleCount > 0) append("、$ruleCount 项制度")
@@ -860,7 +860,7 @@ class XtuLawRepository(
         val res = JsonSyncClient.fetchDailyPapersFromMirrors(slug)
             ?: return@withContext "当前网络受限，继续展示本地核心论文缓存"
         upsertDailyPapersSafely(res.items)
-        "已同步 ${res.items.size} 篇每日核心法学论文（${res.sourceLabel}）"
+        "已同步 ${res.items.size} 篇核心论文"
     }
 
     suspend fun markPaperRead(paperId: String) = withContext(Dispatchers.IO) {

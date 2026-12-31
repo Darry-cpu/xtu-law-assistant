@@ -2,9 +2,11 @@ name: sync-xtu-data
 
 on:
   schedule:
-    # 湘大法学学部讲座：北京时间 08:00~22:00 每 2 小时抓取一次（每天 8 次），当天临时讲座绝不漏掉
-    # 法学征文（元宝搜索）：北京时间 08:00 与 20:00 每天抓取 2 次（12词×2次×30天=720次/月，远低于 2000 免费额度）
-    - cron: '0 0,2,4,6,8,10,12,14 * * *'
+    # 错开 GitHub Actions 整点（:00）调度拥堵高峰，改在每双数小时 :07 触发（北京时间 08:07~22:07，每天 8 次）
+    # - 湘大法学学部讲座 & 通知公告：每 2 小时增量同步
+    # - 每日核心法学论文：08:07 首次运行拉取今日 10 篇；即使 GitHub 延迟或跳过早间调度，当日后续任意时段都会自动补抓，当日已满 10 篇则 0 额度秒跳过
+    # - 法学征文（元宝搜索）：早 08:07 与晚 20:07 每日抓取 2 次（不超 2000 次/月免费额度）
+    - cron: '7 0,2,4,6,8,10,12,14 * * *'
   workflow_dispatch:
 
 permissions:
@@ -79,7 +81,7 @@ jobs:
             echo "非征文检索时段（UTC $HOUR_UTC），跳过元宝搜索以节约免费额度"
           fi
 
-      - name: 同步每日核心法学论文（早 08:00 每日 1 次，未配置密钥优雅跳过）
+      - name: 同步每日核心法学论文（北京时间 08:00 起自动同步今日 10 篇，同日幂等防重复）
         continue-on-error: true
         env:
           PKULAW_MCP_AUTHORIZATION: ${{ secrets.PKULAW_MCP_AUTHORIZATION }}
@@ -89,10 +91,11 @@ jobs:
             exit 0
           fi
           HOUR_UTC=$(date -u +%H)
-          if [ "${{ github.event_name }}" = "workflow_dispatch" ] || [ "$HOUR_UTC" = "00" ] || [ "$HOUR_UTC" = "01" ]; then
+          # 只要处于北京时间 08:00~23:59（UTC 00~15）或手动触发，即尝试同步；脚本内置同日幂等守卫，今日已满 10 篇时 0 额度直接跳过
+          if [ "${{ github.event_name }}" = "workflow_dispatch" ] || [ "$((10#$HOUR_UTC))" -le 15 ]; then
             npm run xtu:papers
           else
-            echo "非每日核心论文推送时段（UTC $HOUR_UTC），跳过"
+            echo "非北京时间日间时段（UTC $HOUR_UTC），跳过"
           fi
 
       - name: 提交增量更新后的静态 JSON

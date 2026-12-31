@@ -312,7 +312,7 @@ object JsonSyncClient {
         val urls = buildMirrorUrls(repoSlug, "data/notices.json")
         for (url in urls) {
             val text = httpGetText(bustUrl(url), timeoutMs = 5_000) ?: continue
-            val parsed = runCatching { parseNoticesJson(text, "云端镜像 (${URL(url).host})") }.getOrNull() ?: continue
+            val parsed = runCatching { parseNoticesJson(text, "云端镜像") }.getOrNull() ?: continue
             if (parsed.items.isNotEmpty()) return parsed
         }
         return null
@@ -322,7 +322,7 @@ object JsonSyncClient {
         val urls = buildMirrorUrls(repoSlug, "data/rules.json")
         for (url in urls) {
             val text = httpGetText(bustUrl(url), timeoutMs = 6_000) ?: continue
-            val parsed = runCatching { parseRulesJson(text, "云端镜像 (${URL(url).host})") }.getOrNull() ?: continue
+            val parsed = runCatching { parseRulesJson(text, "云端镜像") }.getOrNull() ?: continue
             if (parsed.items.isNotEmpty()) return parsed
         }
         return null
@@ -389,7 +389,7 @@ object JsonSyncClient {
         val urls = buildMirrorUrls(repoSlug, "data/daily-papers.json")
         for (url in urls) {
             val text = httpGetText(bustUrl(url), timeoutMs = 6_000) ?: continue
-            val parsed = runCatching { parseDailyPapersJson(text, "云端镜像 (${URL(url).host})") }.getOrNull() ?: continue
+            val parsed = runCatching { parseDailyPapersJson(text, "云端镜像") }.getOrNull() ?: continue
             if (parsed.items.isNotEmpty()) return parsed
         }
         return null
@@ -676,7 +676,7 @@ object JsonSyncClient {
         val urls = buildMirrorUrls(repoSlug, "data/lectures.json")
         for (url in urls) {
             val text = httpGetText(bustUrl(url), timeoutMs = 5_000) ?: continue
-            val parsed = runCatching { parseLecturesJson(text, "云端镜像 (${URL(url).host})") }.getOrNull() ?: continue
+            val parsed = runCatching { parseLecturesJson(text, "云端镜像") }.getOrNull() ?: continue
             if (parsed.items.isNotEmpty()) {
                 return parsed
             }
@@ -688,7 +688,7 @@ object JsonSyncClient {
         val urls = buildMirrorUrls(repoSlug, "data/cfps.json")
         for (url in urls) {
             val text = httpGetText(bustUrl(url), timeoutMs = 5_000) ?: continue
-            val parsed = runCatching { parseCfpsJson(text, "云端镜像 (${URL(url).host})") }.getOrNull() ?: continue
+            val parsed = runCatching { parseCfpsJson(text, "云端镜像") }.getOrNull() ?: continue
             if (parsed.items.isNotEmpty()) {
                 return parsed
             }

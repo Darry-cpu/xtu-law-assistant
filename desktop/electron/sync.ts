@@ -161,7 +161,7 @@ export async function fetchLecturesFromMirrors(
     try {
       const items = parseLecturesJsonPayload(text);
       if (items.length > 0) {
-        return { items, sourceLabel: `云端镜像 (${new URL(url).host})` };
+        return { items, sourceLabel: '云端镜像' };
       }
     } catch {
       // try next mirror
@@ -179,7 +179,7 @@ export async function fetchCfpsFromMirrors(
     try {
       const items = parseCfpsJsonPayload(text);
       if (items.length > 0) {
-        return { items, sourceLabel: `云端镜像 (${new URL(url).host})` };
+        return { items, sourceLabel: '云端镜像' };
       }
     } catch {
       // try next mirror
@@ -197,7 +197,7 @@ export async function fetchNoticesFromMirrors(
     try {
       const items = parseNoticesJsonPayload(text);
       if (items.length > 0) {
-        return { items, sourceLabel: `云端镜像 (${new URL(url).host})` };
+        return { items, sourceLabel: '云端镜像' };
       }
     } catch {
       // try next mirror
@@ -215,7 +215,7 @@ export async function fetchRulesFromMirrors(
     try {
       const items = parseRulesJsonPayload(text);
       if (items.length > 0) {
-        return { items, sourceLabel: `云端镜像 (${new URL(url).host})` };
+        return { items, sourceLabel: '云端镜像' };
       }
     } catch {
       // try next mirror
@@ -233,7 +233,7 @@ export async function fetchDailyPapersFromMirrors(
     try {
       const items = parseDailyPapersJsonPayload(text);
       if (items.length > 0) {
-        return { items, sourceLabel: `云端镜像 (${new URL(url).host})` };
+        return { items, sourceLabel: '云端镜像' };
       }
     } catch {
       // try next mirror
@@ -768,7 +768,7 @@ export async function syncLecturesAndMirrors(
     ].filter(Boolean);
     return {
       ok: true,
-      message: `同步成功（${label}）：更新 ${parts.join('、')}`,
+      message: `同步成功 · 更新 ${parts.join('、')}`,
       lectureCount,
       cfpCount,
       noticeCount,
