@@ -1,5 +1,5 @@
 {
-  "updated_at": "2026-12-30T12:56:50.664Z",
+  "updated_at": "2026-12-31T11:46:11.031+08:00",
   "entries": [
     {
       "id": "paper_fc33ea552b9021",
@@ -159,6 +159,86 @@
       "push_date": "2026-12-30",
       "title": "监护委托中被监护人致人损害的解释论重构",
       "journal": "法学杂志",
+      "publish_year": 2026
+    },
+    {
+      "id": "paper_c9486f695280d9",
+      "fingerprint": "政治与法律::“不完全劳动关系”的规范困境与治理变革",
+      "push_date": "2026-12-31",
+      "title": "“不完全劳动关系”的规范困境与治理变革",
+      "journal": "政治与法律",
+      "publish_year": 2026
+    },
+    {
+      "id": "paper_2b3a045a73b440",
+      "fingerprint": "政治与法律::人工智能立法的目的论建构",
+      "push_date": "2026-12-31",
+      "title": "人工智能立法的目的论建构",
+      "journal": "政治与法律",
+      "publish_year": 2026
+    },
+    {
+      "id": "paper_f84210cbb2117e",
+      "fingerprint": "现代法学::中国自主涉外法治知识体系构建研究",
+      "push_date": "2026-12-31",
+      "title": "中国自主涉外法治知识体系构建研究",
+      "journal": "现代法学",
+      "publish_year": 2026
+    },
+    {
+      "id": "paper_dddd51f7afa27e",
+      "fingerprint": "现代法学::人工智能场景下个人信息处理择出同意的法律效力构造",
+      "push_date": "2026-12-31",
+      "title": "人工智能场景下个人信息处理择出同意的法律效力构造",
+      "journal": "现代法学",
+      "publish_year": 2026
+    },
+    {
+      "id": "paper_12b2db9ba94cdf",
+      "fingerprint": "环球法律评论::人工智能训练数据合理使用的规范依据与分层判定",
+      "push_date": "2026-12-31",
+      "title": "人工智能训练数据合理使用的规范依据与分层判定",
+      "journal": "环球法律评论",
+      "publish_year": 2026
+    },
+    {
+      "id": "paper_c6af1e93b7574c",
+      "fingerprint": "环球法律评论::人身保险利益的制度检讨与立法选择",
+      "push_date": "2026-12-31",
+      "title": "人身保险利益的制度检讨与立法选择",
+      "journal": "环球法律评论",
+      "publish_year": 2026
+    },
+    {
+      "id": "paper_dd13b0d17a49c0",
+      "fingerprint": "东方法学::aigc检测的正当性分析与规范建构",
+      "push_date": "2026-12-31",
+      "title": "AIGC检测的正当性分析与规范建构",
+      "journal": "东方法学",
+      "publish_year": 2026
+    },
+    {
+      "id": "paper_5003a9b2002a5d",
+      "fingerprint": "东方法学::人工智能开源模型提供者的责任边界",
+      "push_date": "2026-12-31",
+      "title": "人工智能开源模型提供者的责任边界",
+      "journal": "东方法学",
+      "publish_year": 2026
+    },
+    {
+      "id": "paper_4dbbeeac38651b",
+      "fingerprint": "法学教育研究::中国式现代化道路下涉外检察人才多维度培养模式构建研究",
+      "push_date": "2026-12-31",
+      "title": "中国式现代化道路下涉外检察人才多维度培养模式构建研究",
+      "journal": "法学教育研究",
+      "publish_year": 2026
+    },
+    {
+      "id": "paper_165ea0e6bfcac1",
+      "fingerprint": "法学教育研究::中国教育法法典化研究态势主题与展望",
+      "push_date": "2026-12-31",
+      "title": "中国教育法法典化研究态势、主题与展望",
+      "journal": "法学教育研究",
       "publish_year": 2026
     }
   ]

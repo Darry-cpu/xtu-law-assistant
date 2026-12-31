@@ -1,5 +1,5 @@
 {
-  "updated_at": "2026-12-30T21:36:34+08:00",
+  "updated_at": "2026-12-31T11:45:49+08:00",
   "items": [
     {
       "id": "cfp_f6ed1d64",
@@ -176,6 +176,22 @@
       "source_url": "https://www.shanxilawsociety.org.cn/index.html",
       "publish_date": "2026-12-30",
       "target_audience": "待确认"
+    },
+    {
+      "id": "cfp_09e0fc33",
+      "title": "2027年数字伦理､法学与科技伦理国际会议(LDDED 2027)",
+      "category": "会议",
+      "organizer": "大会秘书:李老师",
+      "discipline_tags": [
+        "数字法"
+      ],
+      "deadline": null,
+      "email": "ldded@confsflow.com",
+      "requirements": "投稿论文须采用英文撰写,按照会议指定模板排版,建议篇幅为4–15页,包含正文､图表及参考文献。论文应具有学术或实用价值,未在国内外学术期刊或会议发表过",
+      "source_url": "https://www.allconfs.org/list_info_view.asp?id=71267731AB7B50177A5A785FF75108C0",
+      "publish_date": "2026-12-29",
+      "target_audience": "研究生可投",
+      "canonical_event": "2027年数字伦理､法学与科技伦理国际会议"
     },
     {
       "id": "cfp_c40b3ab6",
@@ -378,6 +394,24 @@
       "source_url": "https://finance.sina.com.cn/roll/2026-12-25/doc-inkfivmf6501698.shtml",
       "publish_date": "2026-12-25",
       "target_audience": "不限对象"
+    },
+    {
+      "id": "cfp_73f13fe8",
+      "title": "观点丨马怀德:中国法学自主知识体系建设需把握好学科体系､学术体系､教材体系､话语体系“四大着力点”",
+      "category": "会议",
+      "organizer": "中国法学会",
+      "discipline_tags": [
+        "法理法史",
+        "诉讼法",
+        "环境资源法"
+      ],
+      "deadline": null,
+      "email": "",
+      "requirements": "无",
+      "source_url": "https://news.qq.com/rain/a/20261225A08HHW00",
+      "publish_date": "2026-12-25",
+      "target_audience": "待确认",
+      "canonical_event": "中国法学家论坛暨法学青年论坛"
     },
     {
       "id": "cfp_a87ceca9",

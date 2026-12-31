@@ -535,5 +535,214 @@
     "valid": false,
     "reject_kind": "region",
     "reject_reason": "主办方位于香港，不符合地域合规要求（必须位于中国大陆、中国香港或中国澳门）"
+  },
+  "https://www.allconfs.org/list_info_view.asp?id=71267731AB7B50177A5A785FF75108C0": {
+    "schema_version": 2,
+    "audited_at": "2026-12-31T11:44:51+08:00",
+    "valid": true,
+    "item": {
+      "id": "cfp_09e0fc33",
+      "title": "2027年数字伦理､法学与科技伦理国际会议(LDDED 2027)",
+      "category": "会议",
+      "organizer": "大会秘书:李老师",
+      "discipline_tags": [
+        "数字法"
+      ],
+      "deadline": null,
+      "email": "ldded@confsflow.com",
+      "requirements": "投稿论文须采用英文撰写,按照会议指定模板排版,建议篇幅为4–15页,包含正文､图表及参考文献。论文应具有学术或实用价值,未在国内外学术期刊或会议发表过",
+      "source_url": "https://www.allconfs.org/list_info_view.asp?id=71267731AB7B50177A5A785FF75108C0",
+      "publish_date": "2026-12-29",
+      "target_audience": "研究生可投",
+      "canonical_event": "2027年数字伦理､法学与科技伦理国际会议"
+    }
+  },
+  "https://www.court.gov.cn/zixun/xiangqing/521111.html": {
+    "schema_version": 2,
+    "audited_at": "2026-12-31T11:44:52+08:00",
+    "valid": false,
+    "reject_kind": "noise",
+    "reject_reason": "已召开会议新闻"
+  },
+  "https://law.dlmu.edu.cn/info/1091/55421.htm": {
+    "schema_version": 2,
+    "audited_at": "2026-12-31T11:44:54+08:00",
+    "valid": false,
+    "reject_kind": "noise",
+    "reject_reason": "凡已召开会议新闻/综述，一律 false"
+  },
+  "https://h.sjds.net/a/620173.html": {
+    "schema_version": 2,
+    "audited_at": "2026-12-31T11:44:56+08:00",
+    "valid": true,
+    "item": {
+      "id": "cfp_9187682e",
+      "title": "2026年(第十一届)湖北省知识产权征文启事",
+      "category": "会议",
+      "organizer": "湖北省知识产权研究会, 湖北省法学会知识产权法学研究会",
+      "discipline_tags": [
+        "知识产权"
+      ],
+      "deadline": "2026-11-15",
+      "email": "iplawhb@163.com",
+      "requirements": "投稿论文需坚持正确的政治方向,主题鲜明,观点正确,符合学术规范。征文应为独撰且未发表的原创性文章。征文征稿分为学术组、实务组两组。学术组以学术论文为主;实务组形式多样,包括但不限于政策与法律解读、案例评析、专利商标代理文书、知识产权分析评议等。字数为5000—15000 字。",
+      "source_url": "https://h.sjds.net/a/620173.html",
+      "publish_date": "2026-12-27",
+      "target_audience": "研究生可投",
+      "canonical_event": "湖北省知识产权征文"
+    }
+  },
+  "https://news.qq.com/rain/a/20261225A08HHW00": {
+    "schema_version": 2,
+    "audited_at": "2026-12-31T11:45:03+08:00",
+    "valid": true,
+    "item": {
+      "id": "cfp_73f13fe8",
+      "title": "观点丨马怀德:中国法学自主知识体系建设需把握好学科体系､学术体系､教材体系､话语体系“四大着力点”",
+      "category": "会议",
+      "organizer": "中国法学会",
+      "discipline_tags": [
+        "法理法史",
+        "诉讼法",
+        "环境资源法"
+      ],
+      "deadline": null,
+      "email": "",
+      "requirements": "无",
+      "source_url": "https://news.qq.com/rain/a/20261225A08HHW00",
+      "publish_date": "2026-12-25",
+      "target_audience": "待确认",
+      "canonical_event": "中国法学家论坛暨法学青年论坛"
+    }
+  },
+  "http://www.njglfy.gov.cn/News/xwdt-2/ea0c1e0a-2713-4f82-be8d-15ebe58e803e": {
+    "schema_version": 2,
+    "audited_at": "2026-12-31T11:45:07+08:00",
+    "valid": false,
+    "reject_kind": "is_active_cfp",
+    "reject_reason": "凡已召开会议新闻/综述、获奖公示、期刊要目、文艺副刊、讲座通知、SEO中介页、企业案例申报，一律 false"
+  },
+  "https://www.jlfxhw.com/articles/103117010865971714.html": {
+    "schema_version": 2,
+    "audited_at": "2026-12-31T11:45:08+08:00",
+    "valid": false,
+    "reject_kind": "noise",
+    "reject_reason": "已召开会议新闻"
+  },
+  "https://www.toutiao.com/article/7723093088171852314": {
+    "schema_version": 2,
+    "audited_at": "2026-12-31T11:45:12+08:00",
+    "valid": false,
+    "reject_kind": "audience",
+    "reject_reason": "仅限习近平法治思想研究中心,各省､自治区､直辖市法学会,新疆生产建设兵团法学会,中国法学会各研究会、各法治研究基地申报"
+  },
+  "https://tjsfxh.com/detail.html?cid=22&id=18195407204482049": {
+    "schema_version": 2,
+    "audited_at": "2026-12-31T11:45:13+08:00",
+    "valid": false,
+    "reject_kind": "audience",
+    "reject_reason": "仅限高级以上职称或处级以上行政职务，或高校教师/副高以上职称"
+  },
+  "https://hbfx.cn/info/1010/2260.htm": {
+    "schema_version": 2,
+    "audited_at": "2026-12-31T11:45:20+08:00",
+    "valid": false,
+    "reject_kind": "noise",
+    "reject_reason": "会议新闻回顾或已发表文章（无截稿日与投稿方式）"
+  },
+  "https://www.jiayujia.com/News/Show.aspx?Id=10070": {
+    "schema_version": 2,
+    "audited_at": "2026-12-31T11:45:22+08:00",
+    "valid": false,
+    "reject_kind": "audience",
+    "reject_reason": "仅限执业律师"
+  },
+  "https://so.html5.qq.com/page/real/search_news?docid=70000021_0706b33800275952": {
+    "schema_version": 2,
+    "audited_at": "2026-12-31T11:45:23+08:00",
+    "valid": false,
+    "reject_kind": "is_active_cfp",
+    "reject_reason": "已召开会议新闻/综述"
+  },
+  "https://h.sjds.net/a/697285.html": {
+    "schema_version": 2,
+    "audited_at": "2026-12-31T11:45:30+08:00",
+    "valid": true,
+    "item": {
+      "id": "cfp_4be54146",
+      "title": "服务‘十五五’时期发展的涉外检察理论与实务研究”主题征文启事",
+      "category": "会议",
+      "organizer": "最高检国际合作局，《中国检察官》杂志社，上海市人民检察院第二分院，华东政法大学",
+      "discipline_tags": [
+        "诉讼法",
+        "国际法",
+        "刑法"
+      ],
+      "deadline": "2026-07-31",
+      "email": "zhangqingli@er.sh.pro",
+      "requirements": "论文须紧扣主题,观点鲜明,论证充分,注重理论联系实际,具有前瞻性或实践指导价值。应为未公开发表的原创作品,严禁抄袭。理论文章不少于8000字,除正文外,还需列明摘要(300字以内)和关键词。案例文章不少于5000字。撰写的案例应为已生效案件。结构应包括:基本案情(清晰完整)、检察履职过程(突出关键环节)、处理结果、争议焦点(如有)、典型意义或评析(重点阐述案件在理念、方法、规则、效果等方面的借鉴价值或启示)。",
+      "source_url": "https://h.sjds.net/a/697285.html",
+      "publish_date": "2026-12-31",
+      "target_audience": "研究生可投",
+      "canonical_event": "服务‘十五五’时期发展的涉外检察理论与实务研究”主题征文活动"
+    }
+  },
+  "https://www.chinalaw.org.cn/portal/article/index.html?id=39530": {
+    "schema_version": 2,
+    "audited_at": "2026-12-31T11:45:33+08:00",
+    "valid": false,
+    "reject_kind": "is_active_cfp",
+    "reject_reason": "已召开会议新闻/综述"
+  },
+  "https://h.sjds.net/a/697460.html": {
+    "schema_version": 2,
+    "audited_at": "2026-12-31T11:45:35+08:00",
+    "valid": true,
+    "item": {
+      "id": "cfp_9f394385",
+      "title": "网络平台治理与未成年人保护研究主题征文活动",
+      "category": "会议",
+      "organizer": "广东省东莞市人民检察院, 东莞市法学会",
+      "discipline_tags": [
+        "数字法",
+        "诉讼法",
+        "社会法"
+      ],
+      "deadline": "2026-07-20",
+      "email": "dgjcgxh@163.com",
+      "requirements": "文章应坚持以习近平新时代中国特色社会主义思想和习近平法治思想为指导,坚持问题导向、目标导向,坚持理论联系实际,深入探讨相关理论与实践问题。文章须紧扣本次征文主题和参考选题。来稿应遵守学术规范,文章应为原创且未公开发表作品,重复率20%以下。字数在6000字至8000字,超过字数的文章原则上不予采用。参赛作品须未经发表,且未获得过其他奖项,亦不得同时用于其他学术征文比赛,无知识产权争议",
+      "source_url": "https://h.sjds.net/a/697460.html",
+      "publish_date": "2026-12-29",
+      "target_audience": "不限对象",
+      "canonical_event": "网络平台治理与未成年人保护研究主题征文活动"
+    }
+  },
+  "http://www.npc.gov.cn/c2/kgfb/202612/t20261229_459607.html": {
+    "schema_version": 2,
+    "audited_at": "2026-12-31T11:45:37+08:00",
+    "valid": false,
+    "reject_kind": "is_active_cfp",
+    "reject_reason": "凡已召开会议新闻/综述、获奖公示、期刊要目、文艺副刊、讲座通知、SEO中介页、企业案例申报，一律 false"
+  },
+  "https://www.yeyulingfeng.com/a/1907598.html": {
+    "schema_version": 2,
+    "audited_at": "2026-12-31T11:45:47+08:00",
+    "valid": false,
+    "reject_kind": "none",
+    "reject_reason": "全国高校在校本科生均可投稿"
+  },
+  "https://fll.umac.mo/students/class-timetable": {
+    "schema_version": 2,
+    "audited_at": "2026-12-31T11:45:47+08:00",
+    "valid": false,
+    "reject_kind": "is_active_cfp",
+    "reject_reason": "凡已召开会议新闻/综述、获奖公示、期刊要目、文艺副刊、讲座通知、SEO中介页、企业案例申报，一律 false"
+  },
+  "https://www.yeyulingfeng.com/a/1953139.html": {
+    "schema_version": 2,
+    "audited_at": "2026-12-31T11:45:49+08:00",
+    "valid": false,
+    "reject_kind": "discipline",
+    "reject_reason": "缺少明确法学/法律学科要素（非纯法学征文）"
   }
 }
