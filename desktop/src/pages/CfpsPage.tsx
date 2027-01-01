@@ -48,6 +48,7 @@ interface CfpsPageProps {
   lastRefreshSucceeded: boolean;
   isSyncingPapers: boolean;
   lastPapersRefreshSucceeded: boolean;
+  hasPkulawApiKey?: boolean;
   isBusy: boolean;
   manualModalSeed: string | null;
   onOpenSettings: () => void;
@@ -73,6 +74,7 @@ export const CfpsPage: React.FC<CfpsPageProps> = ({
   lastRefreshSucceeded,
   isSyncingPapers,
   lastPapersRefreshSucceeded,
+  hasPkulawApiKey = false,
   manualModalSeed,
   onOpenSettings,
   onRefreshCfps,
@@ -204,7 +206,13 @@ export const CfpsPage: React.FC<CfpsPageProps> = ({
 
         <button
           className="glass-circle-btn"
-          title={channelMode === 'CFPS' ? '刷新最新征文' : '同步每日核心论文'}
+          title={
+            channelMode === 'CFPS'
+              ? '刷新最新征文'
+              : hasPkulawApiKey
+                ? '调用北大法宝 API 即时推送新核心论文'
+                : '同步云端定时核心论文'
+          }
           onClick={channelMode === 'CFPS' ? onRefreshCfps : onRefreshPapers}
           disabled={channelMode === 'CFPS' ? isSyncing : isSyncingPapers}
         >
@@ -271,6 +279,7 @@ export const CfpsPage: React.FC<CfpsPageProps> = ({
           bookmarkedOnly={papersBookmarkedOnly}
           isSyncing={isSyncingPapers}
           lastRefreshSucceeded={lastPapersRefreshSucceeded}
+          hasPkulawApiKey={hasPkulawApiKey}
           onSelectBookmarkedOnly={setPapersBookmarkedOnly}
           onRefresh={onRefreshPapers}
           onOpenDetail={(id) => setPaperDetailId(id)}

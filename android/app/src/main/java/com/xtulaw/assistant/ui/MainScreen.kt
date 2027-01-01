@@ -134,6 +134,8 @@ fun MainScreen(viewModel: XtuAppViewModel) {
     val yuanbaoTestFeedback by viewModel.yuanbaoTestFeedback.collectAsState()
     val isTestingByok by viewModel.isTestingByok.collectAsState()
     val byokTestFeedback by viewModel.byokTestFeedback.collectAsState()
+    val isTestingPkulaw by viewModel.isTestingPkulaw.collectAsState()
+    val pkulawTestFeedback by viewModel.pkulawTestFeedback.collectAsState()
     val isCheckingUpdate by viewModel.isCheckingUpdate.collectAsState()
     val updateDialogState by viewModel.updateDialogState.collectAsState()
     val pendingPrefill by viewModel.pendingCheckinPrefill.collectAsState()
@@ -391,6 +393,7 @@ fun MainScreen(viewModel: XtuAppViewModel) {
                                     lastRefreshSucceeded = lastCfpsRefreshOk,
                                     isSyncingPapers = isSyncingPapers,
                                     lastPapersRefreshSucceeded = lastPapersRefreshOk,
+                                    hasPkulawApiKey = settings.pkulawApiKey.isNotBlank(),
                                     isBusy = isBusy,
                                     manualDialogSeed = manualCfpSeed,
                                     isWideScreen = isWideScreen,
@@ -671,6 +674,8 @@ fun MainScreen(viewModel: XtuAppViewModel) {
                     yuanbaoTestFeedback = yuanbaoTestFeedback,
                     isTestingByok = isTestingByok,
                     byokTestFeedback = byokTestFeedback,
+                    isTestingPkulaw = isTestingPkulaw,
+                    pkulawTestFeedback = pkulawTestFeedback,
                     isCheckingUpdate = isCheckingUpdate,
                     openApiConfigOnEnter = openApiConfigDirectly,
                     onConsumedApiConfigJump = viewModel::clearApiConfigJumpFlag,
@@ -679,7 +684,10 @@ fun MainScreen(viewModel: XtuAppViewModel) {
                     onTestYuanbao = viewModel::saveAndTestYuanbao,
                     onSaveByok = viewModel::saveByokSettings,
                     onTestByok = viewModel::saveAndTestByok,
+                    onSavePkulaw = viewModel::savePkulawSettings,
+                    onTestPkulaw = viewModel::saveAndTestPkulaw,
                     onImportSharedConfig = viewModel::importSharedApiConfig,
+                    onSelectThemeAccent = viewModel::setThemeAccent,
                     onToggleDockIconOnly = viewModel::setDockIconOnly,
                     onSaveSync = viewModel::saveSyncSettings,
                     onSaveCheckinPrefs = viewModel::saveCheckinPrefs,

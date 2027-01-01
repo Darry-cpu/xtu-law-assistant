@@ -31,6 +31,8 @@ data class AppSettings(
     val byokVisionModel: String = "glm-4v-flash",
     val yuanbaoApiUrl: String = "https://api.wsa.cloud.tencent.com/SearchPro",
     val yuanbaoApiKey: String = "",
+    val pkulawApiKey: String = "",
+    val themeAccent: String = "CLASSIC_BLUE",
     val dockIconOnly: Boolean = false,
     val onboardingCompleted: Boolean = false,
     val skippedUpdateVersion: String = "",
@@ -44,7 +46,7 @@ data class AppSettings(
 )
 
 /**
- * 使用 Preferences DataStore + Android Keystore (AES-GCM) 加密保存用户的 AI 与元宝搜索 API Key。
+ * 使用 Preferences DataStore + Android Keystore (AES-GCM) 加密保存用户的 AI、元宝搜索与北大法宝 API Key。
  */
 class SecureSettingsStore(private val context: Context) {
 
@@ -55,6 +57,8 @@ class SecureSettingsStore(private val context: Context) {
         val BYOK_VISION_MODEL = stringPreferencesKey("byok_vision_model")
         val YUANBAO_API_URL = stringPreferencesKey("yuanbao_api_url")
         val YUANBAO_API_KEY_ENC = stringPreferencesKey("yuanbao_api_key_enc")
+        val PKULAW_API_KEY_ENC = stringPreferencesKey("pkulaw_api_key_enc")
+        val THEME_ACCENT = stringPreferencesKey("theme_accent")
         val DOCK_ICON_ONLY = booleanPreferencesKey("dock_icon_only")
         val ONBOARDING_COMPLETED = booleanPreferencesKey("onboarding_completed")
         val SKIPPED_UPDATE_VERSION = stringPreferencesKey("skipped_update_version")
@@ -75,6 +79,8 @@ class SecureSettingsStore(private val context: Context) {
             byokVisionModel = prefs[Keys.BYOK_VISION_MODEL] ?: "glm-4v-flash",
             yuanbaoApiUrl = normalizeYuanbaoUrl(prefs[Keys.YUANBAO_API_URL]),
             yuanbaoApiKey = decryptSecret(prefs[Keys.YUANBAO_API_KEY_ENC].orEmpty()),
+            pkulawApiKey = decryptSecret(prefs[Keys.PKULAW_API_KEY_ENC].orEmpty()),
+            themeAccent = if (prefs[Keys.THEME_ACCENT] == "XTU_RED") "XTU_RED" else "CLASSIC_BLUE",
             dockIconOnly = prefs[Keys.DOCK_ICON_ONLY] ?: false,
             onboardingCompleted = prefs[Keys.ONBOARDING_COMPLETED] ?: false,
             skippedUpdateVersion = prefs[Keys.SKIPPED_UPDATE_VERSION].orEmpty(),
@@ -111,6 +117,20 @@ class SecureSettingsStore(private val context: Context) {
         context.settingsDataStore.edit { prefs ->
             prefs[Keys.YUANBAO_API_URL] = normalizeYuanbaoUrl(apiUrl)
             prefs[Keys.YUANBAO_API_KEY_ENC] = if (cleanKey.isBlank()) "" else encryptSecret(cleanKey)
+        }
+    }
+
+    suspend fun updatePkulawConfig(apiKey: String) {
+        val cleanKey = sanitizeApiKey(apiKey)
+        context.settingsDataStore.edit { prefs ->
+            prefs[Keys.PKULAW_API_KEY_ENC] = if (cleanKey.isBlank()) "" else encryptSecret(cleanKey)
+        }
+    }
+
+    suspend fun updateThemeAccent(accent: String) {
+        val normalized = if (accent == "XTU_RED") "XTU_RED" else "CLASSIC_BLUE"
+        context.settingsDataStore.edit { prefs ->
+            prefs[Keys.THEME_ACCENT] = normalized
         }
     }
 
@@ -240,9 +260,10 @@ class SecureSettingsStore(private val context: Context) {
          */
         fun sanitizeApiKey(raw: String): String {
             var s = raw.trim()
+            s = s.replace(Regex("^(?:(?:API[_\\s-]?KEY|TENCENTCLOUD_WSA_APIKEY|PKULAW_MCP_AUTHORIZATION)\\s*[:=：]\\s*)", RegexOption.IGNORE_CASE), "")
+            s = s.trim('"', '\'', '`', '“', '”', '‘', '’', ' ', '\t', '\r', '\n')
             s = s.replace(Regex("^(?:Authorization\\s*[:：]\\s*)", RegexOption.IGNORE_CASE), "")
             s = s.replace(Regex("^(?:Bearer\\s+)", RegexOption.IGNORE_CASE), "")
-            s = s.replace(Regex("^(?:(?:API[_\\s-]?KEY|TENCENTCLOUD_WSA_APIKEY)\\s*[:=：]\\s*)", RegexOption.IGNORE_CASE), "")
             s = s.trim('"', '\'', '`', '“', '”', '‘', '’', ' ', '\t', '\r', '\n')
             s = s.replace(Regex("\\s+"), "")
             return s

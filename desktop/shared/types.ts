@@ -2,6 +2,8 @@ export type MainTab = 'LECTURES' | 'AFFAIRS' | 'CFPS';
 
 export type ThemeMode = 'system' | 'light' | 'dark';
 
+export type ThemeAccent = 'CLASSIC_BLUE' | 'XTU_RED';
+
 export type TrackStatus = 'NONE' | 'WATCHING' | 'DRAFTING' | 'SUBMITTED' | 'ACCEPTED';
 
 export const TRACK_STATUS_LABELS: Record<TrackStatus, string> = {
@@ -244,6 +246,8 @@ export interface AppSettings {
   byokVisionModel: string;
   yuanbaoApiUrl: string;
   yuanbaoApiKey: string;
+  pkulawApiKey: string;
+  themeAccent: ThemeAccent;
   dockIconOnly: boolean;
   themeMode: ThemeMode;
   onboardingCompleted: boolean;
@@ -270,6 +274,8 @@ export const DEFAULT_SETTINGS: AppSettings = {
   byokVisionModel: 'glm-4v-flash',
   yuanbaoApiUrl: DEFAULT_YUANBAO_URL,
   yuanbaoApiKey: '',
+  pkulawApiKey: '',
+  themeAccent: 'CLASSIC_BLUE',
   dockIconOnly: false,
   themeMode: 'system',
   onboardingCompleted: false,
@@ -292,6 +298,7 @@ export interface SharedApiConfig {
   byokBaseUrl: string;
   byokTextModel: string;
   byokVisionModel: string;
+  pkulawApiKey?: string;
 }
 
 export type ClipboardKeyCandidate =

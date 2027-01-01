@@ -79,9 +79,11 @@ export interface XtuDesktopApi {
     textModel: string,
     visionModel: string
   ) => Promise<{ ok: boolean; message: string; state: AppStateBundle }>;
+  saveAndTestPkulaw: (apiKey: string) => Promise<{ ok: boolean; message: string; state: AppStateBundle }>;
   importSharedConfig: (config: SharedApiConfig) => Promise<{
     yuanbaoResult?: { ok: boolean; message: string };
     byokResult?: { ok: boolean; message: string };
+    pkulawResult?: { ok: boolean; message: string };
     state: AppStateBundle;
   }>;
   checkForUpdate: () => Promise<AppUpdateInfo | null>;
@@ -143,6 +145,7 @@ const api: XtuDesktopApi = {
   saveAndTestYuanbao: (apiUrl, apiKey) => ipcRenderer.invoke('settings:saveAndTestYuanbao', apiUrl, apiKey),
   saveAndTestByok: (baseUrl, apiKey, textModel, visionModel) =>
     ipcRenderer.invoke('settings:saveAndTestByok', baseUrl, apiKey, textModel, visionModel),
+  saveAndTestPkulaw: (apiKey) => ipcRenderer.invoke('settings:saveAndTestPkulaw', apiKey),
   importSharedConfig: (config) => ipcRenderer.invoke('settings:importSharedConfig', config),
   checkForUpdate: () => ipcRenderer.invoke('updater:check'),
   startUpdateDownload: (info) => ipcRenderer.invoke('updater:download', info),

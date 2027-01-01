@@ -34,6 +34,7 @@ import com.xtulaw.assistant.data.remote.DownloadProgress
 import com.xtulaw.assistant.data.remote.JsonSyncClient
 import com.xtulaw.assistant.data.remote.OnDeviceOcrEngine
 import com.xtulaw.assistant.data.remote.ParsedCfpDraft
+import com.xtulaw.assistant.data.remote.PkulawPapersClient
 import com.xtulaw.assistant.data.remote.PosterAiExtract
 import com.xtulaw.assistant.data.remote.WechatCfpParser
 import com.xtulaw.assistant.data.remote.YuanbaoSearchClient
@@ -811,6 +812,10 @@ class XtuLawRepository(
         YuanbaoSearchClient.testConnection(apiUrl, apiKey)
     }
 
+    suspend fun testPkulawConnectionDirect(apiKey: String): String = withContext(Dispatchers.IO) {
+        PkulawPapersClient.testConnection(apiKey)
+    }
+
     suspend fun testByokConnectionDirect(
         baseUrl: String,
         apiKey: String,
@@ -854,9 +859,52 @@ class XtuLawRepository(
         }
     }
 
+    /**
+     * 每日核心论文双轨刷新机制：
+     * - API 即时版（已配置个人北大法宝 MCP Token）：直连北大法宝官方 MCP 网关按 74 本白名单即时精选 10 篇全新未读核心论文并入库；
+     *   若 Token 鉴权失效则清晰提示，若临时网络波动则优雅回退云端定时镜像；
+     * - 普通免配置版：拉取云端每日定时推送的多级国内高速镜像快照。
+     */
     suspend fun syncDailyPapersNow(): String = withContext(Dispatchers.IO) {
         val settings = settingsStore.currentSettings()
         val slug = settings.dataRepoSlug.ifBlank { BuildConfig.DATA_REPO_SLUG }
+
+        if (settings.pkulawApiKey.isNotBlank()) {
+            try {
+                val existing = dailyPaperDao.getAllWithState().map { it.paper }
+                val freshItems = PkulawPapersClient.fetchRealtimePapers(
+                    context = context,
+                    apiKey = settings.pkulawApiKey,
+                    existingPapers = existing,
+                    targetCount = 10
+                )
+                if (freshItems.isNotEmpty()) {
+                    upsertDailyPapersSafely(freshItems)
+                    return@withContext "北大法宝实时推送 ${freshItems.size} 篇新核心论文"
+                }
+                // 若直连返回均已在本地缓存中，顺带补拉云端确保不错过
+                val mirrorRes = JsonSyncClient.fetchDailyPapersFromMirrors(slug)
+                if (mirrorRes != null) {
+                    upsertDailyPapersSafely(mirrorRes.items)
+                    return@withContext "已同步 ${mirrorRes.items.size} 篇核心论文"
+                }
+                return@withContext "北大法宝已连通，当前暂无更多未读新论文"
+            } catch (e: Exception) {
+                val msg = e.message.orEmpty()
+                // 明确鉴权/额度错误直接抛出提醒用户检查 Token
+                if (msg.contains("401") || msg.contains("403") || msg.contains("无效") || msg.contains("鉴权") || msg.contains("额度")) {
+                    throw e
+                }
+                // 网络抖动时自动降级回退云端定时镜像
+                val fallback = JsonSyncClient.fetchDailyPapersFromMirrors(slug)
+                if (fallback != null) {
+                    upsertDailyPapersSafely(fallback.items)
+                    return@withContext "已同步 ${fallback.items.size} 篇云端定时论文"
+                }
+                throw e
+            }
+        }
+
         val res = JsonSyncClient.fetchDailyPapersFromMirrors(slug)
             ?: return@withContext "当前网络受限，继续展示本地核心论文缓存"
         upsertDailyPapersSafely(res.items)

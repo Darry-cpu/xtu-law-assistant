@@ -131,6 +131,7 @@ internal fun DailyPapersListPane(
     bookmarkedOnly: Boolean,
     isSyncing: Boolean,
     lastRefreshSucceeded: Boolean,
+    hasPkulawApiKey: Boolean = false,
     isWideScreen: Boolean,
     onSelectBookmarkedOnly: (Boolean) -> Unit,
     onRefresh: () -> Unit,
@@ -246,10 +247,10 @@ internal fun DailyPapersListPane(
             isRefreshing = isSyncing,
             lastRefreshSucceeded = lastRefreshSucceeded,
             onRefresh = onRefresh,
-            pullingText = "下拉同步每日论文",
-            releaseText = "松手立即同步",
-            refreshingText = "正在同步核心期刊论文…",
-            completedText = "已同步最新精选论文",
+            pullingText = if (hasPkulawApiKey) "下拉即时推送新核心论文" else "下拉同步云端定时论文",
+            releaseText = if (hasPkulawApiKey) "松手调用北大法宝实时拉取" else "松手同步今日精选",
+            refreshingText = if (hasPkulawApiKey) "正在通过北大法宝 API 实时拉取 10 篇…" else "正在同步云端核心期刊论文…",
+            completedText = if (hasPkulawApiKey) "已实时推送最新核心论文" else "已同步最新精选论文",
             modifier = Modifier.weight(1f)
         ) {
             if (filtered.isEmpty()) {
@@ -273,7 +274,11 @@ internal fun DailyPapersListPane(
                             style = MaterialTheme.typography.titleMedium
                         )
                         Text(
-                            text = "每日早 08:00 自动精选 10 篇近三年核心法学期刊论文，下拉即可刷新",
+                            text = if (hasPkulawApiKey) {
+                                "已接入北大法宝 API 即时模式，下拉即可实时推送 10 篇最新核心论文"
+                            } else {
+                                "普通版每日早 08:00 定时推送 10 篇核心论文；配北大法宝 API 可随时下拉即时刷新"
+                            },
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )

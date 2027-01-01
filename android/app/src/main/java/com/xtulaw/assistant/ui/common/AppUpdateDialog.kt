@@ -130,14 +130,16 @@ fun AppUpdateModalDialog(
                 horizontalAlignment = Alignment.CenterHorizontally,
                 modifier = Modifier.fillMaxWidth()
             ) {
-                // 顶部渐变视觉横幅
+                // 顶部渐变视觉横幅（自动跟随当前主题配色：经典蓝 / 湘大红）
+                val bannerPrimary = MaterialTheme.colorScheme.primary
+                val bannerContainer = MaterialTheme.colorScheme.primaryContainer
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
                         .background(
                             Brush.linearGradient(
-                                if (isDark) listOf(Color(0xFF132C4A), Color(0xFF1A3A63))
-                                else listOf(Color(0xFF007AFF), Color(0xFF3FA2FF))
+                                if (isDark) listOf(bannerContainer, androidx.compose.ui.graphics.lerp(bannerContainer, bannerPrimary, 0.28f))
+                                else listOf(bannerPrimary, androidx.compose.ui.graphics.lerp(bannerPrimary, Color.White, 0.22f))
                             )
                         )
                         .padding(horizontal = 22.dp, vertical = 20.dp)

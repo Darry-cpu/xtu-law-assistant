@@ -1,12 +1,12 @@
 {
-  "tag_name": "v2.2",
-  "version": "2.2",
-  "name": "湘大法学助手 v2.2（云端每日论文错峰可靠调度 · 双端清爽提示美化）",
-  "published_at": "2026-12-31",
-  "html_url": "https://github.com/Darry-cpu/xtu-law-assistant/releases/tag/v2.2",
-  "download_url": "https://github.com/Darry-cpu/xtu-law-assistant/releases/download/v2.2/xtu-law-assistant.apk",
-  "size": 34758410,
-  "win_download_url": "https://github.com/Darry-cpu/xtu-law-assistant/releases/download/v2.2/xtu-law-assistant-win-setup.exe",
-  "win_size": 80664547,
-  "body": "1. 云端每日核心法学论文定时调度高可靠重构：避开 GitHub Actions 整点（:00）拥堵，改在 08:07~22:07 错峰每 2 小时同步，且日间任意时段自动补抓当日 10 篇核心论文（覆盖 >=5 本核心期刊），内置同日幂等 0 额度防重复守卫\n2. 双端顶部同步提示精简美化：彻底移除冗余嵌套括号与镜像域名（如「（云端镜像 (gh-proxy.org)）」），升级为单行清爽胶囊提示\n3. 内置最新 3 天共 30 篇核心法学论文离线快照；Android Room v6 无损迁移、签名完全一致零冲突，Windows 同步升级至 v2.2.0"
+  "tag_name": "v2.3",
+  "version": "2.3",
+  "name": "湘大法学助手 v2.3（湘大红主题配色 · 北大法宝 API 即时论文推送 · 云端早班可靠调度）",
+  "published_at": "2027-01-01",
+  "html_url": "https://github.com/Darry-cpu/xtu-law-assistant/releases/tag/v2.3",
+  "download_url": "https://github.com/Darry-cpu/xtu-law-assistant/releases/download/v2.3/xtu-law-assistant.apk",
+  "size": 34799446,
+  "win_download_url": "https://github.com/Darry-cpu/xtu-law-assistant/releases/download/v2.3/xtu-law-assistant-win-setup.exe",
+  "win_size": 80674153,
+  "body": "1. 新增「湘大红」主题配色：精确采样湘潭大学校徽正红（#A2010F，深色模式自适应提亮 #E04653），Android 与 Windows 双端设置页均支持在「经典蓝 / 湘大红」间一键实时切换\n2. 每日核心论文升级为双轨推送机制：\n   - 普通免配置版：云端新增早班错峰调度（06:37 / 07:37 + 全天每 2 小时补抓）并移除 UTC 小时拦截，确保北京时间每日早 08:00 前准时推送 10 篇核心论文，同日满额 0 额度秒跳过\n   - API 即时版：双端设置页新增「北大法宝 MCP 论文接口」加密配置与 0 积分连通测试（并支持跨端口令 XTULAW_CFG_V1 互通），填入个人 Token 后在「每日论文」下拉/点击刷新即可实时拉取 10 篇最新核心论文，网络波动时自动回退云端镜像\n3. 离线预置最新 4 天共 40 篇核心论文与 74 本法学核心期刊白名单；Android 签名与 v2.2 完全一致支持无损覆盖升级，Windows 同步升级至 v2.3.0"
 }

@@ -18,6 +18,16 @@ import androidx.core.view.WindowCompat
 // BiliPai / iOS / Miuix 级极简高审美色彩系统
 val BrandBlueLight = Color(0xFF007AFF)
 val BrandBlueDark = Color(0xFF3399FF)
+
+// 湘潭大学校徽正红「湘大红」（精确采样自校徽主色 #A2010F，深色模式自适应提亮确保对比度）
+val XtuRedLight = Color(0xFFA2010F)
+val XtuRedDark = Color(0xFFE04653)
+
+object ThemeAccent {
+    const val CLASSIC_BLUE = "CLASSIC_BLUE"
+    const val XTU_RED = "XTU_RED"
+}
+
 val MintGreen = Color(0xFF34C759)
 val SoftAmber = Color(0xFFFF9F0A)
 val SoftCoral = Color(0xFFFF453A)
@@ -85,6 +95,20 @@ private val DarkColors = darkColorScheme(
     surfaceTint = Color.Transparent
 )
 
+private val LightColorsXtuRed = LightColors.copy(
+    primary = XtuRedLight,
+    onPrimary = Color.White,
+    primaryContainer = Color(0xFFFDECEE),
+    onPrimaryContainer = Color(0xFF7A000A)
+)
+
+private val DarkColorsXtuRed = DarkColors.copy(
+    primary = XtuRedDark,
+    onPrimary = Color.White,
+    primaryContainer = Color(0xFF3B1218),
+    onPrimaryContainer = Color(0xFFFFB4BA)
+)
+
 private val CleanTypography = Typography(
     headlineMedium = TextStyle(fontSize = 26.sp, fontWeight = FontWeight.Bold, lineHeight = 34.sp, letterSpacing = (-0.4).sp),
     headlineSmall = TextStyle(fontSize = 22.sp, fontWeight = FontWeight.Bold, lineHeight = 28.sp, letterSpacing = (-0.3).sp),
@@ -102,6 +126,7 @@ private val CleanTypography = Typography(
 @Composable
 fun XtuLawTheme(
     darkTheme: Boolean = isSystemInDarkTheme(),
+    themeAccent: String = ThemeAccent.CLASSIC_BLUE,
     content: @Composable () -> Unit
 ) {
     val view = LocalView.current
@@ -116,8 +141,16 @@ fun XtuLawTheme(
         }
     }
 
+    val isXtuRed = themeAccent == ThemeAccent.XTU_RED
+    val colorScheme = when {
+        darkTheme && isXtuRed -> DarkColorsXtuRed
+        darkTheme -> DarkColors
+        isXtuRed -> LightColorsXtuRed
+        else -> LightColors
+    }
+
     MaterialTheme(
-        colorScheme = if (darkTheme) DarkColors else LightColors,
+        colorScheme = colorScheme,
         typography = CleanTypography,
         content = content
     )

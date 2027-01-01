@@ -30,6 +30,7 @@ import {
 } from '../dist-electron/electron/store.js';
 import { daysUntilDeadline, resolveLectureStatus } from '../dist-electron/shared/lectureStatus.js';
 import { extractDeadlineIso, looksLikeCfpClipboard, parseOfflineCfpRegex } from '../dist-electron/electron/cfpParser.js';
+import { parseMcpResponseJson, parsePkulawArticlesPayload } from '../dist-electron/electron/pkulawPapers.js';
 import { extractLectureScheduleFromOcrText, normalizeWinRtChineseOcrText } from '../dist-electron/electron/ocr.js';
 import {
   computeAhashFromLuma64,
@@ -496,4 +497,45 @@ test('Desktop Daily Papers parsing: pure metadata, auto-discipline fallback & ze
   assert.ok(papers[1].disciplineTags.includes('宪法行政法'));
   assert.equal('url' in papers[0], false);
   assert.equal('sourceUrl' in papers[0], false);
+});
+
+test('PKULaw MCP SSE/JSON parsing & share code pkulawApiKey round-trip', () => {
+  const sse = [
+    'event: message',
+    'data: {"jsonrpc":"2.0","id":1,"result":{"tools":[{"name":"search_journal_articles"}]}}',
+  ].join('\n');
+  const parsed = parseMcpResponseJson(sse);
+  assert.ok(parsed && typeof parsed.result === 'object');
+
+  const articles = parsePkulawArticlesPayload(
+    JSON.stringify({
+      items: [
+        {
+          title: '民法典合同编通则司法解释评析',
+          authors: ['王利明'],
+          journal: '中国法学',
+          publish_year: 2026,
+          issue: '3',
+          abstract: '系统分析合同编通则司法解释的制度创新。',
+          keywords: ['民法典', '合同编'],
+        },
+      ],
+    }),
+    '中国法学'
+  );
+  assert.equal(articles.length, 1);
+  assert.equal(articles[0].issue, '第3期');
+
+  const code = encodeShareCode({
+    yuanbaoApiKey: '',
+    yuanbaoApiUrl: '',
+    byokApiKey: '',
+    byokBaseUrl: '',
+    byokTextModel: '',
+    byokVisionModel: '',
+    pkulawApiKey: 'Bearer pkulaw_demo_token_9876543210',
+  });
+  const decoded = decodeShareCode(code);
+  assert.ok(decoded);
+  assert.equal(decoded?.pkulawApiKey, 'pkulaw_demo_token_9876543210');
 });

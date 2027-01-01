@@ -68,18 +68,19 @@ export const App: React.FC = () => {
     }, 3200);
   }, []);
 
-  // 应用深浅色主题（支持跟随 Windows 系统实时切换）
+  // 应用深浅色主题与主题配色（经典蓝 / 湘大红），支持跟随 Windows 系统实时切换
   useEffect(() => {
     const mq = window.matchMedia('(prefers-color-scheme: dark)');
     const apply = () => {
       const mode = bundle.settings.themeMode;
       const resolved = mode === 'system' ? (mq.matches ? 'dark' : 'light') : mode;
       document.documentElement.setAttribute('data-theme', resolved);
+      document.documentElement.setAttribute('data-accent', bundle.settings.themeAccent || 'CLASSIC_BLUE');
     };
     apply();
     mq.addEventListener('change', apply);
     return () => mq.removeEventListener('change', apply);
-  }, [bundle.settings.themeMode]);
+  }, [bundle.settings.themeMode, bundle.settings.themeAccent]);
 
   // 初始状态加载 + 主进程广播监听
   useEffect(() => {
@@ -539,6 +540,7 @@ export const App: React.FC = () => {
                 lastRefreshSucceeded={lastCfpRefreshOk}
                 isSyncingPapers={isSyncingPapers}
                 lastPapersRefreshSucceeded={lastPapersRefreshOk}
+                hasPkulawApiKey={Boolean(bundle.settings.pkulawApiKey.trim())}
                 isBusy={isBusy}
                 manualModalSeed={manualCfpSeed}
                 onOpenSettings={() => {
@@ -633,11 +635,21 @@ export const App: React.FC = () => {
             showToast(res.message, res.ok ? 'success' : 'error');
             return { ok: res.ok, message: res.message };
           }}
+          onSaveAndTestPkulaw={async (apiKey) => {
+            const res = await window.xtuDesktop.saveAndTestPkulaw(apiKey);
+            setBundle(res.state);
+            showToast(res.message, res.ok ? 'success' : 'error');
+            return { ok: res.ok, message: res.message };
+          }}
           onImportSharedConfig={async (config: SharedApiConfig) => {
             showToast('正在加密保存并实测连通性…', 'info');
             const res = await window.xtuDesktop.importSharedConfig(config);
             setBundle(res.state);
-            const msgs = [res.yuanbaoResult?.message, res.byokResult?.message].filter(Boolean);
+            const msgs = [
+              res.yuanbaoResult?.message,
+              res.byokResult?.message,
+              res.pkulawResult?.message,
+            ].filter(Boolean);
             showToast(msgs.join('；') || '配置口令导入完成', 'success');
           }}
           onRestoreBackupZip={handleRestoreZip}

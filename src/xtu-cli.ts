@@ -253,6 +253,12 @@ function prepareAssets(): void {
       console.warn(`[xtu-cli] 缺少 ${src}，跳过复制`);
     }
   }
+  const journalsSrc = join('config', 'core-journals.json');
+  const journalsDst = join(assetsDir, 'core-journals.json');
+  if (existsSync(journalsSrc)) {
+    copyFileSync(journalsSrc, journalsDst);
+    console.log(`[xtu-cli] 已预置核心期刊白名单 -> ${journalsDst}`);
+  }
 }
 
 async function main(): Promise<void> {

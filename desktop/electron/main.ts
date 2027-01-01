@@ -44,6 +44,7 @@ import {
   restoreFromBackupZip,
   safeDeleteFile,
 } from './photoArchive';
+import { fetchRealtimePapersWithPkulaw, testPkulawConnection } from './pkulawPapers';
 import { DesktopStore } from './store';
 import {
   fetchCfpsFromMirrors,
@@ -505,9 +506,42 @@ function registerIpcHandlers(): void {
 
   ipcMain.handle('sync:papers', async () => {
     const settings = store.getSettings();
-    const res = await fetchDailyPapersFromMirrors(settings.dataRepoSlug || 'Darry-cpu/xtu-law-assistant').catch(
-      () => null
-    );
+    const slug = settings.dataRepoSlug || 'Darry-cpu/xtu-law-assistant';
+
+    // API 即时刷新模式：配置个人北大法宝 MCP Token 后，直接实时拉取 10 篇最新核心论文
+    if (settings.pkulawApiKey.trim()) {
+      try {
+        const existing = store.getDailyPapersWithState().map((p) => p.paper);
+        const fresh = await fetchRealtimePapersWithPkulaw(settings.pkulawApiKey, existing, 10);
+        if (fresh.length > 0) {
+          store.upsertDailyPapers(fresh);
+          broadcastAll();
+          return { ok: true, message: `北大法宝实时推送 ${fresh.length} 篇新核心论文` };
+        }
+        const mirrorRes = await fetchDailyPapersFromMirrors(slug).catch(() => null);
+        if (mirrorRes && mirrorRes.items.length > 0) {
+          store.upsertDailyPapers(mirrorRes.items);
+          broadcastAll();
+          return { ok: true, message: `已同步 ${mirrorRes.items.length} 篇核心论文` };
+        }
+        return { ok: true, message: '北大法宝已连通，当前暂无更多未读新论文' };
+      } catch (err) {
+        const msg = err instanceof Error ? err.message : String(err);
+        if (/401|403|无效|鉴权|Token|额度/i.test(msg)) {
+          throw new Error(msg);
+        }
+        const fallback = await fetchDailyPapersFromMirrors(slug).catch(() => null);
+        if (fallback && fallback.items.length > 0) {
+          store.upsertDailyPapers(fallback.items);
+          broadcastAll();
+          return { ok: true, message: `已同步 ${fallback.items.length} 篇云端定时论文` };
+        }
+        throw new Error(msg);
+      }
+    }
+
+    // 普通版定时推送模式：拉取云端每日定时推送的多级国内镜像
+    const res = await fetchDailyPapersFromMirrors(slug).catch(() => null);
     if (res && res.items.length > 0) {
       store.upsertDailyPapers(res.items);
       broadcastAll();
@@ -781,10 +815,31 @@ function registerIpcHandlers(): void {
     }
   );
 
+  ipcMain.handle('settings:saveAndTestPkulaw', async (_e, apiKey: string) => {
+    store.updateSettings({ pkulawApiKey: apiKey });
+    if (!apiKey.trim()) {
+      broadcastAll();
+      return {
+        ok: true,
+        message: '已清空北大法宝 Token，恢复普通版云端定时论文推送模式',
+        state: store.getStateBundle(APP_VERSION),
+      };
+    }
+    try {
+      const message = await testPkulawConnection(apiKey);
+      broadcastAll();
+      return { ok: true, message, state: store.getStateBundle(APP_VERSION) };
+    } catch (err) {
+      broadcastAll();
+      return { ok: false, message: (err as Error).message, state: store.getStateBundle(APP_VERSION) };
+    }
+  });
+
   ipcMain.handle('settings:importSharedConfig', async (_e, config: SharedApiConfig) => {
     const cur = store.getSettings();
     let yuanbaoResult: { ok: boolean; message: string } | undefined;
     let byokResult: { ok: boolean; message: string } | undefined;
+    let pkulawResult: { ok: boolean; message: string } | undefined;
 
     if (config.yuanbaoApiKey) {
       const url = config.yuanbaoApiUrl || cur.yuanbaoApiUrl;
@@ -808,8 +863,16 @@ function registerIpcHandlers(): void {
         byokResult = { ok: false, message: `AI 测试失败：${(err as Error).message}` };
       }
     }
+    if (config.pkulawApiKey) {
+      store.updateSettings({ pkulawApiKey: config.pkulawApiKey });
+      try {
+        pkulawResult = { ok: true, message: await testPkulawConnection(config.pkulawApiKey) };
+      } catch (err) {
+        pkulawResult = { ok: false, message: `北大法宝测试失败：${(err as Error).message}` };
+      }
+    }
     broadcastAll();
-    return { yuanbaoResult, byokResult, state: store.getStateBundle(APP_VERSION) };
+    return { yuanbaoResult, byokResult, pkulawResult, state: store.getStateBundle(APP_VERSION) };
   });
 
   let lastVerifiedUpdate: AppUpdateInfo | null = null;

@@ -52,9 +52,10 @@ interface PersistedDatabase {
   goals: Record<string, AcademicYearGoal>;
   checkins: LectureCheckin[];
   nextCheckinId: number;
-  settings: Omit<AppSettings, 'byokApiKey' | 'yuanbaoApiKey'> & {
+  settings: Omit<AppSettings, 'byokApiKey' | 'yuanbaoApiKey' | 'pkulawApiKey'> & {
     byokApiKeyEnc: string;
     yuanbaoApiKeyEnc: string;
+    pkulawApiKeyEnc: string;
   };
 }
 
@@ -135,7 +136,7 @@ export class DesktopStore {
   }
 
   private createEmptyDb(): PersistedDatabase {
-    const { byokApiKey: _b, yuanbaoApiKey: _y, ...rest } = DEFAULT_SETTINGS;
+    const { byokApiKey: _b, yuanbaoApiKey: _y, pkulawApiKey: _p, ...rest } = DEFAULT_SETTINGS;
     return {
       schemaVersion: 3,
       lectures: [],
@@ -155,6 +156,7 @@ export class DesktopStore {
         ...rest,
         byokApiKeyEnc: '',
         yuanbaoApiKeyEnc: '',
+        pkulawApiKeyEnc: '',
       },
     };
   }
@@ -317,6 +319,8 @@ export class DesktopStore {
       byokVisionModel: typeof s.byokVisionModel === 'string' ? s.byokVisionModel : DEFAULT_SETTINGS.byokVisionModel,
       yuanbaoApiUrl: normalizeYuanbaoUrl(s.yuanbaoApiUrl),
       yuanbaoApiKey: decryptSecret(s.yuanbaoApiKeyEnc),
+      pkulawApiKey: decryptSecret(s.pkulawApiKeyEnc || ''),
+      themeAccent: s.themeAccent === 'XTU_RED' ? 'XTU_RED' : 'CLASSIC_BLUE',
       dockIconOnly: Boolean(s.dockIconOnly),
       themeMode: s.themeMode || 'system',
       onboardingCompleted: Boolean(s.onboardingCompleted),
@@ -342,6 +346,8 @@ export class DesktopStore {
     if (patch.byokVisionModel !== undefined) s.byokVisionModel = patch.byokVisionModel.trim();
     if (patch.yuanbaoApiUrl !== undefined) s.yuanbaoApiUrl = normalizeYuanbaoUrl(patch.yuanbaoApiUrl);
     if (patch.yuanbaoApiKey !== undefined) s.yuanbaoApiKeyEnc = encryptSecret(patch.yuanbaoApiKey);
+    if (patch.pkulawApiKey !== undefined) s.pkulawApiKeyEnc = encryptSecret(patch.pkulawApiKey);
+    if (patch.themeAccent !== undefined) s.themeAccent = patch.themeAccent === 'XTU_RED' ? 'XTU_RED' : 'CLASSIC_BLUE';
     if (patch.dockIconOnly !== undefined) s.dockIconOnly = Boolean(patch.dockIconOnly);
     if (patch.themeMode !== undefined) s.themeMode = patch.themeMode;
     if (patch.onboardingCompleted !== undefined) s.onboardingCompleted = Boolean(patch.onboardingCompleted);

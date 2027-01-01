@@ -6,6 +6,8 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.viewModels
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
 import com.xtulaw.assistant.ui.MainScreen
 import com.xtulaw.assistant.ui.MainTab
 import com.xtulaw.assistant.ui.XtuAppViewModel
@@ -22,7 +24,8 @@ class MainActivity : ComponentActivity() {
         enableEdgeToEdge()
         handleWidgetLaunchIntent(intent)
         setContent {
-            XtuLawTheme {
+            val settings by viewModel.settings.collectAsState()
+            XtuLawTheme(themeAccent = settings.themeAccent) {
                 MainScreen(viewModel = viewModel)
             }
         }

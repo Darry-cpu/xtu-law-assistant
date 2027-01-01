@@ -10,10 +10,13 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -34,8 +37,10 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.HelpOutline
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
+import androidx.compose.material.icons.automirrored.filled.MenuBook
 import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.BatteryChargingFull
+import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.CloudSync
 import androidx.compose.material.icons.filled.ContentCopy
@@ -48,6 +53,7 @@ import androidx.compose.material.icons.filled.Flag
 import androidx.compose.material.icons.filled.Key
 import androidx.compose.material.icons.filled.Notifications
 import androidx.compose.material.icons.filled.OpenInBrowser
+import androidx.compose.material.icons.filled.Palette
 import androidx.compose.material.icons.filled.Restore
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Share
@@ -107,9 +113,12 @@ import com.xtulaw.assistant.ui.common.SystemIntents
 import com.xtulaw.assistant.ui.common.adaptiveNavigationBarsPadding
 import com.xtulaw.assistant.ui.common.adaptiveStatusBarsPadding
 import com.xtulaw.assistant.ui.common.bounceClickable
+import com.xtulaw.assistant.ui.theme.BrandBlueLight
 import com.xtulaw.assistant.ui.theme.MintGreen
 import com.xtulaw.assistant.ui.theme.SoftAmber
 import com.xtulaw.assistant.ui.theme.SoftCoral
+import com.xtulaw.assistant.ui.theme.ThemeAccent
+import com.xtulaw.assistant.ui.theme.XtuRedLight
 import com.xtulaw.assistant.widget.Widget1x4Provider
 import com.xtulaw.assistant.widget.Widget2x2Provider
 import com.xtulaw.assistant.widget.Widget2x4Provider
@@ -117,6 +126,7 @@ import com.xtulaw.assistant.widget.WidgetUpdater
 
 private enum class SettingsSubPage { NONE, API_HUB, ADVANCED_SYNC }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun SettingsScreen(
     settings: AppSettings,
@@ -124,6 +134,8 @@ fun SettingsScreen(
     yuanbaoTestFeedback: Pair<Boolean, String>?,
     isTestingByok: Boolean,
     byokTestFeedback: Pair<Boolean, String>?,
+    isTestingPkulaw: Boolean,
+    pkulawTestFeedback: Pair<Boolean, String>?,
     isCheckingUpdate: Boolean,
     openApiConfigOnEnter: Boolean,
     onConsumedApiConfigJump: () -> Unit,
@@ -132,7 +144,10 @@ fun SettingsScreen(
     onTestYuanbao: (String, String) -> Unit,
     onSaveByok: (String, String, String, String) -> Unit,
     onTestByok: (String, String, String, String) -> Unit,
+    onSavePkulaw: (String) -> Unit,
+    onTestPkulaw: (String) -> Unit,
     onImportSharedConfig: (SharedApiConfig) -> Unit,
+    onSelectThemeAccent: (String) -> Unit,
     onToggleDockIconOnly: (Boolean) -> Unit,
     onSaveSync: (String, Boolean) -> Unit,
     onSaveCheckinPrefs: (Int, Boolean) -> Unit,
@@ -190,6 +205,7 @@ fun SettingsScreen(
 
     val hasYuanbao = settings.yuanbaoApiKey.isNotBlank()
     val hasAi = settings.byokApiKey.isNotBlank()
+    val hasPkulaw = settings.pkulawApiKey.isNotBlank()
 
     Box(modifier = Modifier.fillMaxSize()) {
         Column(
@@ -276,7 +292,10 @@ fun SettingsScreen(
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
-                            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            FlowRow(
+                                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                verticalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
                                 SoftPillBadge(
                                     text = if (hasYuanbao) "专属元宝 已配置" else "默认云端征文",
                                     containerColor = MintGreen.copy(alpha = 0.14f),
@@ -286,6 +305,11 @@ fun SettingsScreen(
                                     text = if (hasAi) "AI 大模型 已配置" else "默认离线识图",
                                     containerColor = if (hasAi) MintGreen.copy(alpha = 0.14f) else MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.72f),
                                     contentColor = if (hasAi) MintGreen else MaterialTheme.colorScheme.primary
+                                )
+                                SoftPillBadge(
+                                    text = if (hasPkulaw) "北大法宝 即时论文" else "定时论文推送",
+                                    containerColor = if (hasPkulaw) MintGreen.copy(alpha = 0.14f) else MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.72f),
+                                    contentColor = if (hasPkulaw) MintGreen else MaterialTheme.colorScheme.primary
                                 )
                             }
                         }
@@ -369,6 +393,11 @@ fun SettingsScreen(
 
                 // 分组 3：外观与日常习惯
                 SettingsGroup(title = "外观与习惯") {
+                    ThemeAccentSelectorRow(
+                        selectedAccent = settings.themeAccent,
+                        onSelectAccent = onSelectThemeAccent
+                    )
+                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant, modifier = Modifier.padding(start = 52.dp))
                     SettingsSwitchItem(
                         icon = Icons.Default.Dock,
                         title = "导航栏仅显示图标",
@@ -493,7 +522,7 @@ fun SettingsScreen(
             }
         }
 
-        // 二级子页 1：统一直观的「元宝搜索 & AI 识图密钥配置」中心
+        // 二级子页 1：统一直观的「元宝搜索、AI 识图 & 北大法宝论文密钥配置」中心
         SmoothOverlayPage(visible = subPage == SettingsSubPage.API_HUB) {
             ApiConfigHubSubPage(
                 settings = settings,
@@ -501,11 +530,15 @@ fun SettingsScreen(
                 yuanbaoTestFeedback = yuanbaoTestFeedback,
                 isTestingByok = isTestingByok,
                 byokTestFeedback = byokTestFeedback,
+                isTestingPkulaw = isTestingPkulaw,
+                pkulawTestFeedback = pkulawTestFeedback,
                 onBack = { subPage = SettingsSubPage.NONE },
                 onSaveYuanbao = onSaveYuanbao,
                 onTestYuanbao = onTestYuanbao,
                 onSaveByok = onSaveByok,
                 onTestByok = onTestByok,
+                onSavePkulaw = onSavePkulaw,
+                onTestPkulaw = onTestPkulaw,
                 onImportSharedConfig = onImportSharedConfig,
                 onToast = onToast
             )
@@ -533,6 +566,117 @@ private fun SettingsGroup(title: String, content: @Composable () -> Unit) {
         )
         GlassCard(cornerRadius = 20.dp, modifier = Modifier.fillMaxWidth()) {
             Column(modifier = Modifier.fillMaxWidth()) { content() }
+        }
+    }
+}
+
+@Composable
+private fun ThemeAccentSelectorRow(
+    selectedAccent: String,
+    onSelectAccent: (String) -> Unit
+) {
+    Column(
+        verticalArrangement = Arrangement.spacedBy(11.dp),
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 16.dp, vertical = 14.dp)
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Icon(
+                imageVector = Icons.Default.Palette,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.primary,
+                modifier = Modifier.size(22.dp)
+            )
+            Spacer(Modifier.width(14.dp))
+            Column(modifier = Modifier.weight(1f)) {
+                Text("主题配色", style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.Medium)
+                Spacer(Modifier.height(2.dp))
+                Text(
+                    text = "支持湘潭大学校徽红「湘大红」与极简「经典蓝」随时切换",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+        }
+
+        Row(
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(start = 36.dp)
+        ) {
+            ThemeAccentChip(
+                label = "经典蓝",
+                subtitle = "清透蓝",
+                swatchColor = BrandBlueLight,
+                selected = selectedAccent != ThemeAccent.XTU_RED,
+                onClick = { if (selectedAccent == ThemeAccent.XTU_RED) onSelectAccent(ThemeAccent.CLASSIC_BLUE) },
+                modifier = Modifier.weight(1f)
+            )
+            ThemeAccentChip(
+                label = "湘大红",
+                subtitle = "校徽正红",
+                swatchColor = XtuRedLight,
+                selected = selectedAccent == ThemeAccent.XTU_RED,
+                onClick = { if (selectedAccent != ThemeAccent.XTU_RED) onSelectAccent(ThemeAccent.XTU_RED) },
+                modifier = Modifier.weight(1f)
+            )
+        }
+    }
+}
+
+@Composable
+private fun ThemeAccentChip(
+    label: String,
+    subtitle: String,
+    swatchColor: androidx.compose.ui.graphics.Color,
+    selected: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val bg = if (selected) swatchColor.copy(alpha = 0.12f) else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f)
+    val borderColor = if (selected) swatchColor else MaterialTheme.colorScheme.outlineVariant
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(9.dp),
+        modifier = modifier
+            .clip(RoundedCornerShape(14.dp))
+            .background(bg)
+            .border(width = if (selected) 1.5.dp else 1.dp, color = borderColor, shape = RoundedCornerShape(14.dp))
+            .bounceClickable(pressedScale = 0.94f, haptic = true, onClick = onClick)
+            .padding(horizontal = 12.dp, vertical = 10.dp)
+    ) {
+        Box(
+            contentAlignment = Alignment.Center,
+            modifier = Modifier
+                .size(22.dp)
+                .clip(CircleShape)
+                .background(swatchColor)
+        ) {
+            if (selected) {
+                Icon(
+                    imageVector = Icons.Default.Check,
+                    contentDescription = null,
+                    tint = androidx.compose.ui.graphics.Color.White,
+                    modifier = Modifier.size(14.dp)
+                )
+            }
+        }
+        Column(modifier = Modifier.weight(1f)) {
+            Text(
+                text = label,
+                style = MaterialTheme.typography.titleSmall,
+                color = if (selected) swatchColor else MaterialTheme.colorScheme.onSurface,
+                fontWeight = FontWeight.SemiBold,
+                maxLines = 1
+            )
+            Text(
+                text = subtitle,
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 1
+            )
         }
     }
 }
@@ -660,11 +804,15 @@ private fun ApiConfigHubSubPage(
     yuanbaoTestFeedback: Pair<Boolean, String>?,
     isTestingByok: Boolean,
     byokTestFeedback: Pair<Boolean, String>?,
+    isTestingPkulaw: Boolean,
+    pkulawTestFeedback: Pair<Boolean, String>?,
     onBack: () -> Unit,
     onSaveYuanbao: (String, String) -> Unit,
     onTestYuanbao: (String, String) -> Unit,
     onSaveByok: (String, String, String, String) -> Unit,
     onTestByok: (String, String, String, String) -> Unit,
+    onSavePkulaw: (String) -> Unit,
+    onTestPkulaw: (String) -> Unit,
     onImportSharedConfig: (SharedApiConfig) -> Unit,
     onToast: (String) -> Unit
 ) {
@@ -695,6 +843,11 @@ private fun ApiConfigHubSubPage(
     var showAiKey by remember { mutableStateOf(false) }
     var showAiGuide by remember { mutableStateOf(false) }
     var showAiAdvanced by remember { mutableStateOf(false) }
+
+    // 2.5 北大法宝 MCP 论文推送接口配置
+    var pkulawKey by remember(settings.pkulawApiKey) { mutableStateOf(settings.pkulawApiKey) }
+    var showPkulawKey by remember { mutableStateOf(false) }
+    var showPkulawGuide by remember { mutableStateOf(false) }
 
     // 3. 剪贴板自动嗅探状态（从浏览器/微信复制完 Key 或口令切回本页立即提示一键填入！）
     var sniffedCandidate by remember { mutableStateOf<ClipboardKeyCandidate?>(null) }
@@ -957,7 +1110,7 @@ private fun ApiConfigHubSubPage(
                             Spacer(Modifier.width(5.dp))
                             Text("导入口令", maxLines = 1, softWrap = false)
                         }
-                        val hasAnyConfigured = settings.yuanbaoApiKey.isNotBlank() || settings.byokApiKey.isNotBlank()
+                        val hasAnyConfigured = settings.yuanbaoApiKey.isNotBlank() || settings.byokApiKey.isNotBlank() || settings.pkulawApiKey.isNotBlank()
                         OutlinedButton(
                             onClick = {
                                 if (!hasAnyConfigured) {
@@ -1264,6 +1417,88 @@ private fun ApiConfigHubSubPage(
                     }
 
                     byokTestFeedback?.let { (ok, msg) ->
+                        ApiInlineFeedbackBanner(success = ok, message = msg)
+                    }
+                }
+            }
+
+            // 卡片 C：北大法宝 MCP 论文接口（选填·即时刷新核心法学论文）
+            GlassCard(cornerRadius = 22.dp, modifier = Modifier.fillMaxWidth()) {
+                Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        Box(
+                            contentAlignment = Alignment.Center,
+                            modifier = Modifier
+                                .size(36.dp)
+                                .clip(CircleShape)
+                                .background(MaterialTheme.colorScheme.primaryContainer)
+                        ) {
+                            Icon(Icons.AutoMirrored.Filled.MenuBook, null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(18.dp))
+                        }
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text("北大法宝 MCP 论文接口（选填·即时刷新）", style = MaterialTheme.typography.titleSmall)
+                            Text(
+                                text = "普通版免配置享每日早 08:00 定时推送；填入个人 Token 可在「每日论文」随时下拉实时拉取 10 篇新核心论文",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                    }
+
+                    ApiStepGuideAccordion(
+                        title = "怎么获取北大法宝 MCP Access Token？（3 步教程）",
+                        expanded = showPkulawGuide,
+                        onToggle = { showPkulawGuide = !showPkulawGuide },
+                        steps = listOf(
+                            "登录北大法宝 AI / MCP 开放平台（或法宝账户中心），开通法学期刊 MCP 服务并生成个人 Access Token。",
+                            "直接粘贴 Token 到下方输入框（自动兼容带或不带 Bearer 前缀，并采用 Android Keystore 硬件级加密存储）。",
+                            "点击「保存并测试接口」（0 积分连通校验），通过后到「征文 → 每日论文」下拉即可随时实时推送 10 篇新论文；清空保存可随时恢复普通定时推送模式。"
+                        ),
+                        links = listOf(
+                            "打开北大法宝 MCP" to "https://www.pkulaw.com/"
+                        ),
+                        copyDesktopLink = "复制法宝链接发电脑打开" to "https://www.pkulaw.com/",
+                        onOpenUrl = { SystemIntents.openUrl(context, it) },
+                        onCopyUrl = { url ->
+                            SystemIntents.copyToClipboard(context, "北大法宝", url)
+                            onToast("已复制北大法宝链接，可在电脑浏览器打开获取 Token")
+                        }
+                    )
+
+                    OutlinedTextField(
+                        value = pkulawKey,
+                        onValueChange = { pkulawKey = it },
+                        label = { Text("粘贴北大法宝 MCP Access Token") },
+                        placeholder = { Text("支持直接粘贴 Token 或 Bearer xxx（留空为普通定时版）") },
+                        trailingIcon = {
+                            IconButton(onClick = { showPkulawKey = !showPkulawKey }) {
+                                Icon(if (showPkulawKey) Icons.Default.VisibilityOff else Icons.Default.Visibility, null)
+                            }
+                        },
+                        visualTransformation = if (showPkulawKey) VisualTransformation.None else PasswordVisualTransformation(),
+                        singleLine = true,
+                        shape = RoundedCornerShape(14.dp),
+                        modifier = Modifier.fillMaxWidth()
+                    )
+
+                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
+                        OutlinedButton(
+                            onClick = { onSavePkulaw(pkulawKey) },
+                            shape = CircleShape,
+                            modifier = Modifier.weight(1f).height(44.dp)
+                        ) { Text(if (pkulawKey.isBlank()) "清空恢复定时" else "仅保存") }
+                        Button(
+                            onClick = { onTestPkulaw(pkulawKey) },
+                            enabled = !isTestingPkulaw && pkulawKey.isNotBlank(),
+                            shape = CircleShape,
+                            modifier = Modifier.weight(1.25f).height(44.dp)
+                        ) {
+                            if (isTestingPkulaw) CircularProgressIndicator(Modifier.size(16.dp), strokeWidth = 2.dp, color = MaterialTheme.colorScheme.onPrimary)
+                            else Text("保存并测试接口")
+                        }
+                    }
+
+                    pkulawTestFeedback?.let { (ok, msg) ->
                         ApiInlineFeedbackBanner(success = ok, message = msg)
                     }
                 }

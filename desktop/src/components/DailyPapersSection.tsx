@@ -53,6 +53,7 @@ interface DailyPapersListViewProps {
   bookmarkedOnly: boolean;
   isSyncing: boolean;
   lastRefreshSucceeded: boolean;
+  hasPkulawApiKey?: boolean;
   onSelectBookmarkedOnly: (v: boolean) => void;
   onRefresh: () => void;
   onOpenDetail: (id: string) => void;
@@ -68,6 +69,7 @@ export const DailyPapersListView: React.FC<DailyPapersListViewProps> = ({
   bookmarkedOnly,
   isSyncing,
   lastRefreshSucceeded,
+  hasPkulawApiKey = false,
   onSelectBookmarkedOnly,
   onRefresh,
   onOpenDetail,
@@ -180,10 +182,10 @@ export const DailyPapersListView: React.FC<DailyPapersListViewProps> = ({
         isRefreshing={isSyncing}
         lastRefreshSucceeded={lastRefreshSucceeded}
         onRefresh={onRefresh}
-        pullingText="下拉同步每日论文"
-        releaseText="松手立即同步"
-        refreshingText="正在同步核心期刊论文…"
-        completedText="已同步最新精选论文"
+        pullingText={hasPkulawApiKey ? '下拉即时推送新核心论文' : '下拉同步云端定时论文'}
+        releaseText={hasPkulawApiKey ? '松手调用北大法宝实时拉取' : '松手同步今日精选'}
+        refreshingText={hasPkulawApiKey ? '正在通过北大法宝 API 实时精选 10 篇…' : '正在同步云端核心期刊论文…'}
+        completedText={hasPkulawApiKey ? '已实时推送最新核心论文' : '已同步最新精选论文'}
       >
         {filtered.length === 0 ? (
           <div
@@ -205,7 +207,11 @@ export const DailyPapersListView: React.FC<DailyPapersListViewProps> = ({
                   ? '未匹配到相关核心论文'
                   : '该学科暂无精选论文'}
             </div>
-            <div style={{ fontSize: 13 }}>每日早 08:00 自动精选 10 篇近三年核心法学期刊论文</div>
+            <div style={{ fontSize: 13 }}>
+              {hasPkulawApiKey
+                ? '已接入北大法宝 API 即时模式，点击刷新即可实时推送 10 篇新核心论文'
+                : '普通版每日早 08:00 定时推送 10 篇核心论文；配置北大法宝 API 可随时即时刷新'}
+            </div>
           </div>
         ) : (
           <div style={{ padding: '4px 22px 28px', display: 'flex', flexDirection: 'column', gap: 18 }}>

@@ -16,7 +16,8 @@ class ApiConfigShareCodecTest {
             byokApiKey = "1234567890abcdef1234567890abcdef.AbCdEf12345678",
             byokBaseUrl = "https://open.bigmodel.cn/api/paas/v4",
             byokTextModel = "glm-4-flash-250414",
-            byokVisionModel = "glm-4v-flash"
+            byokVisionModel = "glm-4v-flash",
+            pkulawApiKey = "pkulaw_test_token_1234567890"
         )
         val msg = ApiConfigShareCodec.encodeShareMessage(src)
         assertTrue(msg.contains(ApiConfigShareCodec.PREFIX))
@@ -26,6 +27,8 @@ class ApiConfigShareCodecTest {
         assertEquals(src.yuanbaoApiKey, decoded!!.yuanbaoApiKey)
         assertEquals(src.byokApiKey, decoded.byokApiKey)
         assertEquals("glm-4v-flash", decoded.byokVisionModel)
+        assertEquals(src.pkulawApiKey, decoded.pkulawApiKey)
+        assertTrue(decoded.summaryLabel().contains("北大法宝论文"))
     }
 
     @Test

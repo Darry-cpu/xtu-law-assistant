@@ -149,6 +149,7 @@ fun CfpsScreen(
     lastRefreshSucceeded: Boolean = true,
     isSyncingPapers: Boolean = false,
     lastPapersRefreshSucceeded: Boolean = true,
+    hasPkulawApiKey: Boolean = false,
     isBusy: Boolean,
     manualDialogSeed: String?,
     isWideScreen: Boolean,
@@ -401,8 +402,10 @@ fun CfpsScreen(
                 Text(
                     text = if (channelMode == CfpChannelMode.CFPS) {
                         "征稿中 ${activeList.size} 项"
+                    } else if (hasPkulawApiKey) {
+                        "北大法宝 API · 下拉即时刷新"
                     } else {
-                        "74本核心刊 · 近三年每日10篇"
+                        "74本核心刊 · 每日定时推送"
                     },
                     style = MaterialTheme.typography.labelMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -457,6 +460,7 @@ fun CfpsScreen(
                     bookmarkedOnly = papersBookmarkedOnly,
                     isSyncing = isSyncingPapers,
                     lastRefreshSucceeded = lastPapersRefreshSucceeded,
+                    hasPkulawApiKey = hasPkulawApiKey,
                     isWideScreen = isWideScreen,
                     onSelectBookmarkedOnly = { papersBookmarkedOnly = it },
                     onRefresh = onRefreshPapers,
@@ -781,10 +785,13 @@ fun CfpDetailPage(
     var confirmDelete by remember { mutableStateOf(false) }
     var showEditDiscipline by remember { mutableStateOf(false) }
 
+    val themePrimary = MaterialTheme.colorScheme.primary
     val heroGradient = when {
         daysLeft != null && daysLeft in 0..7 -> Brush.linearGradient(listOf(Color(0xFFFF5E57), Color(0xFFFF8A65)))
         daysLeft != null && daysLeft in 8..30 -> Brush.linearGradient(listOf(Color(0xFFF59E0B), Color(0xFFFBBF24)))
-        else -> Brush.linearGradient(listOf(Color(0xFF007AFF), Color(0xFF42A5FF)))
+        else -> Brush.linearGradient(
+            listOf(themePrimary, androidx.compose.ui.graphics.lerp(themePrimary, Color.White, 0.22f))
+        )
     }
 
     Column(

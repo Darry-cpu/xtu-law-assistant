@@ -9,9 +9,10 @@ const HEX_KEY_REGEX = /^[0-9a-fA-F]{28,64}$/;
 
 export function sanitizeApiKey(raw: string): string {
   let s = (raw || '').trim();
+  s = s.replace(/^(?:(?:API[_\s-]?KEY|TENCENTCLOUD_WSA_APIKEY|PKULAW_MCP_AUTHORIZATION)\s*[:=：]\s*)/i, '');
+  s = s.replace(/^["'`“”‘’\s]+|["'`“”‘’\s]+$/g, '');
   s = s.replace(/^(?:Authorization\s*[:：]\s*)/i, '');
   s = s.replace(/^(?:Bearer\s+)/i, '');
-  s = s.replace(/^(?:(?:API[_\s-]?KEY|TENCENTCLOUD_WSA_APIKEY)\s*[:=：]\s*)/i, '');
   s = s.replace(/^["'`“”‘’\s]+|["'`“”‘’\s]+$/g, '');
   s = s.replace(/\s+/g, '');
   return s;
@@ -46,16 +47,23 @@ export function summarizeSharedConfig(cfg: SharedApiConfig): string {
   const parts: string[] = [];
   if (cfg.yuanbaoApiKey) parts.push('元宝搜索');
   if (cfg.byokApiKey) parts.push('AI 识图与解析');
+  if (cfg.pkulawApiKey) parts.push('北大法宝论文');
   return parts.join(' + ');
 }
 
 /**
  * 与 Android 端 ApiConfigShareCodec.kt 100% 互通的口令编码格式 `XTULAW_CFG_V1:<base64url>`
  */
-export function encodeShareCode(settings: Pick<AppSettings, 'yuanbaoApiKey' | 'yuanbaoApiUrl' | 'byokApiKey' | 'byokBaseUrl' | 'byokTextModel' | 'byokVisionModel'>): string {
+export function encodeShareCode(
+  settings: Pick<
+    AppSettings,
+    'yuanbaoApiKey' | 'yuanbaoApiUrl' | 'byokApiKey' | 'byokBaseUrl' | 'byokTextModel' | 'byokVisionModel'
+  > & { pkulawApiKey?: string }
+): string {
   const yk = sanitizeApiKey(settings.yuanbaoApiKey);
   const ak = sanitizeApiKey(settings.byokApiKey);
-  if (!yk && !ak) {
+  const pk = sanitizeApiKey(settings.pkulawApiKey || '');
+  if (!yk && !ak && !pk) {
     throw new Error('请至少先配置一个密钥后再导出分享口令');
   }
   const obj: Record<string, string> = {};
@@ -69,10 +77,18 @@ export function encodeShareCode(settings: Pick<AppSettings, 'yuanbaoApiKey' | 'y
     if (settings.byokTextModel.trim()) obj.tm = settings.byokTextModel.trim();
     obj.vm = settings.byokVisionModel.trim();
   }
+  if (pk) {
+    obj.pk = pk;
+  }
   return `${SHARE_CODE_PREFIX}${toBase64Url(JSON.stringify(obj))}`;
 }
 
-export function encodeShareMessage(settings: Pick<AppSettings, 'yuanbaoApiKey' | 'yuanbaoApiUrl' | 'byokApiKey' | 'byokBaseUrl' | 'byokTextModel' | 'byokVisionModel'>): string {
+export function encodeShareMessage(
+  settings: Pick<
+    AppSettings,
+    'yuanbaoApiKey' | 'yuanbaoApiUrl' | 'byokApiKey' | 'byokBaseUrl' | 'byokTextModel' | 'byokVisionModel'
+  > & { pkulawApiKey?: string }
+): string {
   const code = encodeShareCode(settings);
   return [
     '【湘大法学助手·一键配置口令】',
@@ -88,7 +104,8 @@ export function decodeShareCode(raw: string): SharedApiConfig | null {
     const parsed = JSON.parse(fromBase64Url(m[1])) as Record<string, unknown>;
     const yk = sanitizeApiKey(String(parsed.yk ?? ''));
     const ak = sanitizeApiKey(String(parsed.ak ?? ''));
-    if (!yk && !ak) return null;
+    const pk = sanitizeApiKey(String(parsed.pk ?? ''));
+    if (!yk && !ak && !pk) return null;
     return {
       yuanbaoApiKey: yk,
       yuanbaoApiUrl: String(parsed.yu ?? '').trim(),
@@ -96,6 +113,7 @@ export function decodeShareCode(raw: string): SharedApiConfig | null {
       byokBaseUrl: String(parsed.au ?? '').trim(),
       byokTextModel: String(parsed.tm ?? '').trim(),
       byokVisionModel: String(parsed.vm ?? '').trim(),
+      pkulawApiKey: pk,
     };
   } catch {
     return null;
@@ -104,7 +122,7 @@ export function decodeShareCode(raw: string): SharedApiConfig | null {
 
 export function detectClipboardCandidate(
   rawClipboard: string,
-  currentSettings: Pick<AppSettings, 'yuanbaoApiKey' | 'byokApiKey'>
+  currentSettings: Pick<AppSettings, 'yuanbaoApiKey' | 'byokApiKey'> & { pkulawApiKey?: string }
 ): ClipboardKeyCandidate | null {
   const trimmed = (rawClipboard || '').trim();
   if (trimmed.length < 16) return null;
@@ -113,7 +131,8 @@ export function detectClipboardCandidate(
   if (shared) {
     const yuanbaoNew = Boolean(shared.yuanbaoApiKey) && shared.yuanbaoApiKey !== currentSettings.yuanbaoApiKey;
     const byokNew = Boolean(shared.byokApiKey) && shared.byokApiKey !== currentSettings.byokApiKey;
-    if (yuanbaoNew || byokNew) {
+    const pkulawNew = Boolean(shared.pkulawApiKey) && shared.pkulawApiKey !== (currentSettings.pkulawApiKey || '');
+    if (yuanbaoNew || byokNew || pkulawNew) {
       return { kind: 'shareCode', config: shared, summary: summarizeSharedConfig(shared) };
     }
     return null;

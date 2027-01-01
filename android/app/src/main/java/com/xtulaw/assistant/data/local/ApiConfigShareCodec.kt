@@ -9,14 +9,17 @@ data class SharedApiConfig(
     val byokApiKey: String = "",
     val byokBaseUrl: String = "",
     val byokTextModel: String = "",
-    val byokVisionModel: String = ""
+    val byokVisionModel: String = "",
+    val pkulawApiKey: String = ""
 ) {
     val hasYuanbao: Boolean get() = yuanbaoApiKey.isNotBlank()
     val hasByok: Boolean get() = byokApiKey.isNotBlank()
+    val hasPkulaw: Boolean get() = pkulawApiKey.isNotBlank()
 
     fun summaryLabel(): String = buildList {
         if (hasYuanbao) add("元宝搜索")
         if (hasByok) add("AI 识图与解析")
+        if (hasPkulaw) add("北大法宝论文")
     }.joinToString(" + ")
 }
 
@@ -44,7 +47,8 @@ object ApiConfigShareCodec {
     fun encodeRawCode(settings: AppSettings): String {
         val yk = SecureSettingsStore.sanitizeApiKey(settings.yuanbaoApiKey)
         val ak = SecureSettingsStore.sanitizeApiKey(settings.byokApiKey)
-        require(yk.isNotBlank() || ak.isNotBlank()) { "请至少先配置一个密钥后再导出分享口令" }
+        val pk = SecureSettingsStore.sanitizeApiKey(settings.pkulawApiKey)
+        require(yk.isNotBlank() || ak.isNotBlank() || pk.isNotBlank()) { "请至少先配置一个密钥后再导出分享口令" }
 
         val obj = JSONObject()
         if (yk.isNotBlank()) {
@@ -56,6 +60,9 @@ object ApiConfigShareCodec {
             if (settings.byokBaseUrl.isNotBlank()) obj.put("au", settings.byokBaseUrl.trim())
             if (settings.byokTextModel.isNotBlank()) obj.put("tm", settings.byokTextModel.trim())
             obj.put("vm", settings.byokVisionModel.trim())
+        }
+        if (pk.isNotBlank()) {
+            obj.put("pk", pk)
         }
         val encoded = Base64.getUrlEncoder().withoutPadding()
             .encodeToString(obj.toString().toByteArray(Charsets.UTF_8))
@@ -79,14 +86,16 @@ object ApiConfigShareCodec {
             val obj = JSONObject(jsonStr)
             val yk = SecureSettingsStore.sanitizeApiKey(obj.optString("yk", ""))
             val ak = SecureSettingsStore.sanitizeApiKey(obj.optString("ak", ""))
-            if (yk.isBlank() && ak.isBlank()) return null
+            val pk = SecureSettingsStore.sanitizeApiKey(obj.optString("pk", ""))
+            if (yk.isBlank() && ak.isBlank() && pk.isBlank()) return null
             SharedApiConfig(
                 yuanbaoApiKey = yk,
                 yuanbaoApiUrl = obj.optString("yu", "").trim(),
                 byokApiKey = ak,
                 byokBaseUrl = obj.optString("au", "").trim(),
                 byokTextModel = obj.optString("tm", "").trim(),
-                byokVisionModel = obj.optString("vm", "").trim()
+                byokVisionModel = obj.optString("vm", "").trim(),
+                pkulawApiKey = pk
             )
         }.getOrNull()
     }
@@ -105,7 +114,8 @@ object ApiConfigShareCodec {
         decode(trimmed)?.let { cfg ->
             val yuanbaoNew = cfg.hasYuanbao && cfg.yuanbaoApiKey != currentSettings.yuanbaoApiKey
             val byokNew = cfg.hasByok && cfg.byokApiKey != currentSettings.byokApiKey
-            if (yuanbaoNew || byokNew) {
+            val pkulawNew = cfg.hasPkulaw && cfg.pkulawApiKey != currentSettings.pkulawApiKey
+            if (yuanbaoNew || byokNew || pkulawNew) {
                 return ClipboardKeyCandidate.ShareCode(cfg)
             }
             return null

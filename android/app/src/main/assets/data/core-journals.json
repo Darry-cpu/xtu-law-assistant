@@ -1,0 +1,532 @@
+{
+  "source": "法学期刊合并去重名单（C刊 / C扩 / C集 / 北核 / CLSCI）",
+  "total": 74,
+  "journals": [
+    {
+      "id": 1,
+      "name": "中国法学",
+      "aliases": [],
+      "language": "zh",
+      "enabled": true
+    },
+    {
+      "id": 2,
+      "name": "法学研究",
+      "aliases": [],
+      "language": "zh",
+      "enabled": true
+    },
+    {
+      "id": 3,
+      "name": "中外法学",
+      "aliases": [],
+      "language": "zh",
+      "enabled": true
+    },
+    {
+      "id": 4,
+      "name": "比较法研究",
+      "aliases": [],
+      "language": "zh",
+      "enabled": true
+    },
+    {
+      "id": 5,
+      "name": "法学",
+      "aliases": [],
+      "language": "zh",
+      "enabled": true
+    },
+    {
+      "id": 6,
+      "name": "法律科学（西北政法大学学报）",
+      "aliases": [
+        "法律科学"
+      ],
+      "language": "zh",
+      "enabled": true
+    },
+    {
+      "id": 7,
+      "name": "法学家",
+      "aliases": [],
+      "language": "zh",
+      "enabled": true
+    },
+    {
+      "id": 8,
+      "name": "法商研究",
+      "aliases": [],
+      "language": "zh",
+      "enabled": true
+    },
+    {
+      "id": 9,
+      "name": "清华法学",
+      "aliases": [],
+      "language": "zh",
+      "enabled": true
+    },
+    {
+      "id": 10,
+      "name": "法学评论",
+      "aliases": [],
+      "language": "zh",
+      "enabled": true
+    },
+    {
+      "id": 11,
+      "name": "政治与法律",
+      "aliases": [],
+      "language": "zh",
+      "enabled": true
+    },
+    {
+      "id": 12,
+      "name": "现代法学",
+      "aliases": [],
+      "language": "zh",
+      "enabled": true
+    },
+    {
+      "id": 13,
+      "name": "环球法律评论",
+      "aliases": [],
+      "language": "zh",
+      "enabled": true
+    },
+    {
+      "id": 14,
+      "name": "东方法学",
+      "aliases": [],
+      "language": "zh",
+      "enabled": true
+    },
+    {
+      "id": 15,
+      "name": "中国刑事法杂志",
+      "aliases": [],
+      "language": "zh",
+      "enabled": true
+    },
+    {
+      "id": 16,
+      "name": "法制与社会发展",
+      "aliases": [],
+      "language": "zh",
+      "enabled": true
+    },
+    {
+      "id": 17,
+      "name": "华东政法大学学报",
+      "aliases": [],
+      "language": "zh",
+      "enabled": true
+    },
+    {
+      "id": 18,
+      "name": "当代法学",
+      "aliases": [],
+      "language": "zh",
+      "enabled": true
+    },
+    {
+      "id": 19,
+      "name": "政法论坛",
+      "aliases": [],
+      "language": "zh",
+      "enabled": true
+    },
+    {
+      "id": 20,
+      "name": "法学论坛",
+      "aliases": [],
+      "language": "zh",
+      "enabled": true
+    },
+    {
+      "id": 21,
+      "name": "行政法学研究",
+      "aliases": [],
+      "language": "zh",
+      "enabled": true
+    },
+    {
+      "id": 22,
+      "name": "法学杂志",
+      "aliases": [],
+      "language": "zh",
+      "enabled": true
+    },
+    {
+      "id": 23,
+      "name": "中国法律评论",
+      "aliases": [],
+      "language": "zh",
+      "enabled": true
+    },
+    {
+      "id": 24,
+      "name": "政法论丛",
+      "aliases": [],
+      "language": "zh",
+      "enabled": true
+    },
+    {
+      "id": 25,
+      "name": "国家检察官学院学报",
+      "aliases": [],
+      "language": "zh",
+      "enabled": true
+    },
+    {
+      "id": 26,
+      "name": "法律适用",
+      "aliases": [],
+      "language": "zh",
+      "enabled": true
+    },
+    {
+      "id": 27,
+      "name": "知识产权",
+      "aliases": [],
+      "language": "zh",
+      "enabled": true
+    },
+    {
+      "id": 28,
+      "name": "法治研究",
+      "aliases": [],
+      "language": "zh",
+      "enabled": true
+    },
+    {
+      "id": 29,
+      "name": "财经法学",
+      "aliases": [],
+      "language": "zh",
+      "enabled": true
+    },
+    {
+      "id": 30,
+      "name": "南大法学",
+      "aliases": [],
+      "language": "zh",
+      "enabled": true
+    },
+    {
+      "id": 31,
+      "name": "中国应用法学",
+      "aliases": [],
+      "language": "zh",
+      "enabled": true
+    },
+    {
+      "id": 32,
+      "name": "月旦法学",
+      "aliases": [],
+      "language": "zh",
+      "enabled": true
+    },
+    {
+      "id": 33,
+      "name": "政大法学评论",
+      "aliases": [],
+      "language": "zh",
+      "enabled": true
+    },
+    {
+      "id": 34,
+      "name": "河北法学",
+      "aliases": [],
+      "language": "zh",
+      "enabled": true
+    },
+    {
+      "id": 35,
+      "name": "交大法学",
+      "aliases": [],
+      "language": "zh",
+      "enabled": true
+    },
+    {
+      "id": 36,
+      "name": "北方法学",
+      "aliases": [],
+      "language": "zh",
+      "enabled": true
+    },
+    {
+      "id": 37,
+      "name": "党内法规研究",
+      "aliases": [],
+      "language": "zh",
+      "enabled": true
+    },
+    {
+      "id": 38,
+      "name": "地方立法研究",
+      "aliases": [],
+      "language": "zh",
+      "enabled": true
+    },
+    {
+      "id": 39,
+      "name": "甘肃政法大学学报",
+      "aliases": [],
+      "language": "zh",
+      "enabled": true
+    },
+    {
+      "id": 40,
+      "name": "国际法研究",
+      "aliases": [],
+      "language": "zh",
+      "enabled": true
+    },
+    {
+      "id": 41,
+      "name": "经贸法律评论",
+      "aliases": [],
+      "language": "zh",
+      "enabled": true
+    },
+    {
+      "id": 42,
+      "name": "荆楚法学",
+      "aliases": [],
+      "language": "zh",
+      "enabled": true
+    },
+    {
+      "id": 43,
+      "name": "竞争政策研究",
+      "aliases": [],
+      "language": "zh",
+      "enabled": true
+    },
+    {
+      "id": 44,
+      "name": "科技与法律（中英文）",
+      "aliases": [
+        "科技与法律"
+      ],
+      "language": "zh",
+      "enabled": true
+    },
+    {
+      "id": 45,
+      "name": "青少年犯罪问题",
+      "aliases": [],
+      "language": "zh",
+      "enabled": true
+    },
+    {
+      "id": 46,
+      "name": "上海政法学院学报（法治论丛）",
+      "aliases": [
+        "上海政法学院学报"
+      ],
+      "language": "zh",
+      "enabled": true
+    },
+    {
+      "id": 47,
+      "name": "苏州大学学报（法学版）",
+      "aliases": [
+        "苏州大学学报"
+      ],
+      "language": "zh",
+      "enabled": true
+    },
+    {
+      "id": 48,
+      "name": "武大国际法评论",
+      "aliases": [],
+      "language": "zh",
+      "enabled": true
+    },
+    {
+      "id": 49,
+      "name": "中国政法大学学报",
+      "aliases": [],
+      "language": "zh",
+      "enabled": true
+    },
+    {
+      "id": 50,
+      "name": "北大法律评论",
+      "aliases": [],
+      "language": "zh",
+      "enabled": true
+    },
+    {
+      "id": 51,
+      "name": "刑法论丛",
+      "aliases": [],
+      "language": "zh",
+      "enabled": true
+    },
+    {
+      "id": 52,
+      "name": "人大法律评论",
+      "aliases": [],
+      "language": "zh",
+      "enabled": true
+    },
+    {
+      "id": 53,
+      "name": "中山大学法律评论",
+      "aliases": [],
+      "language": "zh",
+      "enabled": true
+    },
+    {
+      "id": 54,
+      "name": "民间法",
+      "aliases": [],
+      "language": "zh",
+      "enabled": true
+    },
+    {
+      "id": 55,
+      "name": "法治论坛",
+      "aliases": [],
+      "language": "zh",
+      "enabled": true
+    },
+    {
+      "id": 56,
+      "name": "东南法学",
+      "aliases": [],
+      "language": "zh",
+      "enabled": true
+    },
+    {
+      "id": 57,
+      "name": "法律方法",
+      "aliases": [],
+      "language": "zh",
+      "enabled": true
+    },
+    {
+      "id": 58,
+      "name": "法律史评论",
+      "aliases": [],
+      "language": "zh",
+      "enabled": true
+    },
+    {
+      "id": 59,
+      "name": "经济法论丛",
+      "aliases": [],
+      "language": "zh",
+      "enabled": true
+    },
+    {
+      "id": 60,
+      "name": "经济法论坛",
+      "aliases": [],
+      "language": "zh",
+      "enabled": true
+    },
+    {
+      "id": 61,
+      "name": "私法",
+      "aliases": [],
+      "language": "zh",
+      "enabled": true
+    },
+    {
+      "id": 62,
+      "name": "中德法学论坛",
+      "aliases": [],
+      "language": "zh",
+      "enabled": true
+    },
+    {
+      "id": 63,
+      "name": "上海法学研究",
+      "aliases": [],
+      "language": "zh",
+      "enabled": true
+    },
+    {
+      "id": 64,
+      "name": "法学教育研究",
+      "aliases": [],
+      "language": "zh",
+      "enabled": true
+    },
+    {
+      "id": 65,
+      "name": "法律和社会科学",
+      "aliases": [],
+      "language": "zh",
+      "enabled": true
+    },
+    {
+      "id": 66,
+      "name": "法理——法哲学、法学方法论与人工智能",
+      "aliases": [],
+      "language": "zh",
+      "enabled": true
+    },
+    {
+      "id": 67,
+      "name": "人权研究",
+      "aliases": [],
+      "language": "zh",
+      "enabled": true
+    },
+    {
+      "id": 68,
+      "name": "民商法论丛",
+      "aliases": [],
+      "language": "zh",
+      "enabled": true
+    },
+    {
+      "id": 69,
+      "name": "金融法苑",
+      "aliases": [],
+      "language": "zh",
+      "enabled": true
+    },
+    {
+      "id": 70,
+      "name": "中国不动产法研究",
+      "aliases": [],
+      "language": "zh",
+      "enabled": true
+    },
+    {
+      "id": 71,
+      "name": "中国教育法制评论",
+      "aliases": [],
+      "language": "zh",
+      "enabled": true
+    },
+    {
+      "id": 72,
+      "name": "出土文献与法律史研究",
+      "aliases": [],
+      "language": "zh",
+      "enabled": true
+    },
+    {
+      "id": 73,
+      "name": "China Legal Science",
+      "aliases": [],
+      "language": "en",
+      "enabled": true
+    },
+    {
+      "id": 74,
+      "name": "Frontiers of Law in China",
+      "aliases": [],
+      "language": "en",
+      "enabled": true
+    }
+  ]
+}

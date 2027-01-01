@@ -160,6 +160,12 @@ class XtuAppViewModel(application: Application) : AndroidViewModel(application) 
     private val _byokTestFeedback = MutableStateFlow<Pair<Boolean, String>?>(null)
     val byokTestFeedback: StateFlow<Pair<Boolean, String>?> = _byokTestFeedback.asStateFlow()
 
+    private val _isTestingPkulaw = MutableStateFlow(false)
+    val isTestingPkulaw: StateFlow<Boolean> = _isTestingPkulaw.asStateFlow()
+
+    private val _pkulawTestFeedback = MutableStateFlow<Pair<Boolean, String>?>(null)
+    val pkulawTestFeedback: StateFlow<Pair<Boolean, String>?> = _pkulawTestFeedback.asStateFlow()
+
     private val _isCheckingUpdate = MutableStateFlow(false)
     val isCheckingUpdate: StateFlow<Boolean> = _isCheckingUpdate.asStateFlow()
 
@@ -813,6 +819,46 @@ class XtuAppViewModel(application: Application) : AndroidViewModel(application) 
         }
     }
 
+    fun setThemeAccent(accent: String) {
+        viewModelScope.launch {
+            repo.settingsStore.updateThemeAccent(accent)
+            toast(if (accent == "XTU_RED") "已切换为「湘大红」主题配色" else "已切换为「经典蓝」主题配色", ToastTone.SUCCESS)
+        }
+    }
+
+    fun savePkulawSettings(apiKey: String) {
+        viewModelScope.launch {
+            repo.settingsStore.updatePkulawConfig(apiKey)
+            val clean = com.xtulaw.assistant.data.local.SecureSettingsStore.sanitizeApiKey(apiKey)
+            _pkulawTestFeedback.value = if (clean.isBlank()) {
+                true to "已清空北大法宝 Token，恢复普通版云端定时论文推送模式"
+            } else {
+                true to "北大法宝 Token 已加密保存！前往「每日论文」下拉即可即时刷新核心论文"
+            }
+            toast(if (clean.isBlank()) "已恢复云端定时论文模式" else "北大法宝密钥已加密保存", ToastTone.SUCCESS)
+        }
+    }
+
+    fun saveAndTestPkulaw(apiKey: String) {
+        if (_isTestingPkulaw.value) return
+        viewModelScope.launch {
+            _isTestingPkulaw.value = true
+            _pkulawTestFeedback.value = null
+            try {
+                repo.settingsStore.updatePkulawConfig(apiKey)
+                val msg = repo.testPkulawConnectionDirect(apiKey)
+                _pkulawTestFeedback.value = true to msg
+                toast(msg, ToastTone.SUCCESS)
+            } catch (e: Exception) {
+                val err = e.message ?: "请核对北大法宝 MCP Access Token 是否正确"
+                _pkulawTestFeedback.value = false to err
+                toast("北大法宝测试失败：$err", ToastTone.ERROR)
+            } finally {
+                _isTestingPkulaw.value = false
+            }
+        }
+    }
+
     fun saveByokSettings(baseUrl: String, apiKey: String, textModel: String, visionModel: String) {
         viewModelScope.launch {
             repo.settingsStore.updateByokConfig(baseUrl, apiKey, textModel, visionModel)
@@ -861,6 +907,9 @@ class XtuAppViewModel(application: Application) : AndroidViewModel(application) 
             val visionModel = config.byokVisionModel
             saveAndTestByok(baseUrl, config.byokApiKey, textModel, visionModel)
         }
+        if (config.hasPkulaw) {
+            saveAndTestPkulaw(config.pkulawApiKey)
+        }
     }
 
     fun saveSyncSettings(repoSlug: String, directFallback: Boolean) {
@@ -886,10 +935,13 @@ class XtuAppViewModel(application: Application) : AndroidViewModel(application) 
     fun syncDailyPapersNow() {
         if (_isSyncingPapers.value) return
         viewModelScope.launch {
+            val startedAt = System.currentTimeMillis()
             _isSyncingPapers.value = true
             try {
                 val msg = repo.syncDailyPapersNow()
-                _lastPapersRefreshOk.value = msg.startsWith("已同步")
+                val elapsed = System.currentTimeMillis() - startedAt
+                if (elapsed < 380L) delay(380L - elapsed)
+                _lastPapersRefreshOk.value = msg.startsWith("已同步") || msg.startsWith("北大法宝")
                 toast(msg, if (_lastPapersRefreshOk.value) ToastTone.SUCCESS else ToastTone.INFO)
             } catch (e: Exception) {
                 _lastPapersRefreshOk.value = false

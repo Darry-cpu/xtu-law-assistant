@@ -1,5 +1,5 @@
 {
-  "updated_at": "2026-12-31T11:45:49+08:00",
+  "updated_at": "2027-01-01T10:17:44+08:00",
   "items": [
     {
       "id": "cfp_f6ed1d64",
@@ -146,6 +146,38 @@
       "target_audience": "待确认"
     },
     {
+      "id": "cfp_30ce73b4",
+      "title": "第十届“迈向数据法学”研讨会征稿启事",
+      "category": "会议",
+      "organizer": "清华大学法学院, 清华大学社会科学学院",
+      "discipline_tags": [
+        "数字法"
+      ],
+      "deadline": "2027-08-31",
+      "email": "legaldata@126.com",
+      "requirements": "论文应为原创作品,原则上尚未公开发表。中英文均可,篇幅不限。欢迎合作研究,每位作者限投一篇,以第一作者为准。作者可以使用AI辅助研究和写作,但应在文中说明使用环节与方式,并对论文的真实性和准确性负责。中文论文正文用宋体小四号字,1.5倍行距,注释参照《法学引注手册》。英文论文正文用 Times New Roman 12号字,1.2倍行距,注释参照 APA 体例。为方便匿名评审,请将作者姓名、单位、职称或在读学位、联系方式另页附上,正文中不出现作者信息。",
+      "source_url": "https://www.law.tsinghua.edu.cn/info/1135/20820.htm",
+      "publish_date": "2027-01-01",
+      "target_audience": "不限对象",
+      "canonical_event": "第十届“迈向数据法学”研讨会"
+    },
+    {
+      "id": "cfp_add85186",
+      "title": "中国宪法学自主知识体系建构的多元化立体化探索",
+      "category": "会议",
+      "organizer": "中国法学会宪法学研究会",
+      "discipline_tags": [
+        "宪法行政法"
+      ],
+      "deadline": null,
+      "email": "",
+      "requirements": "年会以专题报告的形式全面系统地论述了建构中国宪法学自主知识体系的基础性理论问题,并专门聚焦自主知识体系的“中国性”、文本解释与理论建构的先后等进行研讨,形成年度学术关注焦点",
+      "source_url": "https://www.jcrb.com/livenews/2026/202701/t20270101_1084971.html",
+      "publish_date": "2027-01-01",
+      "target_audience": "研究生可投",
+      "canonical_event": "中国法学会宪法学研究会第十次会员大会暨2026年年会"
+    },
+    {
       "id": "cfp_dc5b24ee",
       "title": "关于举办上海大学法学院第六届“法学新星”  学术论坛的通知",
       "category": "会议",
@@ -268,7 +300,8 @@
       "requirements": "现代法学杂志\n\n主管/主办:重庆市教育委员会/重庆市教育委员会\n\n国内刊号:CN:50-1020/D\n\n国际刊号:ISSN:1001-2397\n\n- 2026-12-28 21:06\n- 首页\n- 杂志介绍\n- 栏目设置\n- 征稿要求\n- 在线投稿\n- 联系方式\n- 在线留言\n\n期刊信息\n\n中文名称:现代法学杂志\n\n刊",
       "source_url": "https://xdfx.mqikan.com/tougao/email",
       "publish_date": "2026-12-28",
-      "target_audience": "待确认"
+      "target_audience": "待确认",
+      "canonical_event": "现代法学杂志投稿"
     },
     {
       "id": "cfp_1db13284",
@@ -332,6 +365,22 @@
       "source_url": "https://www.toutiao.com/article/7723796248301470246/",
       "publish_date": "2026-12-27",
       "target_audience": "不限对象"
+    },
+    {
+      "id": "cfp_b99716e2",
+      "title": "《涉外法治研究》稿约",
+      "category": "期刊",
+      "organizer": "中山大学法学院､中山大学涉外法治研究院",
+      "discipline_tags": [
+        "国际法"
+      ],
+      "deadline": null,
+      "email": "swfzyjbjb@126.com",
+      "requirements": "来稿体裁不限,论文､评论､书评､案例评析､研究综述､译文皆可,稿件以万字以上为宜,务必符合学术规范。",
+      "source_url": "https://www.yeyulingfeng.com/a/1920036.html",
+      "publish_date": "2026-12-26",
+      "target_audience": "不限对象",
+      "canonical_event": "《涉外法治研究》稿约"
     },
     {
       "id": "cfp_f3229862",

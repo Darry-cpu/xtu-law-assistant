@@ -1,6 +1,8 @@
 import React, { useEffect, useRef, useState } from 'react';
 import {
   ArrowLeft,
+  BookOpen,
+  Check,
   CheckCircle2,
   ChevronDown,
   ChevronUp,
@@ -15,6 +17,7 @@ import {
   KeyRound,
   Monitor,
   Moon,
+  Palette,
   RefreshCw,
   Share2,
   Sparkles,
@@ -31,6 +34,7 @@ import {
   type AppSettings,
   type ClipboardKeyCandidate,
   type SharedApiConfig,
+  type ThemeAccent,
   type ThemeMode,
 } from '../../shared/types';
 import { LiquidSegmentedTabs } from '../components/LiquidSegmentedTabs';
@@ -48,6 +52,7 @@ interface SettingsPageProps {
     textModel: string,
     visionModel: string
   ) => Promise<{ ok: boolean; message: string }>;
+  onSaveAndTestPkulaw: (apiKey: string) => Promise<{ ok: boolean; message: string }>;
   onImportSharedConfig: (config: SharedApiConfig) => Promise<void>;
   onRestoreBackupZip: () => Promise<void>;
   onCreateDesktopShortcut: () => Promise<void>;
@@ -99,6 +104,7 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
   onUpdateSettings,
   onSaveAndTestYuanbao,
   onSaveAndTestByok,
+  onSaveAndTestPkulaw,
   onImportSharedConfig,
   onRestoreBackupZip,
   onCreateDesktopShortcut,
@@ -123,6 +129,11 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
   const [testingByok, setTestingByok] = useState(false);
   const [byokStatusMsg, setByokStatusMsg] = useState<string | null>(null);
 
+  const [pkulawKey, setPkulawKey] = useState(settings.pkulawApiKey);
+  const [showPkulawKey, setShowPkulawKey] = useState(false);
+  const [testingPkulaw, setTestingPkulaw] = useState(false);
+  const [pkulawStatusMsg, setPkulawStatusMsg] = useState<string | null>(null);
+
   const [showAdvancedApi, setShowAdvancedApi] = useState(false);
   const [showDataSource, setShowDataSource] = useState(false);
   const [repoSlug, setRepoSlug] = useState(settings.dataRepoSlug);
@@ -138,6 +149,7 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
     setByokBaseUrl(settings.byokBaseUrl || DEFAULT_BYOK_BASE_URL);
     setByokTextModel(settings.byokTextModel);
     setByokVisionModel(settings.byokVisionModel);
+    setPkulawKey(settings.pkulawApiKey);
     setRepoSlug(settings.dataRepoSlug);
   }, [settings]);
 
@@ -157,6 +169,7 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
       const detected = detectClipboardCandidate(text, {
         yuanbaoApiKey: settings.yuanbaoApiKey,
         byokApiKey: settings.byokApiKey,
+        pkulawApiKey: settings.pkulawApiKey,
       });
       setCandidate(detected);
     } catch {
@@ -170,7 +183,7 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
       sniffClipboard();
     });
     return unsub;
-  }, [settings.yuanbaoApiKey, settings.byokApiKey]);
+  }, [settings.yuanbaoApiKey, settings.byokApiKey, settings.pkulawApiKey]);
 
   const handleApplyCandidate = async () => {
     if (!candidate) return;
@@ -227,6 +240,7 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
         byokBaseUrl: settings.byokBaseUrl,
         byokTextModel: settings.byokTextModel,
         byokVisionModel: settings.byokVisionModel,
+        pkulawApiKey: settings.pkulawApiKey,
       });
       await window.xtuDesktop.copyToClipboard(msg);
       onToast('跨端配置口令已复制！发给室友或粘贴到安卓端即可 3 秒同步', 'success');
@@ -246,7 +260,7 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
     setShareCodeInput('');
   };
 
-  const hasAnyKey = Boolean(settings.yuanbaoApiKey || settings.byokApiKey);
+  const hasAnyKey = Boolean(settings.yuanbaoApiKey || settings.byokApiKey || settings.pkulawApiKey);
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', height: '100%' }}>
@@ -346,6 +360,81 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
           <div style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: 12, color: 'var(--text-muted)' }}>
             {settings.themeMode === 'dark' ? <Moon size={13} /> : settings.themeMode === 'light' ? <Sun size={13} /> : <Monitor size={13} />}
             <span>当前主题模式：{settings.themeMode === 'system' ? '自动跟随 Windows 深浅色' : settings.themeMode === 'dark' ? '深色玻璃模式' : '浅色玻璃模式'}</span>
+          </div>
+
+          {/* 主题配色：经典蓝 / 湘大红（湘潭大学校徽正红 #A2010F） */}
+          <div
+            style={{
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'space-between',
+              gap: 12,
+              flexWrap: 'wrap',
+              paddingTop: 10,
+              borderTop: '1px solid var(--divider)',
+            }}
+          >
+            <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+              <Palette size={17} style={{ color: 'var(--brand-primary)' }} />
+              <div>
+                <div style={{ fontSize: 13.5, fontWeight: 600 }}>主题配色</div>
+                <div style={{ fontSize: 12, color: 'var(--text-secondary)' }}>
+                  支持湘潭大学校徽红「湘大红」与极简「经典蓝」随时切换
+                </div>
+              </div>
+            </div>
+            <div style={{ display: 'flex', gap: 8 }}>
+              {(
+                [
+                  { id: 'CLASSIC_BLUE' as ThemeAccent, label: '经典蓝', desc: '清透蓝', color: '#007AFF' },
+                  { id: 'XTU_RED' as ThemeAccent, label: '湘大红', desc: '校徽正红', color: '#A2010F' },
+                ] as const
+              ).map((opt) => {
+                const selected = (settings.themeAccent || 'CLASSIC_BLUE') === opt.id;
+                return (
+                  <button
+                    key={opt.id}
+                    type="button"
+                    className="bounce-btn"
+                    onClick={() => {
+                      if (!selected) {
+                        void onUpdateSettings({ themeAccent: opt.id });
+                        onToast(`已切换为「${opt.label}」主题配色`, 'success');
+                      }
+                    }}
+                    style={{
+                      display: 'inline-flex',
+                      alignItems: 'center',
+                      gap: 8,
+                      padding: '7px 13px',
+                      borderRadius: 12,
+                      border: selected ? `1.5px solid ${opt.color}` : '1px solid var(--input-border)',
+                      background: selected ? `${opt.color}18` : 'var(--bg-subtle)',
+                      color: selected ? opt.color : 'var(--text-primary)',
+                      fontWeight: 600,
+                      fontSize: 12.5,
+                    }}
+                  >
+                    <span
+                      style={{
+                        width: 16,
+                        height: 16,
+                        borderRadius: '50%',
+                        background: opt.color,
+                        display: 'inline-flex',
+                        alignItems: 'center',
+                        justifyContent: 'center',
+                        color: '#fff',
+                      }}
+                    >
+                      {selected ? <Check size={10} strokeWidth={3} /> : null}
+                    </span>
+                    <span>{opt.label}</span>
+                    <span style={{ fontSize: 11, fontWeight: 500, opacity: 0.72 }}>{opt.desc}</span>
+                  </button>
+                );
+              })}
+            </div>
           </div>
 
           <SwitchRow
@@ -688,6 +777,70 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
                   <input className="field-input" value={yuanbaoUrl} onChange={(e) => setYuanbaoUrl(e.target.value)} />
                 </label>
               </div>
+            )}
+          </div>
+
+          {/* 增强项 3：北大法宝 MCP 论文推送接口（API 即时刷新模式） */}
+          <div style={{ border: '1px solid var(--divider)', borderRadius: 16, padding: 14, display: 'flex', flexDirection: 'column', gap: 10 }}>
+            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 8 }}>
+              <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                <BookOpen size={15} style={{ color: 'var(--brand-primary)' }} />
+                <div>
+                  <div style={{ fontSize: 13.5, fontWeight: 700 }}>北大法宝 MCP 论文接口（选填 · 即时刷新核心论文）</div>
+                  <div style={{ fontSize: 12, color: 'var(--text-secondary)' }}>
+                    普通版免配置享每日早 08:00 定时推送；填入个人 Token 可在「每日论文」随时点击刷新实时拉取 10 篇新论文
+                  </div>
+                </div>
+              </div>
+              <button
+                className="btn-ghost"
+                style={{ fontSize: 12, color: 'var(--brand-primary)' }}
+                onClick={() => window.xtuDesktop.openExternal('https://www.pkulaw.com/')}
+              >
+                北大法宝平台 <ExternalLink size={12} />
+              </button>
+            </div>
+
+            <div style={{ display: 'flex', gap: 8 }}>
+              <div style={{ position: 'relative', flex: 1 }}>
+                <input
+                  type={showPkulawKey ? 'text' : 'password'}
+                  className="field-input"
+                  style={{ paddingRight: 38 }}
+                  placeholder="粘贴北大法宝 MCP Access Token（兼容 Bearer 前缀，留空恢复定时推送）"
+                  value={pkulawKey}
+                  onChange={(e) => setPkulawKey(e.target.value)}
+                />
+                <button
+                  type="button"
+                  className="btn-ghost"
+                  onClick={() => setShowPkulawKey((v) => !v)}
+                  style={{ position: 'absolute', right: 4, top: '50%', transform: 'translateY(-50%)', padding: 6 }}
+                >
+                  {showPkulawKey ? <EyeOff size={15} /> : <Eye size={15} />}
+                </button>
+              </div>
+              <button
+                className="btn-primary"
+                style={{ height: 40, padding: '0 14px', fontSize: 12.5, flexShrink: 0 }}
+                disabled={testingPkulaw}
+                onClick={async () => {
+                  setTestingPkulaw(true);
+                  setPkulawStatusMsg(null);
+                  try {
+                    const res = await onSaveAndTestPkulaw(pkulawKey);
+                    setPkulawStatusMsg(res.message);
+                  } finally {
+                    setTestingPkulaw(false);
+                  }
+                }}
+              >
+                {testingPkulaw ? <RefreshCw size={14} style={{ animation: 'spinArc 0.8s linear infinite' }} /> : null}
+                {pkulawKey.trim() ? '保存并测试' : '清空恢复定时'}
+              </button>
+            </div>
+            {pkulawStatusMsg && (
+              <div style={{ fontSize: 12, color: 'var(--text-secondary)' }}>{pkulawStatusMsg}</div>
             )}
           </div>
         </section>

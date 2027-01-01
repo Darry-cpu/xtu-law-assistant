@@ -68,10 +68,10 @@ export const AppUpdateModal: React.FC<AppUpdateModalProps> = ({
           animation: 'popIn 0.28s var(--spring-snappy)',
         }}
       >
-        {/* 顶部渐变横幅 */}
+        {/* 顶部渐变横幅（跟随当前主题配色：经典蓝 / 湘大红） */}
         <div
           style={{
-            background: 'linear-gradient(135deg, #007AFF 0%, #3FA2FF 100%)',
+            background: 'var(--brand-gradient)',
             padding: '20px 22px',
             display: 'flex',
             alignItems: 'center',

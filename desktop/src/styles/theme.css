@@ -3,6 +3,10 @@
   --brand-primary-hover: #0066d6;
   --primary-container: #e6f2ff;
   --on-primary-container: #004c9e;
+  --brand-ring: rgba(0, 122, 255, 0.14);
+  --brand-border-hover: rgba(0, 122, 255, 0.28);
+  --brand-glow: rgba(0, 122, 255, 0.10);
+  --brand-gradient: linear-gradient(135deg, #007aff 0%, #3fa2ff 100%);
   --mint: #34c759;
   --mint-bg: #e9f8ef;
   --mint-text: #126b31;
@@ -43,6 +47,10 @@
   --brand-primary-hover: #52a9ff;
   --primary-container: #132c4a;
   --on-primary-container: #8cc5ff;
+  --brand-ring: rgba(51, 153, 255, 0.20);
+  --brand-border-hover: rgba(51, 153, 255, 0.34);
+  --brand-glow: rgba(51, 153, 255, 0.14);
+  --brand-gradient: linear-gradient(135deg, #132c4a 0%, #1d4675 100%);
   --mint: #34c759;
   --mint-bg: #142d1e;
   --mint-text: #7be399;
@@ -73,6 +81,29 @@
   --input-bg: #181b24;
   --input-border: #2e3240;
   --scrim: rgba(0, 0, 0, 0.45);
+}
+
+/* 湘潭大学校徽正红「湘大红」（精确采样 #A2010F，深色模式自适应提亮确保对比度） */
+:root[data-accent='XTU_RED'] {
+  --brand-primary: #a2010f;
+  --brand-primary-hover: #87000c;
+  --primary-container: #fdecee;
+  --on-primary-container: #7a000a;
+  --brand-ring: rgba(162, 1, 15, 0.15);
+  --brand-border-hover: rgba(162, 1, 15, 0.30);
+  --brand-glow: rgba(162, 1, 15, 0.11);
+  --brand-gradient: linear-gradient(135deg, #a2010f 0%, #cf2a37 100%);
+}
+
+:root[data-theme='dark'][data-accent='XTU_RED'] {
+  --brand-primary: #e04653;
+  --brand-primary-hover: #eb5d69;
+  --primary-container: #3b1218;
+  --on-primary-container: #ffb4ba;
+  --brand-ring: rgba(224, 70, 83, 0.22);
+  --brand-border-hover: rgba(224, 70, 83, 0.38);
+  --brand-glow: rgba(224, 70, 83, 0.16);
+  --brand-gradient: linear-gradient(135deg, #4b1018 0%, #8a1622 100%);
 }
 
 * {
@@ -134,8 +165,8 @@ html, body, #root {
 }
 .glass-card-interactive:hover {
   transform: translateY(-2px);
-  box-shadow: 0 10px 28px rgba(0, 122, 255, 0.10), var(--card-shadow);
-  border-color: rgba(0, 122, 255, 0.22);
+  box-shadow: 0 10px 28px var(--brand-glow), var(--card-shadow);
+  border-color: var(--brand-border-hover);
 }
 .glass-card-interactive:active {
   transform: scale(0.975);
@@ -309,7 +340,7 @@ html, body, #root {
   transition: transform 0.24s var(--spring-snappy), border-color 0.2s ease;
 }
 .glass-circle-btn:hover {
-  border-color: rgba(0, 122, 255, 0.35);
+  border-color: var(--brand-border-hover);
 }
 .glass-circle-btn:active {
   transform: scale(0.88);
@@ -332,7 +363,7 @@ html, body, #root {
 .field-input:focus,
 .field-textarea:focus {
   border-color: var(--brand-primary);
-  box-shadow: 0 0 0 3px rgba(0, 122, 255, 0.14);
+  box-shadow: 0 0 0 3px var(--brand-ring);
 }
 .field-textarea {
   resize: vertical;
