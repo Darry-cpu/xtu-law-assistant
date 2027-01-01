@@ -1,5 +1,5 @@
 {
-  "updated_at": "2027-01-01T10:18:10.444+08:00",
+  "updated_at": "2027-01-02T00:35:54.276+08:00",
   "entries": [
     {
       "id": "paper_fc33ea552b9021",
@@ -319,6 +319,86 @@
       "push_date": "2027-01-01",
       "title": "《生态环境法典》背景下“双碳”目标的能源法治基本原则回应",
       "journal": "人权研究",
+      "publish_year": 2026
+    },
+    {
+      "id": "paper_e91e38a8a3fbf9",
+      "fingerprint": "中国法学::司法裁判一般人原则的证成与适用",
+      "push_date": "2027-01-02",
+      "title": "司法裁判一般人原则的证成与适用",
+      "journal": "中国法学",
+      "publish_year": 2026
+    },
+    {
+      "id": "paper_b0769817d1dc34",
+      "fingerprint": "中国法学::宪法社会权实现的个人义务",
+      "push_date": "2027-01-02",
+      "title": "宪法社会权实现的个人义务",
+      "journal": "中国法学",
+      "publish_year": 2026
+    },
+    {
+      "id": "paper_aa579fc267709f",
+      "fingerprint": "法学研究::人工智能劳动替代的税法规制",
+      "push_date": "2027-01-02",
+      "title": "人工智能劳动替代的税法规制",
+      "journal": "法学研究",
+      "publish_year": 2026
+    },
+    {
+      "id": "paper_e041f18eeea82c",
+      "fingerprint": "法学研究::人工智能时代著作权法适度确定性的构造",
+      "push_date": "2027-01-02",
+      "title": "人工智能时代著作权法适度确定性的构造",
+      "journal": "法学研究",
+      "publish_year": 2026
+    },
+    {
+      "id": "paper_79dbe9239b1449",
+      "fingerprint": "中外法学::刑事速裁程序的实践困境与二元化模式",
+      "push_date": "2027-01-02",
+      "title": "刑事速裁程序的实践困境与二元化模式",
+      "journal": "中外法学",
+      "publish_year": 2026
+    },
+    {
+      "id": "paper_16d69be9fcc123",
+      "fingerprint": "中外法学::合同拘束力的正当性基础为惯例主义辩护",
+      "push_date": "2027-01-02",
+      "title": "合同拘束力的正当性基础：为惯例主义辩护",
+      "journal": "中外法学",
+      "publish_year": 2026
+    },
+    {
+      "id": "paper_d148883e98bbf4",
+      "fingerprint": "比较法研究::中国法理学自主知识体系构建的根基与路径",
+      "push_date": "2027-01-02",
+      "title": "中国法理学自主知识体系构建的根基与路径",
+      "journal": "比较法研究",
+      "publish_year": 2026
+    },
+    {
+      "id": "paper_c4b81a98741d75",
+      "fingerprint": "比较法研究::公共数据授权运营中个人信息保护的制度完善",
+      "push_date": "2027-01-02",
+      "title": "公共数据授权运营中个人信息保护的制度完善",
+      "journal": "比较法研究",
+      "publish_year": 2026
+    },
+    {
+      "id": "paper_9f8d18dc4307d4",
+      "fingerprint": "法律史评论::“戎索”与“周索”西周外服体系的扩充与治理策略探析",
+      "push_date": "2027-01-02",
+      "title": "“戎索”与“周索”：西周外服体系的扩充与治理策略探析",
+      "journal": "法律史评论",
+      "publish_year": 2026
+    },
+    {
+      "id": "paper_fdadf547bd6002",
+      "fingerprint": "法律史评论::“抚有蛮夷以属诸夏”春秋时代楚人族群认同的流变考析",
+      "push_date": "2027-01-02",
+      "title": "“抚有蛮夷，以属诸夏”：春秋时代楚人族群认同的流变考析",
+      "journal": "法律史评论",
       "publish_year": 2026
     }
   ]
