@@ -1,5 +1,5 @@
 {
-  "updated_at": "2026-12-31T11:46:11.031+08:00",
+  "updated_at": "2027-01-01T10:18:10.444+08:00",
   "entries": [
     {
       "id": "paper_fc33ea552b9021",
@@ -239,6 +239,86 @@
       "push_date": "2026-12-31",
       "title": "中国教育法法典化研究态势、主题与展望",
       "journal": "法学教育研究",
+      "publish_year": 2026
+    },
+    {
+      "id": "paper_34b4a1b03dbff7",
+      "fingerprint": "法学杂志::经济犯罪侦查数智化的演进风险与规制",
+      "push_date": "2027-01-01",
+      "title": "经济犯罪侦查数智化的演进、风险与规制",
+      "journal": "法学杂志",
+      "publish_year": 2026
+    },
+    {
+      "id": "paper_be403197a98b8d",
+      "fingerprint": "法学杂志::行政政策性文件对行政法学自主知识体系形成的渊源功能",
+      "push_date": "2027-01-01",
+      "title": "行政政策性文件对行政法学自主知识体系形成的渊源功能",
+      "journal": "法学杂志",
+      "publish_year": 2026
+    },
+    {
+      "id": "paper_93ef5cf8afaa13",
+      "fingerprint": "中国法律评论::从著作权到作品控制权",
+      "push_date": "2027-01-01",
+      "title": "从著作权到作品控制权",
+      "journal": "中国法律评论",
+      "publish_year": 2026
+    },
+    {
+      "id": "paper_91e61b4cf6a94c",
+      "fingerprint": "中国法律评论::全国人大专门委员会的人员构成与监督功能",
+      "push_date": "2027-01-01",
+      "title": "全国人大专门委员会的人员构成与监督功能",
+      "journal": "中国法律评论",
+      "publish_year": 2026
+    },
+    {
+      "id": "paper_a5abdc938181e6",
+      "fingerprint": "政法论丛::民营经济促进法公平竞争原则的法理阐释与制度表达",
+      "push_date": "2027-01-01",
+      "title": "《民营经济促进法》公平竞争原则的法理阐释与制度表达",
+      "journal": "政法论丛",
+      "publish_year": 2026
+    },
+    {
+      "id": "paper_f9ad197674ab06",
+      "fingerprint": "政法论丛::人工智能的宪法与宪法的人工智能",
+      "push_date": "2027-01-01",
+      "title": "人工智能的宪法与宪法的人工智能",
+      "journal": "政法论丛",
+      "publish_year": 2026
+    },
+    {
+      "id": "paper_e8333796623c63",
+      "fingerprint": "国家检察官学院学报::中国特色检察公益诉讼制度的形塑逻辑",
+      "push_date": "2027-01-01",
+      "title": "中国特色检察公益诉讼制度的形塑逻辑",
+      "journal": "国家检察官学院学报",
+      "publish_year": 2026
+    },
+    {
+      "id": "paper_24103bbd461927",
+      "fingerprint": "国家检察官学院学报::假冒注册商标罪中“相同商标”的司法认定逻辑",
+      "push_date": "2027-01-01",
+      "title": "假冒注册商标罪中“相同商标”的司法认定逻辑",
+      "journal": "国家检察官学院学报",
+      "publish_year": 2026
+    },
+    {
+      "id": "paper_365c82125754ef",
+      "fingerprint": "人权研究::“以发展促进人权”的历史唯物主义阐释",
+      "push_date": "2027-01-01",
+      "title": "“以发展促进人权”的历史唯物主义阐释",
+      "journal": "人权研究",
+      "publish_year": 2026
+    },
+    {
+      "id": "paper_fd9e52530e6784",
+      "fingerprint": "人权研究::生态环境法典背景下“双碳”目标的能源法治基本原则回应",
+      "push_date": "2027-01-01",
+      "title": "《生态环境法典》背景下“双碳”目标的能源法治基本原则回应",
+      "journal": "人权研究",
       "publish_year": 2026
     }
   ]
