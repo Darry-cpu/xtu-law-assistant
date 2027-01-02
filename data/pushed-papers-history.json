@@ -1,5 +1,5 @@
 {
-  "updated_at": "2027-01-02T00:35:54.276+08:00",
+  "updated_at": "2027-01-03T03:21:08.308+08:00",
   "entries": [
     {
       "id": "paper_fc33ea552b9021",
@@ -399,6 +399,86 @@
       "push_date": "2027-01-02",
       "title": "“抚有蛮夷，以属诸夏”：春秋时代楚人族群认同的流变考析",
       "journal": "法律史评论",
+      "publish_year": 2026
+    },
+    {
+      "id": "paper_bbf6b9b143dd64",
+      "fingerprint": "中国法学::我国诉权滥用治理的四阶化构造",
+      "push_date": "2027-01-03",
+      "title": "我国诉权滥用治理的四阶化构造",
+      "journal": "中国法学",
+      "publish_year": 2026
+    },
+    {
+      "id": "paper_f23c7e6b98b876",
+      "fingerprint": "中国法学::数字时代不干涉原则的新趋向及其因应",
+      "push_date": "2027-01-03",
+      "title": "数字时代不干涉原则的新趋向及其因应",
+      "journal": "中国法学",
+      "publish_year": 2026
+    },
+    {
+      "id": "paper_fe91d94a84169c",
+      "fingerprint": "法学研究::反思与重构比例原则私法适用的正当性证成",
+      "push_date": "2027-01-03",
+      "title": "反思与重构：比例原则私法适用的正当性证成",
+      "journal": "法学研究",
+      "publish_year": 2026
+    },
+    {
+      "id": "paper_17dc146651a605",
+      "fingerprint": "法学研究::基于知识机制的网络空间司法治理",
+      "push_date": "2027-01-03",
+      "title": "基于知识机制的网络空间司法治理",
+      "journal": "法学研究",
+      "publish_year": 2026
+    },
+    {
+      "id": "paper_2474bf1df62f64",
+      "fingerprint": "中外法学::基于标准的人工智能规制模式挑战及回应",
+      "push_date": "2027-01-03",
+      "title": "基于标准的人工智能规制模式、挑战及回应",
+      "journal": "中外法学",
+      "publish_year": 2026
+    },
+    {
+      "id": "paper_ec162e09b644c6",
+      "fingerprint": "中外法学::封建帝国体制的法律表达重思威斯特伐利亚和约",
+      "push_date": "2027-01-03",
+      "title": "封建帝国体制的法律表达：重思《威斯特伐利亚和约》",
+      "journal": "中外法学",
+      "publish_year": 2026
+    },
+    {
+      "id": "paper_1ec9d7640f96a6",
+      "fingerprint": "比较法研究::叙事法证据分析的局限性及方法运用",
+      "push_date": "2027-01-03",
+      "title": "叙事法证据分析的局限性及方法运用",
+      "journal": "比较法研究",
+      "publish_year": 2026
+    },
+    {
+      "id": "paper_b03740b857b82b",
+      "fingerprint": "比较法研究::如何打造司法公正评价机制",
+      "push_date": "2027-01-03",
+      "title": "如何打造司法公正评价机制？",
+      "journal": "比较法研究",
+      "publish_year": 2026
+    },
+    {
+      "id": "paper_4e6477d671fc20",
+      "fingerprint": "china legal science::addressingglobalsouthclimatelitigationandadvancingsouthsouthcooperationunderchinasecologicalandenvironmentalcode",
+      "push_date": "2027-01-03",
+      "title": "ADDRESSING GLOBAL SOUTH CLIMATE LITIGATION AND ADVANCING SOUTH-SOUTH COOPERATION UNDER CHINA’S ECOLOGICAL AND ENVIRONMENTAL CODE",
+      "journal": "China Legal Science",
+      "publish_year": 2026
+    },
+    {
+      "id": "paper_e5d978a7e7f06f",
+      "fingerprint": "china legal science::ontheconstructionofdynamicperformancerulesfordatatransactionsinchina",
+      "push_date": "2027-01-03",
+      "title": "ON THE CONSTRUCTION OF DYNAMIC PERFORMANCE RULES FOR DATA TRANSACTIONS IN CHINA",
+      "journal": "China Legal Science",
       "publish_year": 2026
     }
   ]
