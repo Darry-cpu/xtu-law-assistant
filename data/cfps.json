@@ -1,5 +1,5 @@
 {
-  "updated_at": "2027-01-01T10:17:44+08:00",
+  "updated_at": "2027-01-02T21:30:55+08:00",
   "items": [
     {
       "id": "cfp_f6ed1d64",
@@ -17,34 +17,67 @@
       "target_audience": "不限对象"
     },
     {
-      "id": "cfp_ai_law_2027",
-      "title": "2027年度“世界人工智能法治”主题征文启事",
+      "id": "cfp_45081a57",
+      "title": "2027年1月31日前提交丨第二届张晋藩“学术新星”论文大赛公告 (第1号)",
+      "category": "比赛",
+      "organizer": "中国政法大学",
+      "discipline_tags": [
+        "数字法"
+      ],
+      "deadline": "2027-01-31",
+      "email": "chinaxueshuxinxing@163.com",
+      "requirements": "参赛选手须在2027年1月31日24:00前完成作品提交,投稿时须明确标注参赛赛道及论文方向,比赛过程中不得更改;同一参赛者不得同时投稿多篇论文,不得将同一论文投稿多个方向。论文撰写要求:须以简体中文撰写,严格遵循学术规范,引文及注释采用脚注、全文连续注码,体例依照《法学引注手册》(第二版);本科生赛道论文正文不超过15000字,研究生赛道论文正文不超过20000字。撰写过程中如使用人工智能工具,应在报名表中明确说明。提交材料:匿名版论文正文(Word文档)、报名表、获奖证明材料等,具体提交方式及格式要求将在后续专项通知中明确。",
+      "source_url": "https://cybercourselaw.com/news/detail?id=783",
+      "publish_date": "2027-01-01",
+      "target_audience": "研究生可投",
+      "canonical_event": "张晋藩“学术新星”论文大赛"
+    },
+    {
+      "id": "cfp_8f793ad6",
+      "title": "2月22日前提交丨2027年度“世界人工智能法治”主题征文通知",
       "category": "会议",
-      "organizer": "上海市全面依法治市研究会、上海法律科技协会",
+      "organizer": "上海市全面依法治市研究会联合上海法律科技协会､上海市法学会科创法治研究会､上海人民出版社､《世界人工智能法治蓝皮书》编辑部",
       "discipline_tags": [
         "数字法"
       ],
       "deadline": "2027-02-22",
       "email": "sjrgznfz@163.com",
-      "requirements": "聚焦人工智能伦理与法律、数据治理、AI跨境经营与法律科技；邮件主题：“征文+作者姓名+论文标题”。",
-      "source_url": "https://www.sohu.com/",
-      "publish_date": "2026-12-20",
-      "target_audience": "待确认"
+      "requirements": "论文原则上以8000-20000字为宜,特别优秀的稿件可放宽限制。来稿须为作者原创成果,不得抄袭、剽窃、伪造研究材料或虚构引文;不得由人工智能大模型生成或实质性代写;合著论文须经全体作者同意投稿。请另附作者信息,写明姓名、单位或学校、职称或职务(学生注明在读阶段,无相关信息则填写社会人士),并提供联系人姓名、电话和电子邮箱。论文主标题统一为小二号黑体,正文统一使用小四号宋体,采取脚注、默认格式。稿件引注体例请参照《法学引注手册》(第二版,北京大学出版社2025年版)。\n稿件请发送至:sjrgznfz@163.com,邮件标题统一为“征文+作者姓名+论文标题”。",
+      "source_url": "https://www.cybercourselaw.com/news/detail?id=1063",
+      "publish_date": "2027-01-01",
+      "target_audience": "研究生可投",
+      "canonical_event": "2027年度“世界人工智能法治”主题征文活动"
     },
     {
-      "id": "cfp_fajing_2027",
-      "title": "第三届全国“法经科学”杯论文大赛暨青年学术论坛征文",
+      "id": "cfp_eba39a35",
+      "title": "2月28日前提交丨征文公告第三届“金陵杯”法学论文写作全国赛",
       "category": "比赛",
-      "organizer": "《法律和经济科学》编辑部、四川数字经济与法治研究中心",
+      "organizer": "江苏省法学会､南京师范大学",
       "discipline_tags": [
-        "数字法",
-        "经济法"
+        "数字法"
+      ],
+      "deadline": "2027-02-28",
+      "email": "jlblwxz@163.com",
+      "requirements": "参赛论文作品应紧密围绕写作主题,论证充分､逻辑严谨,文字重复率不高于20%,建议论文篇幅宜控制在2.5万字以下｡征文格式、注释体例参照《法学引注手册》要求｡学位论文、在各级公开出版物已公开发表或者获奖的文章均不属于联合征文评选范围｡参赛者应遵守学术规范、坚守学术诚信,自觉抵制学术不端行为｡为便于匿名评审,请在论文首页注明作者信息(含作者姓名、作者单位及身份、联系电话和邮箱),正文另起一页,且勿透露个人信息｡",
+      "source_url": "https://www.cybercourselaw.com/news/detail?id=1064",
+      "publish_date": "2027-01-01",
+      "target_audience": "研究生可投",
+      "canonical_event": "金陵杯法学论文写作全国赛"
+    },
+    {
+      "id": "cfp_9f3f87c7",
+      "title": "3月12日17:00截止丨征文  第三届全国“法经科学”杯论文大赛暨青年学术论坛征文公告",
+      "category": "会议",
+      "organizer": "cybercourselaw.com",
+      "discipline_tags": [
+        "经济法",
+        "宪法行政法"
       ],
       "deadline": "2027-03-12",
       "email": "falvjingjifenxi@163.com",
-      "requirements": "设本科生组、研究生组、教师与实务组；聚焦中国自主法学知识体系、数字法治、平台经济与反垄断。",
-      "source_url": "https://www.ealegal.cn/",
-      "publish_date": "2026-12-18",
+      "requirements": "3月12日17:00截止丨征文 | 第三届全国“法经科学”杯论文大赛暨青年学术论坛征文公告 发布者:管理员 发布时间:2027-01-01 23:56:02 浏览次数:1924 点赞次数:0 征文 | 第三届全国“法经科学”杯论文大赛暨青年学术论坛征文公告 法治作为国家治理体系和治理能力现代化的重要组成部分,具有基础性",
+      "source_url": "https://cybercourselaw.com/news/detail?id=815",
+      "publish_date": "2027-01-01",
       "target_audience": "研究生可投"
     },
     {
@@ -80,6 +113,22 @@
       "target_audience": "研究生可投"
     },
     {
+      "id": "cfp_059c86df",
+      "title": "3月30日前提交丨关于开展2026年新时代知识产权强国建设主题征文活动的通知",
+      "category": "比赛",
+      "organizer": "上海大学, 中国知识产权报社",
+      "discipline_tags": [
+        "知识产权"
+      ],
+      "deadline": "2027-03-30",
+      "email": "zcqgzw@163.com",
+      "requirements": "征文对象为审查员、专利代理师、行政管理人员、法官、律师、教师、在读学生(本科及以上)等知识产权理论和实务工作者。投稿论文应包含标题、摘要、关键词与正文等要素,原则上字数在5000至10000字,摘要不超过300字, 关键词为3至5个。投稿论文的注释采脚注,其他格式体例请参照《法学引注手册》。应在文末注明作者的通信地址、邮编、手机号等联系方式。投稿论文应是未公开发表的学术论文。每人只能提交一篇论文(包括合著的论文)。投稿论文应进行查重,查重率不高于20%。应提交word+pdf格式的电子文档,以“单位+姓名+论文题目+组别”命名文档,邮件主题为“2026年新时代知识产权强国建设主题征文”",
+      "source_url": "https://cybercourselaw.com/news/detail?id=1062",
+      "publish_date": "2027-01-01",
+      "target_audience": "研究生可投",
+      "canonical_event": "新时代知识产权强国建设主题征文活动"
+    },
+    {
       "id": "cfp_20f93ee7",
       "title": "武仲启动“我与武仲”主题征文活动",
       "category": "会议",
@@ -97,6 +146,38 @@
       "target_audience": "不限对象"
     },
     {
+      "id": "cfp_c629ba7a",
+      "title": "4月30日前提交丨“中国古代食货法律研究”论文征选评奖公告",
+      "category": "比赛",
+      "organizer": "“中国古代食货法律研究”论文评奖组委会 主办 华东政法大学法律史研究中心 承办 四川大学历史文化学院历史研究所 协办 《法律史评论》编辑部 协办 《出土文献与法律史研究》编辑部 协办",
+      "discipline_tags": [
+        "法理法史"
+      ],
+      "deadline": "2027-04-30",
+      "email": "yyfflslwj@163.com",
+      "requirements": "征文面向法学、史学、经济学等各界学者。请于2027年4月30日前将论文、作者信息等以附件形式发送至邮箱:yyfflslwj@163.com。应提交未公开发表论文。提倡个人单独署名,允许两人联署。",
+      "source_url": "https://www.cybercourselaw.com/news/detail?id=1060",
+      "publish_date": "2027-01-01",
+      "target_audience": "不限对象",
+      "canonical_event": "中国古代食货法律研究论文征选评奖"
+    },
+    {
+      "id": "cfp_56acd6e2",
+      "title": "5月31日前提交丨2027年《法学研究》论坛征稿启事",
+      "category": "会议",
+      "organizer": "《法学研究》编辑部",
+      "discipline_tags": [
+        "经济法"
+      ],
+      "deadline": "2027-05-31",
+      "email": "",
+      "requirements": "应征稿件题目自拟,篇幅以2.5万字左右为宜,并请注明为“发展新质生产力的法治回应”征文。",
+      "source_url": "https://www.cybercourselaw.com/news/detail?id=1067",
+      "publish_date": "2027-01-01",
+      "target_audience": "不限对象",
+      "canonical_event": "2027年《法学研究》论坛征稿"
+    },
+    {
       "id": "cfp_nanyong_law",
       "title": "《南雍法律评论》常年征稿启事（硕博/青年学者友好）",
       "category": "期刊",
@@ -112,6 +193,22 @@
       "source_url": "https://law.nju.edu.cn/",
       "publish_date": "2026-12-25",
       "target_audience": "研究生可投"
+    },
+    {
+      "id": "cfp_a12a7a91",
+      "title": "6月30日前提交丨中国检察学自主知识体系构建研究主题征文启事",
+      "category": "比赛",
+      "organizer": "检察日报社",
+      "discipline_tags": [
+        "诉讼法"
+      ],
+      "deadline": "2027-06-30",
+      "email": "syfzb@jcrb.com",
+      "requirements": "论文应坚持正确政治立场,贯彻落实习近平法治思想｡论文应坚持问题导向,注重实践性和理论性,紧扣征文主题,围绕选题方向自拟题目｡论文须为未公开发表的原创作品,且未在其他征文活动中获评。正文字数在6000至10000字之间为宜,遵守学术规范,严禁抄袭､剽窃等学术不端行为。投稿前须通过学术不端文献检测系统查重,正文重复率应低于25%(需提交查重报告)｡",
+      "source_url": "https://www.cybercourselaw.com/news/detail?id=1061",
+      "publish_date": "2027-01-01",
+      "target_audience": "不限对象",
+      "canonical_event": "中国检察学自主知识体系构建研究主题征文活动"
     },
     {
       "id": "cfp_faxue_2027",
@@ -162,6 +259,21 @@
       "canonical_event": "第十届“迈向数据法学”研讨会"
     },
     {
+      "id": "cfp_6a3d34d7",
+      "title": "3月1日前丨“日盈杯”第三届经济刑法征文大赛启事",
+      "category": "比赛",
+      "organizer": "www.cybercourselaw.com",
+      "discipline_tags": [
+        "刑法"
+      ],
+      "deadline": null,
+      "email": "jjxfzwds@163.com",
+      "requirements": "**“日盈杯”第三届经济刑法征文大赛启事**\n\n当前,我国经济社会发展正处于转型升级的重要阶段,新技术､新产业､新业态､新模式不断涌现,经济活动的组织形式､交易结构与运行机制持续变化,经济违法犯罪也呈现出新的特点与趋势｡如何准确把握经济犯罪的构成要件与处罚边界,妥善协调市场活力激发与经济秩序维护､创新发展促进与刑事风险",
+      "source_url": "https://www.cybercourselaw.com/news/detail?id=924",
+      "publish_date": "2027-01-01",
+      "target_audience": "研究生可投"
+    },
+    {
       "id": "cfp_add85186",
       "title": "中国宪法学自主知识体系建构的多元化立体化探索",
       "category": "会议",
@@ -176,6 +288,23 @@
       "publish_date": "2027-01-01",
       "target_audience": "研究生可投",
       "canonical_event": "中国法学会宪法学研究会第十次会员大会暨2026年年会"
+    },
+    {
+      "id": "cfp_7267fd92",
+      "title": "长江保护法治研究2027年重点选题",
+      "category": "期刊",
+      "organizer": "湖北省高级人民法院",
+      "discipline_tags": [
+        "民商法",
+        "环境资源法"
+      ],
+      "deadline": null,
+      "email": "cfjzlaw@163.com",
+      "requirements": "投稿邮箱:cjfzlaw@163.com\n邮件主题为“投稿栏目+作者姓名+文章标题”｡",
+      "source_url": "https://www.hbfy.gov.cn/DocManage/ViewDoc?docId=2671a04c-1b90-45e8-9612-13f72279ddb8",
+      "publish_date": "2026-12-31",
+      "target_audience": "不限对象",
+      "canonical_event": "长江保护法治研究2027年重点选题"
     },
     {
       "id": "cfp_dc5b24ee",
@@ -269,6 +398,21 @@
       "email": "jrsfxyh@163.com",
       "requirements": "投稿字数不少于3000字，格式要求详见投稿指南。",
       "source_url": "https://www.bjsfxh.gov.cn/index.php?a=index&aid=2419&c=View&m=home",
+      "publish_date": "2026-12-28",
+      "target_audience": "待确认"
+    },
+    {
+      "id": "cfp_c9a08514",
+      "title": "宪启青春,文承法治——我院开展国家宪法日主题征文活动",
+      "category": "比赛",
+      "organizer": "丽水学院",
+      "discipline_tags": [
+        "宪法行政法"
+      ],
+      "deadline": null,
+      "email": "",
+      "requirements": "为迎接国家宪法日,弘扬宪法精神,维护宪法权威,普及宪法知识,增强学生法治意识和规则意识,12月2日至8日,我院举办“宪启青春,文承法治——国家宪法日主题征文活动”,旨在鼓励学生结合宪法知识､法治故事､校园生活与个人思考进行创作,以文字传递法治理念,展现人文学院学子学法､知法､守法､用法的精神风貌｡\n\n此次活动采用线上征",
+      "source_url": "https://rwxy.lsu.edu.cn/2026/1228/c1132a376680/page.htm",
       "publish_date": "2026-12-28",
       "target_audience": "待确认"
     },
@@ -523,21 +667,6 @@
       "email": "",
       "requirements": "2026年12月19日,“十五五”开局与中国民商事法治的守正创新——民法典实施五周年回顾与展望研讨会在陕西咸阳举行｡来自法学会､法院､检察院､高校､律师事务所等单位的专家学者､法律实务工作者和师生代表共130人参加会议｡ 研讨会上,陕西省法学会民法学研究会理事､安康学院经济与管理学院教师谭海力就民商合一背景下公司法的调",
       "source_url": "https://jgx.aku.edu.cn/info/1863/13034.htm",
-      "publish_date": "2026-12-24",
-      "target_audience": "待确认"
-    },
-    {
-      "id": "cfp_834fe41e",
-      "title": "长江保护法治研究投稿指南",
-      "category": "期刊",
-      "organizer": "长江保护法治研究编辑部",
-      "discipline_tags": [
-        "环境资源法"
-      ],
-      "deadline": null,
-      "email": "",
-      "requirements": "请提交可编辑的Word文档，按照投稿指南修改稿件，正文未写明身份限制。",
-      "source_url": "https://www.hbfy.gov.cn/DocManage/ViewDoc?docId=a0d9c059-cb28-453b-8812-9f0d2bf39e1b",
       "publish_date": "2026-12-24",
       "target_audience": "待确认"
     },
