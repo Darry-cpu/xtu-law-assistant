@@ -180,6 +180,7 @@ fun BiliPaiPullToRefreshBox(
     refreshingText: String = "正在刷新…",
     completedText: String = "刷新完成",
     threshold: Dp = 76.dp,
+    indicatorTopOffset: Dp = 0.dp,
     content: @Composable BoxScope.() -> Unit
 ) {
     val state = rememberPullToRefreshState()
@@ -251,6 +252,7 @@ fun BiliPaiPullToRefreshBox(
             isRefreshing = isRefreshing,
             showingCompleted = showingCompleted,
             contentOffsetDp = contentOffsetDp,
+            indicatorTopOffset = indicatorTopOffset,
             pullingText = pullingText,
             releaseText = releaseText,
             refreshingText = refreshingText,
@@ -310,6 +312,7 @@ private fun BiliPaiPullRefreshPillIndicator(
     isRefreshing: Boolean,
     showingCompleted: Boolean,
     contentOffsetDp: State<Float>,
+    indicatorTopOffset: Dp,
     pullingText: String,
     releaseText: String,
     refreshingText: String,
@@ -401,7 +404,8 @@ private fun BiliPaiPullRefreshPillIndicator(
                 val offsetPx = contentOffsetDp.value * density.density
                 val pillHeightPx = pillHeightDp.toPx()
                 val minGapPx = minGapDp.toPx()
-                translationY = resolvePullIndicatorTranslationYPx(
+                val topOffsetPx = indicatorTopOffset.toPx()
+                translationY = topOffsetPx + resolvePullIndicatorTranslationYPx(
                     contentOffsetPx = offsetPx,
                     pillHeightPx = pillHeightPx,
                     minGapPx = minGapPx

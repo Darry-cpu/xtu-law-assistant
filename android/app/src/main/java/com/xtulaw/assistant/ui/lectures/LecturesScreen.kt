@@ -36,6 +36,7 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -65,10 +66,12 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -90,18 +93,21 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
+import androidx.compose.ui.zIndex
 import coil.compose.AsyncImage
 import com.xtulaw.assistant.data.local.LectureWithState
 import com.xtulaw.assistant.domain.LawFuzzySearch
 import com.xtulaw.assistant.domain.LectureLiveStatus
 import com.xtulaw.assistant.domain.LectureStatusResolver
 import com.xtulaw.assistant.ui.common.BiliPaiPullToRefreshBox
+import com.xtulaw.assistant.ui.common.FloatingBlurredTopHeader
 import com.xtulaw.assistant.ui.common.GlassCard
 import com.xtulaw.assistant.ui.common.GlassCircleIconButton
 import com.xtulaw.assistant.ui.common.LiquidGlassSurface
 import com.xtulaw.assistant.ui.common.LiquidSegmentedTabs
 import com.xtulaw.assistant.ui.common.LocalIsTabletSheet
 import com.xtulaw.assistant.ui.common.QuickActionCircle
+import com.xtulaw.assistant.ui.common.ScrollToTopGlassButton
 import com.xtulaw.assistant.ui.common.SoftPillBadge
 import com.xtulaw.assistant.ui.common.SystemIntents
 import com.xtulaw.assistant.ui.common.adaptiveNavigationBarsPadding
@@ -109,6 +115,9 @@ import com.xtulaw.assistant.ui.common.adaptiveStatusBarsPadding
 import com.xtulaw.assistant.ui.common.bounceClickable
 import com.xtulaw.assistant.ui.theme.MintGreen
 import com.xtulaw.assistant.ui.theme.SoftAmber
+import dev.chrisbanes.haze.HazeState
+import dev.chrisbanes.haze.hazeSource
+import kotlinx.coroutines.launch
 
 private enum class LectureSegment(val label: String) {
     ALL("全部"),
@@ -181,178 +190,24 @@ fun LecturesScreen(
         ).map { it.first to it.second }
     }
 
-    Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .statusBarsPadding()
-    ) {
-        // 顶部极简 BiliPai 风格：手机端显示设置图标，平板端显示频道标题（避免与左侧边栏设置按钮重复）+ 搜索胶囊 + 集章胶囊
-        val horizontalPad = if (isWideScreen) 20.dp else 16.dp
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(if (isWideScreen) 12.dp else 8.dp),
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = horizontalPad, vertical = if (isWideScreen) 12.dp else 10.dp)
-        ) {
-            if (isWideScreen) {
-                Text(
-                    text = "讲座预告",
-                    style = MaterialTheme.typography.headlineSmall.copy(fontSize = 21.sp),
-                    fontWeight = FontWeight.Bold,
-                    color = MaterialTheme.colorScheme.onBackground,
-                    maxLines = 1
-                )
-            } else {
-                GlassCircleIconButton(
-                    icon = Icons.Outlined.Settings,
-                    contentDescription = "设置",
-                    onClick = onOpenSettings,
-                    size = 40.dp
-                )
-            }
-
-            LiquidGlassSurface(
-                shape = CircleShape,
-                shadowElevation = 4.dp,
-                modifier = Modifier
-                    .weight(1f)
-                    .height(42.dp)
-            ) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .padding(horizontal = 12.dp)
-                ) {
-                    Icon(
-                        imageVector = Icons.Default.Search,
-                        contentDescription = null,
-                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.size(17.dp)
-                    )
-                    Spacer(Modifier.width(7.dp))
-                    Box(modifier = Modifier.weight(1f)) {
-                        if (searchQuery.isEmpty()) {
-                            Text(
-                                text = "搜讲座、主讲人或学科…",
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                        }
-                        BasicTextField(
-                            value = searchQuery,
-                            onValueChange = { searchQuery = it },
-                            singleLine = true,
-                            textStyle = MaterialTheme.typography.bodyMedium.copy(
-                                color = MaterialTheme.colorScheme.onSurface
-                            ),
-                            cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
-                            modifier = Modifier.fillMaxWidth()
-                        )
-                    }
-                    if (searchQuery.isNotEmpty()) {
-                        Icon(
-                            imageVector = Icons.Default.Close,
-                            contentDescription = "清空",
-                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier
-                                .size(18.dp)
-                                .bounceClickable { searchQuery = "" }
-                        )
-                    }
-                }
-            }
-
-            // 右侧紧凑液态玻璃集章进度胶囊（如「3/8 集章」），点击直接推入二级拍照打卡页
-            val safeTarget = yearTargetCount.coerceAtLeast(1)
-            val stampDone = yearCompletedCount >= safeTarget
-            val stampAccent = if (stampDone) MintGreen else MaterialTheme.colorScheme.primary
-            LiquidGlassSurface(
-                shape = CircleShape,
-                shadowElevation = 4.dp,
-                modifier = Modifier
-                    .height(42.dp)
-                    .bounceClickable(pressedScale = 0.92f, haptic = true, onClick = onOpenCheckinPage)
-            ) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(4.dp),
-                    modifier = Modifier
-                        .fillMaxHeight()
-                        .padding(horizontal = 11.dp)
-                ) {
-                    Icon(
-                        imageVector = if (stampDone) Icons.Default.CheckCircle else Icons.Default.CameraAlt,
-                        contentDescription = "集章打卡",
-                        tint = stampAccent,
-                        modifier = Modifier.size(14.dp)
-                    )
-                    Text(
-                        text = "$yearCompletedCount/$safeTarget 集章",
-                        fontSize = 12.sp,
-                        fontWeight = FontWeight.SemiBold,
-                        color = stampAccent,
-                        maxLines = 1
-                    )
-                }
-            }
+    val hazeState = remember { HazeState() }
+    val gridState = rememberLazyGridState()
+    val scope = rememberCoroutineScope()
+    var headerHeightDp by remember { mutableStateOf(148.dp) }
+    val isHeaderScrolled by remember(gridState) {
+        derivedStateOf {
+            gridState.firstVisibleItemIndex > 0 || gridState.firstVisibleItemScrollOffset > 12
         }
-
-        // 分段胶囊：手机居中，平板沿左网格线对齐并在右侧配极简数量提示
-        if (isWideScreen) {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = horizontalPad, vertical = 4.dp)
-            ) {
-                LiquidSegmentedTabs(
-                    items = LectureSegment.entries,
-                    selected = segment,
-                    labelOf = { it.label },
-                    onSelect = { segment = it }
-                )
-                Text(
-                    text = "共 ${items.size} 场 · 下拉同步官网",
-                    style = MaterialTheme.typography.labelMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-            }
-        } else {
-            Box(
-                contentAlignment = Alignment.Center,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 16.dp, vertical = 4.dp)
-            ) {
-                LiquidSegmentedTabs(
-                    items = LectureSegment.entries,
-                    selected = segment,
-                    labelOf = { it.label },
-                    onSelect = { segment = it }
-                )
-            }
+    }
+    val showScrollToTop by remember(gridState, items.isEmpty()) {
+        derivedStateOf {
+            items.isNotEmpty() && (gridState.firstVisibleItemIndex >= 1 || gridState.firstVisibleItemScrollOffset > 280)
         }
+    }
+    val horizontalPad = if (isWideScreen) 20.dp else 16.dp
 
-        if (expandedDiscipline != null && searchQuery.isNotBlank()) {
-            Box(
-                contentAlignment = Alignment.Center,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 16.dp, vertical = 4.dp)
-            ) {
-                SoftPillBadge(
-                    text = "已按「$expandedDiscipline」广义学科语义扩展检索 · 命中 ${items.size} 场",
-                    containerColor = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.75f),
-                    contentColor = MaterialTheme.colorScheme.onPrimaryContainer
-                )
-            }
-        }
-
+    Box(modifier = Modifier.fillMaxSize()) {
+        // 底层全屏信息流：直接从顶部渐进模糊栏背后滑过，零生硬截断线
         BiliPaiPullToRefreshBox(
             isRefreshing = isSyncing,
             lastRefreshSucceeded = lastRefreshSucceeded,
@@ -361,68 +216,248 @@ fun LecturesScreen(
             releaseText = "松手立即同步",
             refreshingText = "正在同步官网讲座…",
             completedText = "已同步最新讲座",
-            modifier = Modifier.weight(1f)
+            indicatorTopOffset = (headerHeightDp - 4.dp).coerceAtLeast(0.dp),
+            modifier = Modifier
+                .fillMaxSize()
+                .hazeSource(state = hazeState)
         ) {
-            AnimatedContent(
-                targetState = segment to items.isEmpty(),
-                transitionSpec = { fadeIn(tween(200)) togetherWith fadeOut(tween(150)) },
-                label = "lectureListAnim",
-                modifier = Modifier.fillMaxSize()
-            ) { (_, isEmpty) ->
-                if (isEmpty) {
-                    Box(
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .verticalScroll(rememberScrollState()),
-                        contentAlignment = Alignment.Center
+            if (items.isEmpty()) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .verticalScroll(rememberScrollState())
+                        .padding(top = headerHeightDp + 12.dp, bottom = 112.dp, start = 32.dp, end = 32.dp),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Column(
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
-                        Column(
-                            horizontalAlignment = Alignment.CenterHorizontally,
-                            verticalArrangement = Arrangement.spacedBy(8.dp),
-                            modifier = Modifier.padding(32.dp)
-                        ) {
-                            Text(
-                                text = if (segment == LectureSegment.SAVED) "还没有收藏想听的讲座" else "暂时没有符合条件的讲座",
-                                style = MaterialTheme.typography.titleMedium
-                            )
-                            Text(
-                                text = if (segment == LectureSegment.SAVED) "点卡片上的书签图标即可收藏" else "下拉页面即可立刻同步湘大法学官网",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                        }
+                        Text(
+                            text = if (segment == LectureSegment.SAVED) "还没有收藏想听的讲座" else "暂时没有符合条件的讲座",
+                            style = MaterialTheme.typography.titleMedium
+                        )
+                        Text(
+                            text = if (segment == LectureSegment.SAVED) "点卡片上的书签图标即可收藏" else "下拉页面即可立刻同步湘大法学官网",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
                     }
-                } else {
-                    LazyVerticalGrid(
-                        columns = if (isWideScreen) GridCells.Adaptive(minSize = 250.dp) else GridCells.Fixed(1),
-                        contentPadding = PaddingValues(
-                            start = horizontalPad,
-                            end = horizontalPad,
-                            top = 10.dp,
-                            bottom = if (isWideScreen) 28.dp else 112.dp
-                        ),
-                        horizontalArrangement = Arrangement.spacedBy(if (isWideScreen) 16.dp else 14.dp),
-                        verticalArrangement = Arrangement.spacedBy(if (isWideScreen) 16.dp else 14.dp),
-                        modifier = Modifier.fillMaxSize()
-                    ) {
-                        items(items, key = { it.first.lecture.id }) { (item, status) ->
-                            val isCheckedIn = item.lecture.id in checkedLectureIds ||
-                                (item.lecture.title.isNotBlank() && item.lecture.title.trim() in checkedTitles)
-                            LecturePosterCard(
-                                item = item,
-                                liveStatus = status,
-                                isCheckedIn = isCheckedIn,
-                                compactGrid = isWideScreen,
-                                onClick = { onOpenDetail(item.lecture.id) },
-                                onToggleInterested = { onToggleInterested(item.lecture.id) },
-                                onQuickCheckin = { onQuickCheckin(item) },
-                                modifier = Modifier.animateItem()
-                            )
-                        }
+                }
+            } else {
+                LazyVerticalGrid(
+                    state = gridState,
+                    columns = if (isWideScreen) GridCells.Adaptive(minSize = 250.dp) else GridCells.Fixed(1),
+                    contentPadding = PaddingValues(
+                        start = horizontalPad,
+                        end = horizontalPad,
+                        top = headerHeightDp + 4.dp,
+                        bottom = if (isWideScreen) 28.dp else 112.dp
+                    ),
+                    horizontalArrangement = Arrangement.spacedBy(if (isWideScreen) 16.dp else 14.dp),
+                    verticalArrangement = Arrangement.spacedBy(if (isWideScreen) 16.dp else 14.dp),
+                    modifier = Modifier.fillMaxSize()
+                ) {
+                    items(items, key = { it.first.lecture.id }) { (item, status) ->
+                        val isCheckedIn = item.lecture.id in checkedLectureIds ||
+                            (item.lecture.title.isNotBlank() && item.lecture.title.trim() in checkedTitles)
+                        LecturePosterCard(
+                            item = item,
+                            liveStatus = status,
+                            isCheckedIn = isCheckedIn,
+                            compactGrid = isWideScreen,
+                            onClick = { onOpenDetail(item.lecture.id) },
+                            onToggleInterested = { onToggleInterested(item.lecture.id) },
+                            onQuickCheckin = { onQuickCheckin(item) },
+                            modifier = Modifier.animateItem()
+                        )
                     }
                 }
             }
         }
+
+        // 顶部悬浮渐进式毛玻璃标签栏（搜索胶囊 + 集章入口 + 全部/近期/想听）
+        FloatingBlurredTopHeader(
+            hazeState = hazeState,
+            isScrolled = isHeaderScrolled,
+            onHeightMeasured = { headerHeightDp = it },
+            modifier = Modifier
+                .align(Alignment.TopCenter)
+                .zIndex(4f)
+        ) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(if (isWideScreen) 12.dp else 8.dp),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = horizontalPad, vertical = if (isWideScreen) 12.dp else 10.dp)
+            ) {
+                if (isWideScreen) {
+                    Text(
+                        text = "讲座预告",
+                        style = MaterialTheme.typography.headlineSmall.copy(fontSize = 21.sp),
+                        fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.onBackground,
+                        maxLines = 1
+                    )
+                } else {
+                    GlassCircleIconButton(
+                        icon = Icons.Outlined.Settings,
+                        contentDescription = "设置",
+                        onClick = onOpenSettings,
+                        size = 40.dp
+                    )
+                }
+
+                LiquidGlassSurface(
+                    shape = CircleShape,
+                    shadowElevation = 4.dp,
+                    modifier = Modifier
+                        .weight(1f)
+                        .height(42.dp)
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .padding(horizontal = 12.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.Search,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.size(17.dp)
+                        )
+                        Spacer(Modifier.width(7.dp))
+                        Box(modifier = Modifier.weight(1f)) {
+                            if (searchQuery.isEmpty()) {
+                                Text(
+                                    text = "搜讲座、主讲人或学科…",
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+                            BasicTextField(
+                                value = searchQuery,
+                                onValueChange = { searchQuery = it },
+                                singleLine = true,
+                                textStyle = MaterialTheme.typography.bodyMedium.copy(
+                                    color = MaterialTheme.colorScheme.onSurface
+                                ),
+                                cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
+                                modifier = Modifier.fillMaxWidth()
+                            )
+                        }
+                        if (searchQuery.isNotEmpty()) {
+                            Icon(
+                                imageVector = Icons.Default.Close,
+                                contentDescription = "清空",
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier
+                                    .size(18.dp)
+                                    .bounceClickable { searchQuery = "" }
+                            )
+                        }
+                    }
+                }
+
+                val safeTarget = yearTargetCount.coerceAtLeast(1)
+                val stampDone = yearCompletedCount >= safeTarget
+                val stampAccent = if (stampDone) MintGreen else MaterialTheme.colorScheme.primary
+                LiquidGlassSurface(
+                    shape = CircleShape,
+                    shadowElevation = 4.dp,
+                    modifier = Modifier
+                        .height(42.dp)
+                        .bounceClickable(pressedScale = 0.92f, haptic = true, onClick = onOpenCheckinPage)
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(4.dp),
+                        modifier = Modifier
+                            .fillMaxHeight()
+                            .padding(horizontal = 11.dp)
+                    ) {
+                        Icon(
+                            imageVector = if (stampDone) Icons.Default.CheckCircle else Icons.Default.CameraAlt,
+                            contentDescription = "集章打卡",
+                            tint = stampAccent,
+                            modifier = Modifier.size(14.dp)
+                        )
+                        Text(
+                            text = "$yearCompletedCount/$safeTarget 集章",
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            color = stampAccent,
+                            maxLines = 1
+                        )
+                    }
+                }
+            }
+
+            if (isWideScreen) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = horizontalPad, vertical = 4.dp)
+                ) {
+                    LiquidSegmentedTabs(
+                        items = LectureSegment.entries,
+                        selected = segment,
+                        labelOf = { it.label },
+                        onSelect = { segment = it }
+                    )
+                    Text(
+                        text = "共 ${items.size} 场 · 下拉同步官网",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+            } else {
+                Box(
+                    contentAlignment = Alignment.Center,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp, vertical = 4.dp)
+                ) {
+                    LiquidSegmentedTabs(
+                        items = LectureSegment.entries,
+                        selected = segment,
+                        labelOf = { it.label },
+                        onSelect = { segment = it }
+                    )
+                }
+            }
+
+            if (expandedDiscipline != null && searchQuery.isNotBlank()) {
+                Box(
+                    contentAlignment = Alignment.Center,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp, vertical = 4.dp)
+                ) {
+                    SoftPillBadge(
+                        text = "已按「$expandedDiscipline」广义学科语义扩展检索 · 命中 ${items.size} 场",
+                        containerColor = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.75f),
+                        contentColor = MaterialTheme.colorScheme.onPrimaryContainer
+                    )
+                }
+            }
+        }
+
+        // 信息流一键回到顶部悬浮液态圆钮（向下浏览后居中弹出于 Dock 上方）
+        ScrollToTopGlassButton(
+            visible = showScrollToTop,
+            isWideScreen = isWideScreen,
+            onClick = { scope.launch { gridState.animateScrollToItem(0) } },
+            modifier = Modifier
+                .align(Alignment.BottomCenter)
+                .zIndex(5f)
+        )
     }
 }
 

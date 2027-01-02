@@ -27,8 +27,10 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.GridItemSpan
+import androidx.compose.foundation.lazy.grid.LazyGridState
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -62,18 +64,17 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.xtulaw.assistant.data.local.CachedDailyPaperEntity
 import com.xtulaw.assistant.data.local.DailyPaperWithState
-import com.xtulaw.assistant.domain.LawDisciplineClassifier
 import com.xtulaw.assistant.domain.LawFuzzySearch
 import com.xtulaw.assistant.ui.common.BiliPaiPullToRefreshBox
 import com.xtulaw.assistant.ui.common.CardAccentTile
 import com.xtulaw.assistant.ui.common.GlassCard
 import com.xtulaw.assistant.ui.common.GlassCircleIconButton
 import com.xtulaw.assistant.ui.common.LiquidGlassSurface
-import com.xtulaw.assistant.ui.common.LiquidScrollableFilterBar
 import com.xtulaw.assistant.ui.common.LocalIsTabletSheet
 import com.xtulaw.assistant.ui.common.SoftPillBadge
 import com.xtulaw.assistant.ui.common.SystemIntents
@@ -121,74 +122,69 @@ internal fun formatPushDateGroupTitle(
     return "$prefix · $count 篇"
 }
 
-private const val PAPER_FILTER_ALL = "全部"
-private const val PAPER_FILTER_BOOKMARKED = "已收藏"
+internal const val PAPER_FILTER_ALL = "全部"
+internal const val PAPER_FILTER_BOOKMARKED = "已收藏"
+
+internal fun filterDailyPapers(
+    papers: List<DailyPaperWithState>,
+    searchQuery: String,
+    activeFilter: String
+): List<DailyPaperWithState> {
+    val hasQuery = searchQuery.isNotBlank()
+    return papers.mapNotNull { item ->
+        val p = item.paper
+        val catOk = when (activeFilter) {
+            PAPER_FILTER_ALL -> true
+            PAPER_FILTER_BOOKMARKED -> item.isBookmarked
+            else -> p.tagList.contains(activeFilter)
+        }
+        if (!catOk) return@mapNotNull null
+
+        val score = if (!hasQuery) {
+            1
+        } else {
+            LawFuzzySearch.matchScore(
+                searchQuery,
+                p.title,
+                p.authors,
+                p.journal,
+                p.abstractText,
+                p.keywords,
+                p.disciplineTags
+            )
+        }
+        if (score <= 0) null else item to score
+    }.sortedWith(
+        if (hasQuery) {
+            compareByDescending<Pair<DailyPaperWithState, Int>> { it.second }
+                .thenByDescending { it.first.paper.pushDate }
+                .thenByDescending { it.first.paper.publishYear }
+        } else {
+            compareByDescending<Pair<DailyPaperWithState, Int>> { it.first.paper.pushDate }
+                .thenByDescending { it.first.paper.publishYear }
+                .thenBy { it.first.paper.id }
+        }
+    ).map { it.first }
+}
 
 @Composable
 internal fun DailyPapersListPane(
-    papers: List<DailyPaperWithState>,
+    filtered: List<DailyPaperWithState>,
     searchQuery: String,
-    bookmarkedOnly: Boolean,
+    activeFilter: String,
     isSyncing: Boolean,
     lastRefreshSucceeded: Boolean,
     hasPkulawApiKey: Boolean = false,
     isWideScreen: Boolean,
-    onSelectBookmarkedOnly: (Boolean) -> Unit,
+    gridState: LazyGridState = rememberLazyGridState(),
+    topContentPadding: Dp = 4.dp,
+    indicatorTopOffset: Dp = 0.dp,
     onRefresh: () -> Unit,
     onOpenDetail: (String) -> Unit,
     onToggleBookmark: (String) -> Unit,
     modifier: Modifier = Modifier
 ) {
-    var selectedDiscipline by remember { mutableStateOf(PAPER_FILTER_ALL) }
     val horizontalPad = if (isWideScreen) 20.dp else 16.dp
-    val bookmarkedCount = remember(papers) { papers.count { it.isBookmarked } }
-    val filterOptions = remember {
-        listOf(PAPER_FILTER_ALL, PAPER_FILTER_BOOKMARKED) + LawDisciplineClassifier.STANDARD_DISCIPLINES
-    }
-
-    val activeFilter = if (bookmarkedOnly) PAPER_FILTER_BOOKMARKED else selectedDiscipline
-
-    val expandedDiscipline = remember(searchQuery) {
-        LawFuzzySearch.expandedDisciplineLabel(searchQuery)
-    }
-
-    val filtered = remember(papers, searchQuery, activeFilter) {
-        val hasQuery = searchQuery.isNotBlank()
-        papers.mapNotNull { item ->
-            val p = item.paper
-            val catOk = when (activeFilter) {
-                PAPER_FILTER_ALL -> true
-                PAPER_FILTER_BOOKMARKED -> item.isBookmarked
-                else -> p.tagList.contains(activeFilter)
-            }
-            if (!catOk) return@mapNotNull null
-
-            val score = if (!hasQuery) {
-                1
-            } else {
-                LawFuzzySearch.matchScore(
-                    searchQuery,
-                    p.title,
-                    p.authors,
-                    p.journal,
-                    p.abstractText,
-                    p.keywords,
-                    p.disciplineTags
-                )
-            }
-            if (score <= 0) null else item to score
-        }.sortedWith(
-            if (hasQuery) {
-                compareByDescending<Pair<DailyPaperWithState, Int>> { it.second }
-                    .thenByDescending { it.first.paper.pushDate }
-                    .thenByDescending { it.first.paper.publishYear }
-            } else {
-                compareByDescending<Pair<DailyPaperWithState, Int>> { it.first.paper.pushDate }
-                    .thenByDescending { it.first.paper.publishYear }
-                    .thenBy { it.first.paper.id }
-            }
-        ).map { it.first }
-    }
 
     val groupedByDate = remember(filtered) {
         val map = LinkedHashMap<String, MutableList<DailyPaperWithState>>()
@@ -199,104 +195,63 @@ internal fun DailyPapersListPane(
         map.entries.map { it.key to it.value.toList() }
     }
 
-    Column(modifier = modifier.fillMaxSize()) {
-        // 与「法学征文」完全一致的液态玻璃凹槽筛选轨道（支持横滑）
-        Box(
-            contentAlignment = if (isWideScreen) Alignment.CenterStart else Alignment.Center,
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = horizontalPad, vertical = 6.dp)
-        ) {
-            LiquidScrollableFilterBar(
-                items = filterOptions,
-                selected = activeFilter,
-                labelOf = { option ->
-                    if (option == PAPER_FILTER_BOOKMARKED && bookmarkedCount > 0) {
-                        "已收藏 ($bookmarkedCount)"
-                    } else {
-                        option
-                    }
-                },
-                onSelect = { option ->
-                    if (option == PAPER_FILTER_BOOKMARKED) {
-                        onSelectBookmarkedOnly(true)
-                    } else {
-                        onSelectBookmarkedOnly(false)
-                        selectedDiscipline = option
-                    }
-                }
-            )
-        }
-
-        if (expandedDiscipline != null && searchQuery.isNotBlank()) {
+    BiliPaiPullToRefreshBox(
+        isRefreshing = isSyncing,
+        lastRefreshSucceeded = lastRefreshSucceeded,
+        onRefresh = onRefresh,
+        pullingText = if (hasPkulawApiKey) "下拉即时推送新核心论文" else "下拉同步云端定时论文",
+        releaseText = if (hasPkulawApiKey) "松手调用北大法宝实时拉取" else "松手同步今日精选",
+        refreshingText = if (hasPkulawApiKey) "正在通过北大法宝 API 实时拉取 10 篇…" else "正在同步云端核心期刊论文…",
+        completedText = if (hasPkulawApiKey) "已实时推送最新核心论文" else "已同步最新精选论文",
+        indicatorTopOffset = indicatorTopOffset,
+        modifier = modifier.fillMaxSize()
+    ) {
+        if (filtered.isEmpty()) {
             Box(
                 contentAlignment = Alignment.Center,
                 modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = horizontalPad, vertical = 3.dp)
+                    .fillMaxSize()
+                    .verticalScroll(rememberScrollState())
+                    .padding(top = topContentPadding)
+                    .padding(32.dp)
             ) {
-                SoftPillBadge(
-                    text = "已按「$expandedDiscipline」广义学科语义扩展检索 · 命中 ${filtered.size} 篇",
-                    containerColor = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.78f),
-                    contentColor = MaterialTheme.colorScheme.onPrimaryContainer
-                )
-            }
-        }
-
-        BiliPaiPullToRefreshBox(
-            isRefreshing = isSyncing,
-            lastRefreshSucceeded = lastRefreshSucceeded,
-            onRefresh = onRefresh,
-            pullingText = if (hasPkulawApiKey) "下拉即时推送新核心论文" else "下拉同步云端定时论文",
-            releaseText = if (hasPkulawApiKey) "松手调用北大法宝实时拉取" else "松手同步今日精选",
-            refreshingText = if (hasPkulawApiKey) "正在通过北大法宝 API 实时拉取 10 篇…" else "正在同步云端核心期刊论文…",
-            completedText = if (hasPkulawApiKey) "已实时推送最新核心论文" else "已同步最新精选论文",
-            modifier = Modifier.weight(1f)
-        ) {
-            if (filtered.isEmpty()) {
-                Box(
-                    contentAlignment = Alignment.Center,
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .verticalScroll(rememberScrollState())
-                        .padding(32.dp)
+                Column(
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    Column(
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        Text(
-                            text = when {
-                                activeFilter == PAPER_FILTER_BOOKMARKED -> "还没有星标收藏的论文"
-                                searchQuery.isNotBlank() -> "未匹配到相关核心论文"
-                                else -> "暂时没有该学科的精选论文"
-                            },
-                            style = MaterialTheme.typography.titleMedium
-                        )
-                        Text(
-                            text = if (hasPkulawApiKey) {
-                                "已接入北大法宝 API 即时模式，下拉即可实时推送 10 篇最新核心论文"
-                            } else {
-                                "普通版每日早 08:00 定时推送 10 篇核心论文；配北大法宝 API 可随时下拉即时刷新"
-                            },
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    }
+                    Text(
+                        text = when {
+                            activeFilter == PAPER_FILTER_BOOKMARKED -> "还没有星标收藏的论文"
+                            searchQuery.isNotBlank() -> "未匹配到相关核心论文"
+                            else -> "暂时没有该学科的精选论文"
+                        },
+                        style = MaterialTheme.typography.titleMedium
+                    )
+                    Text(
+                        text = if (hasPkulawApiKey) {
+                            "已接入北大法宝 API 即时模式，下拉即可实时推送 10 篇最新核心论文"
+                        } else {
+                            "普通版每日早 08:00 定时推送 10 篇核心论文；配北大法宝 API 可随时下拉即时刷新"
+                        },
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
                 }
-            } else {
-                LazyVerticalGrid(
-                    columns = if (isWideScreen) GridCells.Adaptive(minSize = 310.dp) else GridCells.Fixed(1),
-                    contentPadding = PaddingValues(
-                        start = horizontalPad,
-                        end = horizontalPad,
-                        top = 4.dp,
-                        bottom = if (isWideScreen) 28.dp else 112.dp
-                    ),
-                    horizontalArrangement = Arrangement.spacedBy(if (isWideScreen) 14.dp else 12.dp),
-                    verticalArrangement = Arrangement.spacedBy(if (isWideScreen) 14.dp else 11.dp),
-                    modifier = Modifier.fillMaxSize()
-                ) {
+            }
+        } else {
+            LazyVerticalGrid(
+                state = gridState,
+                columns = if (isWideScreen) GridCells.Adaptive(minSize = 310.dp) else GridCells.Fixed(1),
+                contentPadding = PaddingValues(
+                    start = horizontalPad,
+                    end = horizontalPad,
+                    top = topContentPadding,
+                    bottom = if (isWideScreen) 28.dp else 112.dp
+                ),
+                horizontalArrangement = Arrangement.spacedBy(if (isWideScreen) 14.dp else 12.dp),
+                verticalArrangement = Arrangement.spacedBy(if (isWideScreen) 14.dp else 11.dp),
+                modifier = Modifier.fillMaxSize()
+            ) {
                     groupedByDate.forEach { (pushDate, dayItems) ->
                         item(
                             key = "header_$pushDate",
@@ -343,7 +298,6 @@ internal fun DailyPapersListPane(
                 }
             }
         }
-    }
 }
 
 @OptIn(ExperimentalLayoutApi::class)

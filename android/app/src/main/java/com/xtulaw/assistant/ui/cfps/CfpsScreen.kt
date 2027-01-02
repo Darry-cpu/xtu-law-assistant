@@ -41,6 +41,7 @@ import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -81,9 +82,11 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -107,12 +110,15 @@ import com.xtulaw.assistant.domain.LawDisciplineClassifier
 import com.xtulaw.assistant.domain.LawFuzzySearch
 import com.xtulaw.assistant.domain.LectureStatusResolver
 import com.xtulaw.assistant.ui.common.BiliPaiPullToRefreshBox
+import com.xtulaw.assistant.ui.common.FloatingBlurredTopHeader
 import com.xtulaw.assistant.ui.common.GlassCard
 import com.xtulaw.assistant.ui.common.GlassCircleIconButton
 import com.xtulaw.assistant.ui.common.LiquidGlassSurface
+import com.xtulaw.assistant.ui.common.LiquidScrollableFilterBar
 import com.xtulaw.assistant.ui.common.LiquidSegmentedTabs
 import com.xtulaw.assistant.ui.common.LocalIsTabletSheet
 import com.xtulaw.assistant.ui.common.QuickActionCircle
+import com.xtulaw.assistant.ui.common.ScrollToTopGlassButton
 import com.xtulaw.assistant.ui.common.SoftPillBadge
 import com.xtulaw.assistant.ui.common.SystemIntents
 import com.xtulaw.assistant.ui.common.adaptiveNavigationBarsPadding
@@ -127,6 +133,9 @@ import com.xtulaw.assistant.ui.theme.StatusGreenBgDark
 import com.xtulaw.assistant.ui.theme.StatusGreenBgLight
 import com.xtulaw.assistant.ui.theme.StatusRedBgDark
 import com.xtulaw.assistant.ui.theme.StatusRedBgLight
+import dev.chrisbanes.haze.HazeState
+import dev.chrisbanes.haze.hazeSource
+import kotlinx.coroutines.launch
 
 private enum class CfpChannelMode(val label: String) {
     CFPS("法学征文"),
@@ -170,8 +179,39 @@ fun CfpsScreen(
     var segment by remember { mutableStateOf(CfpSegment.ALL) }
     var showExpired by remember { mutableStateOf(false) }
     var papersBookmarkedOnly by remember { mutableStateOf(false) }
+    var selectedPaperDiscipline by remember { mutableStateOf(PAPER_FILTER_ALL) }
+
+    val hazeState = remember { HazeState() }
+    val cfpGridState = rememberLazyGridState()
+    val papersGridState = rememberLazyGridState()
+    val scope = rememberCoroutineScope()
+    var headerHeightDp by remember { mutableStateOf(198.dp) }
+
+    val activeGridState = if (channelMode == CfpChannelMode.CFPS) cfpGridState else papersGridState
+    val isHeaderScrolled by remember(channelMode, cfpGridState, papersGridState) {
+        derivedStateOf {
+            activeGridState.firstVisibleItemIndex > 0 || activeGridState.firstVisibleItemScrollOffset > 12
+        }
+    }
+    val showScrollToTop by remember(channelMode, cfpGridState, papersGridState) {
+        derivedStateOf {
+            activeGridState.firstVisibleItemIndex >= 2 ||
+                (activeGridState.firstVisibleItemIndex >= 1 && activeGridState.firstVisibleItemScrollOffset > 160)
+        }
+    }
+
+    LaunchedEffect(searchQuery.isNotBlank()) {
+        showExpired = searchQuery.isNotBlank()
+    }
 
     val bookmarkedPapersCount = remember(dailyPapers) { dailyPapers.count { it.isBookmarked } }
+    val paperFilterOptions = remember {
+        listOf(PAPER_FILTER_ALL, PAPER_FILTER_BOOKMARKED) + LawDisciplineClassifier.STANDARD_DISCIPLINES
+    }
+    val activePaperFilter = if (papersBookmarkedOnly) PAPER_FILTER_BOOKMARKED else selectedPaperDiscipline
+    val filteredPapers = remember(dailyPapers, searchQuery, activePaperFilter) {
+        filterDailyPapers(dailyPapers, searchQuery, activePaperFilter)
+    }
 
     val expandedDiscipline = remember(searchQuery) {
         LawFuzzySearch.expandedDisciplineLabel(searchQuery)
@@ -222,219 +262,9 @@ fun CfpsScreen(
         active.map { it.first to it.second } to expired.map { it.first to it.second }
     }
 
-    Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .statusBarsPadding()
-    ) {
-        // 顶部 BiliPai 风格：手机端显示设置图标，平板端显示频道标题 + 搜索胶囊 + 右侧上下文按钮
-        val horizontalPad = if (isWideScreen) 20.dp else 16.dp
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(if (isWideScreen) 12.dp else 10.dp),
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = horizontalPad, vertical = if (isWideScreen) 12.dp else 10.dp)
-        ) {
-            if (isWideScreen) {
-                Text(
-                    text = if (channelMode == CfpChannelMode.CFPS) "法学征文" else "每日论文",
-                    style = MaterialTheme.typography.headlineSmall.copy(fontSize = 21.sp),
-                    fontWeight = FontWeight.Bold,
-                    color = MaterialTheme.colorScheme.onBackground,
-                    maxLines = 1
-                )
-            } else {
-                GlassCircleIconButton(
-                    icon = Icons.Outlined.Settings,
-                    contentDescription = "设置",
-                    onClick = onOpenSettings,
-                    size = 40.dp
-                )
-            }
-
-            LiquidGlassSurface(
-                shape = CircleShape,
-                shadowElevation = 4.dp,
-                modifier = Modifier
-                    .weight(1f)
-                    .height(42.dp)
-            ) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .padding(horizontal = 14.dp)
-                ) {
-                    Icon(
-                        imageVector = Icons.Default.Search,
-                        contentDescription = null,
-                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.size(18.dp)
-                    )
-                    Spacer(Modifier.width(8.dp))
-                    Box(modifier = Modifier.weight(1f)) {
-                        if (searchQuery.isEmpty()) {
-                            Text(
-                                text = if (channelMode == CfpChannelMode.CFPS) {
-                                    "搜征文、期刊或学科（如民商法）…"
-                                } else {
-                                    "搜论文篇名、作者、期刊或学科…"
-                                },
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                        }
-                        BasicTextField(
-                            value = searchQuery,
-                            onValueChange = { searchQuery = it },
-                            singleLine = true,
-                            textStyle = MaterialTheme.typography.bodyMedium.copy(
-                                color = MaterialTheme.colorScheme.onSurface
-                            ),
-                            cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
-                            modifier = Modifier.fillMaxWidth()
-                        )
-                    }
-                    if (searchQuery.isNotEmpty()) {
-                        Icon(
-                            imageVector = Icons.Default.Close,
-                            contentDescription = "清空",
-                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier
-                                .size(18.dp)
-                                .bounceClickable { searchQuery = "" }
-                        )
-                    }
-                }
-            }
-
-            // 右侧上下文动作键：法学征文 -> 录入征文；每日论文 -> 星标收藏筛选
-            if (channelMode == CfpChannelMode.CFPS) {
-                if (isWideScreen) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(5.dp),
-                        modifier = Modifier
-                            .height(42.dp)
-                            .clip(CircleShape)
-                            .background(MaterialTheme.colorScheme.primary)
-                            .bounceClickable(pressedScale = 0.92f, haptic = true) { onOpenManualDialog("") }
-                            .padding(horizontal = 14.dp)
-                    ) {
-                        Icon(Icons.Default.Add, contentDescription = "录入征文", tint = Color.White, modifier = Modifier.size(17.dp))
-                        Text(
-                            text = "录入征文",
-                            fontSize = 12.5.sp,
-                            fontWeight = FontWeight.SemiBold,
-                            color = Color.White,
-                            maxLines = 1
-                        )
-                    }
-                } else {
-                    Box(
-                        contentAlignment = Alignment.Center,
-                        modifier = Modifier
-                            .size(40.dp)
-                            .clip(CircleShape)
-                            .background(MaterialTheme.colorScheme.primary)
-                            .bounceClickable(pressedScale = 0.88f, haptic = true) { onOpenManualDialog("") }
-                    ) {
-                        Icon(Icons.Default.Add, contentDescription = "添加征文", tint = Color.White, modifier = Modifier.size(21.dp))
-                    }
-                }
-            } else {
-                LiquidGlassSurface(
-                    shape = CircleShape,
-                    shadowElevation = 4.dp,
-                    modifier = Modifier
-                        .height(42.dp)
-                        .bounceClickable(pressedScale = 0.92f, haptic = true) {
-                            papersBookmarkedOnly = !papersBookmarkedOnly
-                        }
-                ) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(4.dp),
-                        modifier = Modifier.padding(horizontal = 11.dp, vertical = 8.dp)
-                    ) {
-                        Icon(
-                            imageVector = if (papersBookmarkedOnly || bookmarkedPapersCount > 0) Icons.Filled.Star else Icons.Outlined.StarBorder,
-                            contentDescription = "已收藏论文",
-                            tint = if (papersBookmarkedOnly || bookmarkedPapersCount > 0) SoftAmber else MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.size(15.dp)
-                        )
-                        Text(
-                            text = if (bookmarkedPapersCount > 0) "收藏 $bookmarkedPapersCount" else "已收藏",
-                            fontSize = 12.sp,
-                            fontWeight = FontWeight.SemiBold,
-                            color = if (papersBookmarkedOnly) SoftAmber else MaterialTheme.colorScheme.onSurface,
-                            maxLines = 1
-                        )
-                    }
-                }
-            }
-        }
-
-        // 顶部左右液态滑块分段切换（参照「院务」频道）：法学征文 | 每日论文
-        if (isWideScreen) {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = horizontalPad, vertical = 4.dp)
-            ) {
-                LiquidSegmentedTabs(
-                    items = CfpChannelMode.entries,
-                    selected = channelMode,
-                    labelOf = { mode ->
-                        when (mode) {
-                            CfpChannelMode.CFPS -> "法学征文 · ${activeList.size}"
-                            CfpChannelMode.PAPERS -> "每日论文 · ${dailyPapers.size}"
-                        }
-                    },
-                    onSelect = { channelMode = it },
-                    tabMinWidth = 122.dp
-                )
-                Text(
-                    text = if (channelMode == CfpChannelMode.CFPS) {
-                        "征稿中 ${activeList.size} 项"
-                    } else if (hasPkulawApiKey) {
-                        "北大法宝 API · 下拉即时刷新"
-                    } else {
-                        "74本核心刊 · 每日定时推送"
-                    },
-                    style = MaterialTheme.typography.labelMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 1
-                )
-            }
-        } else {
-            Box(
-                contentAlignment = Alignment.Center,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 16.dp, vertical = 4.dp)
-            ) {
-                LiquidSegmentedTabs(
-                    items = CfpChannelMode.entries,
-                    selected = channelMode,
-                    labelOf = { mode ->
-                        when (mode) {
-                            CfpChannelMode.CFPS -> "法学征文"
-                            CfpChannelMode.PAPERS -> if (dailyPapers.isNotEmpty()) "每日论文 · ${dailyPapers.size}" else "每日论文"
-                        }
-                    },
-                    onSelect = { channelMode = it },
-                    tabMinWidth = 122.dp
-                )
-            }
-        }
-
-        // 左右分段内容区（物理弹簧横滑切换：法学征文 | 每日论文）
+    val horizontalPad = if (isWideScreen) 20.dp else 16.dp
+    Box(modifier = Modifier.fillMaxSize()) {
+        // 全出血内容层（左右弹簧切换：法学征文 | 每日论文，在顶部渐进模糊玻璃下滚动）
         AnimatedContent(
             targetState = channelMode,
             transitionSpec = {
@@ -451,164 +281,416 @@ fun CfpsScreen(
                 enter togetherWith exit
             },
             label = "cfpPaperChannelTransition",
-            modifier = Modifier.weight(1f)
+            modifier = Modifier
+                .fillMaxSize()
+                .hazeSource(state = hazeState)
         ) { activeMode ->
             if (activeMode == CfpChannelMode.PAPERS) {
                 DailyPapersListPane(
-                    papers = dailyPapers,
+                    filtered = filteredPapers,
                     searchQuery = searchQuery,
-                    bookmarkedOnly = papersBookmarkedOnly,
+                    activeFilter = activePaperFilter,
                     isSyncing = isSyncingPapers,
                     lastRefreshSucceeded = lastPapersRefreshSucceeded,
                     hasPkulawApiKey = hasPkulawApiKey,
                     isWideScreen = isWideScreen,
-                    onSelectBookmarkedOnly = { papersBookmarkedOnly = it },
+                    gridState = papersGridState,
+                    topContentPadding = headerHeightDp + 2.dp,
+                    indicatorTopOffset = (headerHeightDp - 4.dp).coerceAtLeast(0.dp),
                     onRefresh = onRefreshPapers,
                     onOpenDetail = onOpenPaperDetail,
                     onToggleBookmark = onTogglePaperBookmark,
                     modifier = Modifier.fillMaxSize()
                 )
             } else {
-                Column(modifier = Modifier.fillMaxSize()) {
-                    // 征文子分类胶囊（全部 · 会议 · 期刊 · 比赛 · 我的）
-                    Box(
-                        contentAlignment = if (isWideScreen) Alignment.CenterStart else Alignment.Center,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .horizontalScroll(rememberScrollState())
-                            .padding(horizontal = horizontalPad, vertical = 4.dp)
-                    ) {
-                        LiquidSegmentedTabs(
-                            items = CfpSegment.entries,
-                            selected = segment,
-                            labelOf = { it.label },
-                            onSelect = { segment = it },
-                            tabMinWidth = 60.dp
-                        )
-                    }
+                BiliPaiPullToRefreshBox(
+                    isRefreshing = isSyncing,
+                    lastRefreshSucceeded = lastRefreshSucceeded,
+                    onRefresh = onRefreshCfps,
+                    pullingText = "下拉检索征文",
+                    releaseText = "松手立即检索",
+                    refreshingText = "正在检索最新征文…",
+                    completedText = "已更新最新征文",
+                    indicatorTopOffset = (headerHeightDp - 4.dp).coerceAtLeast(0.dp),
+                    modifier = Modifier.fillMaxSize()
+                ) {
+                    if (activeList.isEmpty() && expiredList.isEmpty()) {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .verticalScroll(rememberScrollState())
+                                .padding(top = headerHeightDp)
+                                .padding(32.dp),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Column(
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                                verticalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                Text(
+                                    text = if (segment == CfpSegment.MINE) "还没有追踪任何征文" else "暂时没有匹配的征文",
+                                    style = MaterialTheme.typography.titleMedium
+                                )
+                                Text(
+                                    text = "下拉页面可立即检索最新征文，或点右上角 + 号粘贴微信推文/传截图录入",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                        }
+                    } else {
+                        LazyVerticalGrid(
+                            state = cfpGridState,
+                            columns = if (isWideScreen) GridCells.Adaptive(minSize = 250.dp) else GridCells.Fixed(1),
+                            contentPadding = PaddingValues(
+                                start = horizontalPad,
+                                end = horizontalPad,
+                                top = headerHeightDp + 4.dp,
+                                bottom = if (isWideScreen) 28.dp else 112.dp
+                            ),
+                            horizontalArrangement = Arrangement.spacedBy(if (isWideScreen) 14.dp else 12.dp),
+                            verticalArrangement = Arrangement.spacedBy(if (isWideScreen) 14.dp else 12.dp),
+                            modifier = Modifier.fillMaxSize()
+                        ) {
+                            items(activeList, key = { it.first.cfp.id }) { (item, daysLeft) ->
+                                CleanCfpCard(
+                                    item = item,
+                                    daysLeft = daysLeft,
+                                    compactGrid = isWideScreen,
+                                    onClick = { onOpenDetail(item.cfp.id) },
+                                    modifier = Modifier.animateItem()
+                                )
+                            }
 
-                    if (expandedDiscipline != null && searchQuery.isNotBlank()) {
+                            if (expiredList.isNotEmpty()) {
+                                item(span = { GridItemSpan(maxLineSpan) }) {
+                                    Row(
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.Center,
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .bounceClickable { showExpired = !showExpired }
+                                            .padding(vertical = 8.dp)
+                                    ) {
+                                        Text(
+                                            text = "已截稿（${expiredList.size}）",
+                                            style = MaterialTheme.typography.labelMedium,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                                        )
+                                        Icon(
+                                            imageVector = if (showExpired) Icons.Default.ExpandLess else Icons.Default.ExpandMore,
+                                            contentDescription = null,
+                                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                            modifier = Modifier.size(18.dp)
+                                        )
+                                    }
+                                }
+                                if (showExpired) {
+                                    items(expiredList, key = { "exp_${it.first.cfp.id}" }) { (item, daysLeft) ->
+                                        CleanCfpCard(
+                                            item = item,
+                                            daysLeft = daysLeft,
+                                            compactGrid = isWideScreen,
+                                            onClick = { onOpenDetail(item.cfp.id) },
+                                            modifier = Modifier.animateItem()
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        // 顶部悬浮液态渐进模糊标签栏（搜索胶囊 + 法学征文/每日论文切换 + 二级筛选轨）
+        FloatingBlurredTopHeader(
+            hazeState = hazeState,
+            isScrolled = isHeaderScrolled,
+            onHeightMeasured = { headerHeightDp = it },
+            modifier = Modifier.align(Alignment.TopCenter)
+        ) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(if (isWideScreen) 12.dp else 10.dp),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = horizontalPad, vertical = if (isWideScreen) 12.dp else 10.dp)
+            ) {
+                if (isWideScreen) {
+                    Text(
+                        text = if (channelMode == CfpChannelMode.CFPS) "法学征文" else "每日论文",
+                        style = MaterialTheme.typography.headlineSmall.copy(fontSize = 21.sp),
+                        fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.onBackground,
+                        maxLines = 1
+                    )
+                } else {
+                    GlassCircleIconButton(
+                        icon = Icons.Outlined.Settings,
+                        contentDescription = "设置",
+                        onClick = onOpenSettings,
+                        size = 40.dp
+                    )
+                }
+
+                LiquidGlassSurface(
+                    shape = CircleShape,
+                    shadowElevation = 4.dp,
+                    modifier = Modifier
+                        .weight(1f)
+                        .height(42.dp)
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .padding(horizontal = 14.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.Search,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.size(18.dp)
+                        )
+                        Spacer(Modifier.width(8.dp))
+                        Box(modifier = Modifier.weight(1f)) {
+                            if (searchQuery.isEmpty()) {
+                                Text(
+                                    text = if (channelMode == CfpChannelMode.CFPS) {
+                                        "搜征文、期刊或学科（如民商法）…"
+                                    } else {
+                                        "搜论文篇名、作者、期刊或学科…"
+                                    },
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+                            BasicTextField(
+                                value = searchQuery,
+                                onValueChange = { searchQuery = it },
+                                singleLine = true,
+                                textStyle = MaterialTheme.typography.bodyMedium.copy(
+                                    color = MaterialTheme.colorScheme.onSurface
+                                ),
+                                cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
+                                modifier = Modifier.fillMaxWidth()
+                            )
+                        }
+                        if (searchQuery.isNotEmpty()) {
+                            Icon(
+                                imageVector = Icons.Default.Close,
+                                contentDescription = "清空",
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier
+                                    .size(18.dp)
+                                    .bounceClickable { searchQuery = "" }
+                            )
+                        }
+                    }
+                }
+
+                if (channelMode == CfpChannelMode.CFPS) {
+                    if (isWideScreen) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(5.dp),
+                            modifier = Modifier
+                                .height(42.dp)
+                                .clip(CircleShape)
+                                .background(MaterialTheme.colorScheme.primary)
+                                .bounceClickable(pressedScale = 0.92f, haptic = true) { onOpenManualDialog("") }
+                                .padding(horizontal = 14.dp)
+                        ) {
+                            Icon(Icons.Default.Add, contentDescription = "录入征文", tint = Color.White, modifier = Modifier.size(17.dp))
+                            Text(
+                                text = "录入征文",
+                                fontSize = 12.5.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                color = Color.White,
+                                maxLines = 1
+                            )
+                        }
+                    } else {
                         Box(
                             contentAlignment = Alignment.Center,
                             modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(horizontal = 16.dp, vertical = 4.dp)
+                                .size(40.dp)
+                                .clip(CircleShape)
+                                .background(MaterialTheme.colorScheme.primary)
+                                .bounceClickable(pressedScale = 0.88f, haptic = true) { onOpenManualDialog("") }
                         ) {
-                            SoftPillBadge(
-                                text = "已按「$expandedDiscipline」广义学科语义扩展检索 · 命中 ${activeList.size + expiredList.size} 条",
-                                containerColor = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.75f),
-                                contentColor = MaterialTheme.colorScheme.onPrimaryContainer
-                            )
-                        }
-                    }
-
-                    BiliPaiPullToRefreshBox(
-                        isRefreshing = isSyncing,
-                        lastRefreshSucceeded = lastRefreshSucceeded,
-                        onRefresh = onRefreshCfps,
-                        pullingText = "下拉检索征文",
-                        releaseText = "松手立即检索",
-                        refreshingText = "正在检索最新征文…",
-                        completedText = "已更新最新征文",
-                        modifier = Modifier.weight(1f)
-                    ) {
-            LaunchedEffect(searchQuery.isNotBlank()) {
-                showExpired = searchQuery.isNotBlank()
-            }
-            AnimatedContent(
-                targetState = segment to (activeList.isEmpty() && expiredList.isEmpty()),
-                transitionSpec = { fadeIn(tween(200)) togetherWith fadeOut(tween(150)) },
-                label = "cfpListAnim",
-                modifier = Modifier.fillMaxSize()
-            ) { (_, isEmpty) ->
-                if (isEmpty) {
-                    Box(
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .verticalScroll(rememberScrollState()),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Column(
-                            horizontalAlignment = Alignment.CenterHorizontally,
-                            verticalArrangement = Arrangement.spacedBy(8.dp),
-                            modifier = Modifier.padding(32.dp)
-                        ) {
-                            Text(
-                                text = if (segment == CfpSegment.MINE) "还没有追踪任何征文" else "暂时没有匹配的征文",
-                                style = MaterialTheme.typography.titleMedium
-                            )
-                            Text(
-                                text = "下拉页面可立即检索最新征文，或点右上角 + 号粘贴微信推文/传截图录入",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
+                            Icon(Icons.Default.Add, contentDescription = "添加征文", tint = Color.White, modifier = Modifier.size(21.dp))
                         }
                     }
                 } else {
-                    LazyVerticalGrid(
-                        columns = if (isWideScreen) GridCells.Adaptive(minSize = 250.dp) else GridCells.Fixed(1),
-                        contentPadding = PaddingValues(
-                            start = horizontalPad,
-                            end = horizontalPad,
-                            top = 10.dp,
-                            bottom = if (isWideScreen) 28.dp else 112.dp
-                        ),
-                        horizontalArrangement = Arrangement.spacedBy(if (isWideScreen) 14.dp else 12.dp),
-                        verticalArrangement = Arrangement.spacedBy(if (isWideScreen) 14.dp else 12.dp),
-                        modifier = Modifier.fillMaxSize()
+                    LiquidGlassSurface(
+                        shape = CircleShape,
+                        shadowElevation = 4.dp,
+                        modifier = Modifier
+                            .height(42.dp)
+                            .bounceClickable(pressedScale = 0.92f, haptic = true) {
+                                papersBookmarkedOnly = !papersBookmarkedOnly
+                            }
                     ) {
-                        items(activeList, key = { it.first.cfp.id }) { (item, daysLeft) ->
-                            CleanCfpCard(
-                                item = item,
-                                daysLeft = daysLeft,
-                                compactGrid = isWideScreen,
-                                onClick = { onOpenDetail(item.cfp.id) },
-                                modifier = Modifier.animateItem()
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(4.dp),
+                            modifier = Modifier.padding(horizontal = 11.dp, vertical = 8.dp)
+                        ) {
+                            Icon(
+                                imageVector = if (papersBookmarkedOnly || bookmarkedPapersCount > 0) Icons.Filled.Star else Icons.Outlined.StarBorder,
+                                contentDescription = "已收藏论文",
+                                tint = if (papersBookmarkedOnly || bookmarkedPapersCount > 0) SoftAmber else MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.size(15.dp)
                             )
-                        }
-
-                        if (expiredList.isNotEmpty()) {
-                            item(span = { GridItemSpan(maxLineSpan) }) {
-                                Row(
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.Center,
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .bounceClickable { showExpired = !showExpired }
-                                        .padding(vertical = 8.dp)
-                                ) {
-                                    Text(
-                                        text = "已截稿（${expiredList.size}）",
-                                        style = MaterialTheme.typography.labelMedium,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                                    )
-                                    Icon(
-                                        imageVector = if (showExpired) Icons.Default.ExpandLess else Icons.Default.ExpandMore,
-                                        contentDescription = null,
-                                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                        modifier = Modifier.size(18.dp)
-                                    )
-                                }
-                            }
-                            if (showExpired) {
-                                items(expiredList, key = { "exp_${it.first.cfp.id}" }) { (item, daysLeft) ->
-                                    CleanCfpCard(
-                                        item = item,
-                                        daysLeft = daysLeft,
-                                        compactGrid = isWideScreen,
-                                        onClick = { onOpenDetail(item.cfp.id) },
-                                        modifier = Modifier.animateItem()
-                                    )
-                                }
-                            }
+                            Text(
+                                text = if (bookmarkedPapersCount > 0) "收藏 $bookmarkedPapersCount" else "已收藏",
+                                fontSize = 12.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                color = if (papersBookmarkedOnly) SoftAmber else MaterialTheme.colorScheme.onSurface,
+                                maxLines = 1
+                            )
                         }
                     }
                 }
             }
-        }
+
+            if (isWideScreen) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = horizontalPad, vertical = 4.dp)
+                ) {
+                    LiquidSegmentedTabs(
+                        items = CfpChannelMode.entries,
+                        selected = channelMode,
+                        labelOf = { mode ->
+                            when (mode) {
+                                CfpChannelMode.CFPS -> "法学征文 · ${activeList.size}"
+                                CfpChannelMode.PAPERS -> "每日论文 · ${dailyPapers.size}"
+                            }
+                        },
+                        onSelect = { channelMode = it },
+                        tabMinWidth = 122.dp
+                    )
+                    Text(
+                        text = if (channelMode == CfpChannelMode.CFPS) {
+                            "征稿中 ${activeList.size} 项"
+                        } else if (hasPkulawApiKey) {
+                            "北大法宝 API · 下拉即时刷新"
+                        } else {
+                            "74本核心刊 · 每日定时推送"
+                        },
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1
+                    )
+                }
+            } else {
+                Box(
+                    contentAlignment = Alignment.Center,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp, vertical = 4.dp)
+                ) {
+                    LiquidSegmentedTabs(
+                        items = CfpChannelMode.entries,
+                        selected = channelMode,
+                        labelOf = { mode ->
+                            when (mode) {
+                                CfpChannelMode.CFPS -> "法学征文"
+                                CfpChannelMode.PAPERS -> if (dailyPapers.isNotEmpty()) "每日论文 · ${dailyPapers.size}" else "每日论文"
+                            }
+                        },
+                        onSelect = { channelMode = it },
+                        tabMinWidth = 122.dp
+                    )
+                }
+            }
+
+            // 二级筛选轨：法学征文子分类 或 每日论文学科横滑轨道
+            if (channelMode == CfpChannelMode.CFPS) {
+                Box(
+                    contentAlignment = if (isWideScreen) Alignment.CenterStart else Alignment.Center,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .horizontalScroll(rememberScrollState())
+                        .padding(horizontal = horizontalPad, vertical = 4.dp)
+                ) {
+                    LiquidSegmentedTabs(
+                        items = CfpSegment.entries,
+                        selected = segment,
+                        labelOf = { it.label },
+                        onSelect = { segment = it },
+                        tabMinWidth = 60.dp
+                    )
+                }
+            } else {
+                Box(
+                    contentAlignment = if (isWideScreen) Alignment.CenterStart else Alignment.Center,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = horizontalPad, vertical = 5.dp)
+                ) {
+                    LiquidScrollableFilterBar(
+                        items = paperFilterOptions,
+                        selected = activePaperFilter,
+                        labelOf = { option ->
+                            if (option == PAPER_FILTER_BOOKMARKED && bookmarkedPapersCount > 0) {
+                                "已收藏 ($bookmarkedPapersCount)"
+                            } else {
+                                option
+                            }
+                        },
+                        onSelect = { option ->
+                            if (option == PAPER_FILTER_BOOKMARKED) {
+                                papersBookmarkedOnly = true
+                            } else {
+                                papersBookmarkedOnly = false
+                                selectedPaperDiscipline = option
+                            }
+                        }
+                    )
+                }
+            }
+
+            if (expandedDiscipline != null && searchQuery.isNotBlank()) {
+                val hitText = if (channelMode == CfpChannelMode.CFPS) {
+                    "命中 ${activeList.size + expiredList.size} 条"
+                } else {
+                    "命中 ${filteredPapers.size} 篇"
+                }
+                Box(
+                    contentAlignment = Alignment.Center,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = horizontalPad, vertical = 3.dp)
+                ) {
+                    SoftPillBadge(
+                        text = "已按「$expandedDiscipline」广义学科语义扩展检索 · $hitText",
+                        containerColor = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.78f),
+                        contentColor = MaterialTheme.colorScheme.onPrimaryContainer
+                    )
                 }
             }
         }
+
+        // 底部居中液态玻璃一键上滑回到顶部按钮
+        ScrollToTopGlassButton(
+            visible = showScrollToTop,
+            isWideScreen = isWideScreen,
+            onClick = {
+                scope.launch {
+                    activeGridState.animateScrollToItem(0)
+                }
+            },
+            modifier = Modifier.align(Alignment.BottomCenter)
+        )
     }
 
     // 极简柔和底部抽屉：微信链接/正文/截图补录征文

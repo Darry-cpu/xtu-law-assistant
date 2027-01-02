@@ -16,7 +16,7 @@ import {
 } from 'lucide-react';
 import { matchLawFuzzyScore } from '../../shared/lawFuzzySearch';
 import type { DocumentAttachment, NoticeWithState, RuleWithState } from '../../shared/types';
-import { BiliPaiRefreshContainer } from '../components/BiliPaiRefreshPill';
+import { BiliPaiRefreshContainer, useMeasuredHeaderHeight } from '../components/BiliPaiRefreshPill';
 import { LiquidScrollableFilterBar, LiquidSegmentedTabs } from '../components/LiquidSegmentedTabs';
 import { SmoothOverlayDrawer } from '../components/SmoothOverlayDrawer';
 
@@ -121,6 +121,8 @@ export const AffairsPage: React.FC<AffairsPageProps> = ({
   const [noticeFilter, setNoticeFilter] = useState<string>('全部');
   const [ruleFilter, setRuleFilter] = useState<string>('全部');
   const [detailTarget, setDetailTarget] = useState<{ kind: 'notice' | 'rule'; id: string } | null>(null);
+  const [headerScrolled, setHeaderScrolled] = useState(false);
+  const [headerRef, headerHeight] = useMeasuredHeaderHeight(158);
 
   const unreadCount = useMemo(() => notices.filter((n) => !n.isRead).length, [notices]);
 
@@ -205,9 +207,11 @@ export const AffairsPage: React.FC<AffairsPageProps> = ({
   );
 
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', height: '100%', minHeight: 0 }}>
-      {/* 顶部栏：齿轮设置 + 统一搜索胶囊 + 刷新 */}
-      <div style={{ display: 'flex', alignItems: 'center', gap: 12, padding: '6px 22px 10px', flexShrink: 0 }}>
+    <div style={{ position: 'relative', display: 'flex', flexDirection: 'column', height: '100%', minHeight: 0 }}>
+      {/* 顶部悬浮渐进模糊标签栏 */}
+      <div ref={headerRef} className={`floating-blur-header ${headerScrolled ? 'is-scrolled' : ''}`}>
+        {/* 顶部栏：齿轮设置 + 统一搜索胶囊 + 刷新 */}
+        <div style={{ display: 'flex', alignItems: 'center', gap: 12, padding: '6px 22px 10px' }}>
         <button className="glass-circle-btn" title="设置" onClick={onOpenSettings}>
           <Settings size={19} />
         </button>
@@ -262,8 +266,7 @@ export const AffairsPage: React.FC<AffairsPageProps> = ({
           flexDirection: 'column',
           alignItems: 'center',
           gap: 10,
-          padding: '0 22px 10px',
-          flexShrink: 0,
+          padding: '0 22px 6px',
         }}
       >
         <div style={{ display: 'flex', alignItems: 'center', gap: 12, flexWrap: 'wrap', justifyContent: 'center' }}>
@@ -300,8 +303,9 @@ export const AffairsPage: React.FC<AffairsPageProps> = ({
           onSelect={(tag) => (segment === 'NOTICES' ? setNoticeFilter(tag) : setRuleFilter(tag))}
         />
       </div>
+      </div>
 
-      {/* 主列表区 */}
+      {/* 主列表区（全出血穿透顶栏模糊 + 底部居中一键回到顶部） */}
       <BiliPaiRefreshContainer
         isRefreshing={isSyncing}
         lastRefreshSucceeded={lastRefreshSucceeded}
@@ -310,6 +314,10 @@ export const AffairsPage: React.FC<AffairsPageProps> = ({
         releaseText="松手立即同步"
         refreshingText="正在同步院务信息…"
         completedText="已更新最新院务信息"
+        indicatorTopOffset={Math.max(0, headerHeight - 6)}
+        topContentPadding={headerHeight + 4}
+        scrollResetKey={segment}
+        onScrolledChange={setHeaderScrolled}
       >
         {segment === 'NOTICES' ? (
           filteredNotices.length === 0 ? (

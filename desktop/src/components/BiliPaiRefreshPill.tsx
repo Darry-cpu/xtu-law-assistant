@@ -1,4 +1,32 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
+import { ArrowUp } from 'lucide-react';
+
+/**
+ * 监听悬浮顶栏实际高度，驱动列表顶部留白与下拉刷新胶囊偏移，避免硬编码像素误差。
+ */
+export function useMeasuredHeaderHeight(fallback = 112): [React.RefObject<HTMLDivElement | null>, number] {
+  const ref = useRef<HTMLDivElement | null>(null);
+  const [height, setHeight] = useState(fallback);
+
+  useEffect(() => {
+    const el = ref.current;
+    if (!el) return;
+    const update = () => {
+      const next = Math.ceil(el.getBoundingClientRect().height);
+      if (next > 0) setHeight((prev) => (prev === next ? prev : next));
+    };
+    update();
+    if (typeof ResizeObserver !== 'undefined') {
+      const ro = new ResizeObserver(update);
+      ro.observe(el);
+      return () => ro.disconnect();
+    }
+    window.addEventListener('resize', update);
+    return () => window.removeEventListener('resize', update);
+  }, []);
+
+  return [ref, height];
+}
 
 interface BiliPaiRefreshContainerProps {
   isRefreshing: boolean;
@@ -8,6 +36,16 @@ interface BiliPaiRefreshContainerProps {
   releaseText?: string;
   refreshingText?: string;
   completedText?: string;
+  /** 悬浮渐进模糊顶栏高度：刷新胶囊自动在顶栏下方出现 */
+  indicatorTopOffset?: number;
+  /** 列表顶部留白（让首张卡片起始于悬浮顶栏下方，同时上滑能穿透顶栏产生柔焦） */
+  topContentPadding?: number;
+  /** 是否在下滑后展示底部居中一键上滑回到顶部按钮 */
+  showScrollToTop?: boolean;
+  /** 切换分段/频道时可传入变化 key，自动回到顶部并复位模糊态 */
+  scrollResetKey?: string;
+  /** 滚动状态回调（scrollTop > 10 时为 true，用于强化顶栏毛玻璃层次） */
+  onScrolledChange?: (scrolled: boolean) => void;
   children: React.ReactNode;
 }
 
@@ -30,17 +68,48 @@ export const BiliPaiRefreshContainer: React.FC<BiliPaiRefreshContainerProps> = (
   releaseText = '松手立即刷新',
   refreshingText = '正在同步…',
   completedText = '刷新完成',
+  indicatorTopOffset = 0,
+  topContentPadding = 0,
+  showScrollToTop = true,
+  scrollResetKey,
+  onScrolledChange,
   children,
 }) => {
   const scrollRef = useRef<HTMLDivElement | null>(null);
   const [pullPx, setPullPx] = useState(0);
   const [showingCompleted, setShowingCompleted] = useState(false);
+  const [showTopFab, setShowTopFab] = useState(false);
   const wasRefreshingRef = useRef(false);
   const dragStartYRef = useRef<number | null>(null);
   const wheelAccumRef = useRef(0);
   const wheelDecayTimerRef = useRef<number | null>(null);
+  const lastScrolledRef = useRef(false);
 
   const THRESHOLD = 74;
+
+  const syncScrollFlags = useCallback(
+    (top: number) => {
+      const scrolled = top > 10;
+      if (scrolled !== lastScrolledRef.current) {
+        lastScrolledRef.current = scrolled;
+        onScrolledChange?.(scrolled);
+      }
+      setShowTopFab(top > 260);
+    },
+    [onScrolledChange]
+  );
+
+  useEffect(() => {
+    if (scrollResetKey === undefined) return;
+    if (scrollRef.current) {
+      scrollRef.current.scrollTop = 0;
+    }
+    syncScrollFlags(0);
+  }, [scrollResetKey, syncScrollFlags]);
+
+  const handleScrollToTop = useCallback(() => {
+    scrollRef.current?.scrollTo({ top: 0, behavior: 'smooth' });
+  }, []);
 
   useEffect(() => {
     return () => {
@@ -151,13 +220,13 @@ export const BiliPaiRefreshContainer: React.FC<BiliPaiRefreshContainerProps> = (
       onPointerCancel={handlePointerUp}
       onWheel={handleWheel}
     >
-      {/* 居中液态玻璃刷新胶囊 */}
+      {/* 居中液态玻璃刷新胶囊（紧贴悬浮渐进模糊顶栏下方出现） */}
       <div
         style={{
           position: 'absolute',
-          top: 0,
+          top: indicatorTopOffset,
           left: '50%',
-          zIndex: 4,
+          zIndex: 6,
           pointerEvents: 'none',
           opacity: visible ? Math.min(1, contentOffset / 36) : 0,
           transform: `translate(-50%, ${Math.max(-36, (contentOffset - 36) / 2)}px) scale(${
@@ -256,6 +325,7 @@ export const BiliPaiRefreshContainer: React.FC<BiliPaiRefreshContainerProps> = (
       {/* 可滚动内容区（随下拉平滑下移并弹簧归位） */}
       <div
         ref={scrollRef}
+        onScroll={(e) => syncScrollFlags(e.currentTarget.scrollTop)}
         style={{
           height: '100%',
           overflowY: 'auto',
@@ -263,8 +333,23 @@ export const BiliPaiRefreshContainer: React.FC<BiliPaiRefreshContainerProps> = (
           transition: dragStartYRef.current !== null ? 'none' : 'transform 0.38s var(--spring-smooth)',
         }}
       >
-        {children}
+        <div style={{ paddingTop: topContentPadding > 0 ? topContentPadding : undefined, minHeight: '100%' }}>
+          {children}
+        </div>
       </div>
+
+      {/* 底部居中液态玻璃一键回到顶部按钮（下滑超过 260px 后弹簧浮现） */}
+      {showScrollToTop && (
+        <button
+          type="button"
+          className={`liquid-glass scroll-top-fab ${showTopFab ? 'visible' : ''}`}
+          title="回到顶部"
+          aria-label="回到顶部"
+          onClick={handleScrollToTop}
+        >
+          <ArrowUp size={18} strokeWidth={2.3} />
+        </button>
+      )}
     </div>
   );
 };

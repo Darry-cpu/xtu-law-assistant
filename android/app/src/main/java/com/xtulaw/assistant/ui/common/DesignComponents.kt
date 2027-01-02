@@ -14,7 +14,9 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
 import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -27,6 +29,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
@@ -43,6 +46,8 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.ArrowUpward
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
@@ -70,6 +75,7 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.layout.positionInParent
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
@@ -82,6 +88,11 @@ import androidx.compose.ui.unit.sp
 import com.xtulaw.assistant.ui.theme.LocalThemeAccent
 import com.xtulaw.assistant.ui.theme.MintGreen
 import com.xtulaw.assistant.ui.theme.ThemeAccent
+import dev.chrisbanes.haze.HazeProgressive
+import dev.chrisbanes.haze.HazeState
+import dev.chrisbanes.haze.HazeStyle
+import dev.chrisbanes.haze.HazeTint
+import dev.chrisbanes.haze.hazeEffect
 import kotlinx.coroutines.launch
 import kotlin.math.roundToInt
 
@@ -919,6 +930,126 @@ fun FloatingGlassToastHost(
                     )
                 }
             }
+        }
+    }
+}
+
+/**
+ * 豆包 / iOS / BiliPai 同款「顶部渐进式滑动毛玻璃模糊顶栏」：
+ * - 列表内容全屏铺底从顶栏背后自然滑过，彻底告别生硬的水平截断线；
+ * - Android 12+ 启用硬件加速 `HazeProgressive.verticalGradient` 真实高斯模糊（从顶缘 100% 平滑渐隐至底缘 0%），
+ *   低版本优雅降级为同色系渐进柔雾，同时自动适配「湘水蓝 / 湘大红」及深浅色模式。
+ */
+@Composable
+fun FloatingBlurredTopHeader(
+    hazeState: HazeState,
+    isScrolled: Boolean,
+    onHeightMeasured: (Dp) -> Unit,
+    modifier: Modifier = Modifier,
+    content: @Composable ColumnScope.() -> Unit
+) {
+    val density = LocalDensity.current
+    val isDark = isSystemInDarkTheme()
+    val bg = MaterialTheme.colorScheme.background
+    val scrollProgress by animateFloatAsState(
+        targetValue = if (isScrolled) 1f else 0f,
+        animationSpec = tween(220, easing = FastOutSlowInEasing),
+        label = "topHeaderBlurProgress"
+    )
+    val topAlpha = if (isDark) 0.72f + 0.14f * scrollProgress else 0.78f + 0.12f * scrollProgress
+    val midAlpha = if (isDark) 0.48f + 0.14f * scrollProgress else 0.56f + 0.14f * scrollProgress
+
+    val hazeStyle = remember(bg, isDark, isScrolled) {
+        HazeStyle(
+            backgroundColor = bg,
+            tint = HazeTint(bg.copy(alpha = if (isDark) 0.36f else 0.42f)),
+            blurRadius = if (isScrolled) 18.dp else 10.dp,
+            noiseFactor = 0f
+        )
+    }
+
+    Box(
+        modifier = modifier
+            .fillMaxWidth()
+            .onSizeChanged { size ->
+                val measured = with(density) { size.height.toDp() }
+                if (measured > 0.dp) onHeightMeasured(measured)
+            }
+            .hazeEffect(state = hazeState, style = hazeStyle) {
+                progressive = HazeProgressive.verticalGradient(
+                    startIntensity = 1f,
+                    endIntensity = 0f,
+                    preferPerformance = true
+                )
+            }
+            .background(
+                Brush.verticalGradient(
+                    0.0f to bg.copy(alpha = topAlpha),
+                    0.70f to bg.copy(alpha = midAlpha),
+                    0.92f to bg.copy(alpha = 0.14f * scrollProgress),
+                    1.0f to Color.Transparent
+                )
+            )
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .statusBarsPadding()
+                .padding(bottom = 10.dp),
+            content = content
+        )
+    }
+}
+
+/**
+ * 信息流界面「一键回到顶部」极简悬浮圆形液态玻璃按钮（复刻豆包底部居中极简圆钮）：
+ * - 列表向下滚动超过阈值后弹簧弹出，悬浮于底部 Dock 正上方居中（平板端居中于底缘）；
+ * - 轻点伴随细腻轻震与弹簧缩放，平滑滚回信息流顶部后自动收起隐藏。
+ */
+@Composable
+fun ScrollToTopGlassButton(
+    visible: Boolean,
+    isWideScreen: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    AnimatedVisibility(
+        visible = visible,
+        enter = slideInVertically(
+            initialOffsetY = { it / 2 },
+            animationSpec = spring(dampingRatio = 0.68f, stiffness = 460f)
+        ) + scaleIn(
+            initialScale = 0.72f,
+            animationSpec = spring(dampingRatio = 0.64f, stiffness = 460f)
+        ) + fadeIn(tween(180)),
+        exit = slideOutVertically(
+            targetOffsetY = { it / 2 },
+            animationSpec = tween(170, easing = FastOutSlowInEasing)
+        ) + scaleOut(
+            targetScale = 0.76f,
+            animationSpec = tween(160)
+        ) + fadeOut(tween(150)),
+        modifier = modifier
+            .navigationBarsPadding()
+            .padding(bottom = if (isWideScreen) 24.dp else 92.dp)
+    ) {
+        LiquidGlassSurface(
+            shape = CircleShape,
+            shadowElevation = 12.dp,
+            darkAlpha = 0.92f,
+            lightAlpha = 0.96f,
+            modifier = Modifier
+                .size(42.dp)
+                .bounceClickable(pressedScale = 0.86f, haptic = true, showRipple = false, onClick = onClick)
+        ) {
+            Icon(
+                imageVector = Icons.Rounded.ArrowUpward,
+                contentDescription = "回到顶部",
+                tint = MaterialTheme.colorScheme.onSurface,
+                modifier = Modifier
+                    .align(Alignment.Center)
+                    .size(20.dp)
+            )
         }
     }
 }

@@ -37,6 +37,8 @@
   --input-bg: #f8fafc;
   --input-border: #dce0e8;
   --scrim: rgba(10, 11, 14, 0.28);
+  --header-blur-top: rgba(244, 245, 248, 0.86);
+  --header-blur-mid: rgba(244, 245, 248, 0.64);
 
   --spring-snappy: cubic-bezier(0.22, 1.25, 0.36, 1);
   --spring-smooth: cubic-bezier(0.22, 1, 0.36, 1);
@@ -81,6 +83,8 @@
   --input-bg: #181b24;
   --input-border: #2e3240;
   --scrim: rgba(0, 0, 0, 0.45);
+  --header-blur-top: rgba(10, 11, 14, 0.86);
+  --header-blur-mid: rgba(10, 11, 14, 0.62);
 }
 
 /* 湘大红 · 浅色暖瓷书院体系（温润瓷白底 + 暖墨文字 + 校徽正红 #A2010F + 青玉辅色，和谐通透） */
@@ -119,6 +123,8 @@
   --seg-thumb: #ffffff;
   --input-bg: #fcf9f9;
   --input-border: #e6d8d6;
+  --header-blur-top: rgba(250, 246, 245, 0.88);
+  --header-blur-mid: rgba(250, 246, 245, 0.66);
 }
 
 /* 湘大红 · 深色绛韵玄夜体系（暖黑玄绒底 + 柔亮蔷薇红，低眩光高级质感） */
@@ -157,6 +163,8 @@
   --seg-thumb: #3a252b;
   --input-bg: #1e1619;
   --input-border: #403034;
+  --header-blur-top: rgba(17, 12, 13, 0.88);
+  --header-blur-mid: rgba(17, 12, 13, 0.64);
 }
 
 * {
@@ -510,4 +518,77 @@ html, body, #root {
 .win-ctrl-close:hover {
   background: #e81123 !important;
   color: #ffffff !important;
+}
+
+/* 悬浮顶部标签栏：滑动时底层卡片柔焦渐隐，消除硬分割截断线 */
+.floating-blur-header {
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  z-index: 8;
+  pointer-events: none;
+  padding-bottom: 6px;
+}
+.floating-blur-header > * {
+  pointer-events: auto;
+}
+.floating-blur-header::before {
+  content: '';
+  position: absolute;
+  inset: 0 0 -14px 0;
+  z-index: -1;
+  pointer-events: none;
+  backdrop-filter: blur(22px) saturate(175%);
+  -webkit-backdrop-filter: blur(22px) saturate(175%);
+  background: linear-gradient(
+    to bottom,
+    var(--header-blur-top) 0%,
+    var(--header-blur-mid) 76%,
+    transparent 100%
+  );
+  mask-image: linear-gradient(to bottom, #000 0%, #000 76%, transparent 100%);
+  -webkit-mask-image: linear-gradient(to bottom, #000 0%, #000 76%, transparent 100%);
+  opacity: 0.84;
+  transition: opacity 0.24s ease;
+}
+.floating-blur-header.is-scrolled::before {
+  opacity: 1;
+}
+
+/* 信息流底部居中一键回到顶部液态玻璃圆形按钮（豆包同款悬浮圆钮） */
+.scroll-top-fab {
+  position: absolute;
+  left: 50%;
+  bottom: 22px;
+  z-index: 12;
+  width: 42px;
+  height: 42px;
+  border-radius: 999px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--text-primary);
+  cursor: pointer;
+  transform: translate(-50%, 16px) scale(0.76);
+  opacity: 0;
+  pointer-events: none;
+  transition:
+    transform 0.34s var(--spring-snappy),
+    opacity 0.22s ease,
+    box-shadow 0.22s ease,
+    color 0.18s ease;
+}
+.scroll-top-fab.visible {
+  transform: translate(-50%, 0) scale(1);
+  opacity: 1;
+  pointer-events: auto;
+}
+.scroll-top-fab.visible:hover {
+  color: var(--brand-primary);
+  transform: translate(-50%, -2px) scale(1.06);
+  box-shadow: 0 12px 30px var(--brand-glow), var(--glass-shadow);
+}
+.scroll-top-fab.visible:active {
+  transform: translate(-50%, 0) scale(0.92);
 }

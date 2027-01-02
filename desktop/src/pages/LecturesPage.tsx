@@ -20,7 +20,7 @@ import {
 import { expandedDisciplineLabel, matchLawFuzzyScore, QUICK_DISCIPLINE_QUERIES } from '../../shared/lawFuzzySearch';
 import { LECTURE_STATUS_META, lectureCountdownText, resolveLectureStatus } from '../../shared/lectureStatus';
 import type { LectureWithState } from '../../shared/types';
-import { BiliPaiRefreshContainer } from '../components/BiliPaiRefreshPill';
+import { BiliPaiRefreshContainer, useMeasuredHeaderHeight } from '../components/BiliPaiRefreshPill';
 import { LiquidSegmentedTabs } from '../components/LiquidSegmentedTabs';
 import { SmoothOverlayDrawer } from '../components/SmoothOverlayDrawer';
 
@@ -69,6 +69,8 @@ export const LecturesPage: React.FC<LecturesPageProps> = ({
   const [segment, setSegment] = useState<LectureSegment>('ALL');
   const [detailId, setDetailId] = useState<string | null>(null);
   const [zoomPosterUrl, setZoomPosterUrl] = useState<string | null>(null);
+  const [headerScrolled, setHeaderScrolled] = useState(false);
+  const [headerRef, headerHeight] = useMeasuredHeaderHeight(144);
 
   const expandedLabel = useMemo(() => expandedDisciplineLabel(searchQuery), [searchQuery]);
 
@@ -120,17 +122,18 @@ export const LecturesPage: React.FC<LecturesPageProps> = ({
   );
 
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', height: '100%', minHeight: 0 }}>
-      {/* 顶部极简 BiliPai 栏：左上角液态玻璃设置键 + 宽裕液态搜索胶囊 */}
-      <div
-        style={{
-          display: 'flex',
-          alignItems: 'center',
-          gap: 12,
-          padding: '6px 22px 10px',
-          flexShrink: 0,
-        }}
-      >
+    <div style={{ position: 'relative', display: 'flex', flexDirection: 'column', height: '100%', minHeight: 0 }}>
+      {/* 顶部悬浮渐进模糊标签栏：卡片上滑穿透毛玻璃，无硬截断线 */}
+      <div ref={headerRef} className={`floating-blur-header ${headerScrolled ? 'is-scrolled' : ''}`}>
+        {/* 顶部极简 BiliPai 栏：左上角液态玻璃设置键 + 宽裕液态搜索胶囊 */}
+        <div
+          style={{
+            display: 'flex',
+            alignItems: 'center',
+            gap: 12,
+            padding: '6px 22px 10px',
+          }}
+        >
         <button className="glass-circle-btn" title="设置" onClick={onOpenSettings}>
           <Settings size={19} />
         </button>
@@ -209,8 +212,7 @@ export const LecturesPage: React.FC<LecturesPageProps> = ({
           flexDirection: 'column',
           alignItems: 'center',
           gap: 8,
-          padding: '0 22px 10px',
-          flexShrink: 0,
+          padding: '0 22px 6px',
         }}
       >
         <LiquidSegmentedTabs
@@ -249,8 +251,9 @@ export const LecturesPage: React.FC<LecturesPageProps> = ({
           </div>
         )}
       </div>
+      </div>
 
-      {/* BiliPai 弹性下拉 / 顶部滚轮刷新列表 */}
+      {/* BiliPai 弹性下拉 / 顶部滚轮刷新列表（全出血滚动 + 底部居中一键回到顶部） */}
       <BiliPaiRefreshContainer
         isRefreshing={isSyncing}
         lastRefreshSucceeded={lastRefreshSucceeded}
@@ -259,6 +262,9 @@ export const LecturesPage: React.FC<LecturesPageProps> = ({
         releaseText="松手立即同步"
         refreshingText="正在同步官网讲座…"
         completedText="已同步最新讲座"
+        indicatorTopOffset={Math.max(0, headerHeight - 6)}
+        topContentPadding={headerHeight + 4}
+        onScrolledChange={setHeaderScrolled}
       >
         {items.length === 0 ? (
           <div

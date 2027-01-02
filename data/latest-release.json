@@ -1,12 +1,12 @@
 {
-  "tag_name": "v2.4",
-  "version": "2.4",
-  "name": "湘大法学助手 v2.4（底部 Dock 左右滑动跟手切换 · 暖瓷湘大红 & 湘水蓝双主题 · 新手引导升级）",
+  "tag_name": "v2.5",
+  "version": "2.5",
+  "name": "湘大法学助手 v2.5（上标签栏滑动渐进模糊 · 信息流一键上滑回顶 · 双端同步升级）",
   "published_at": "2027-01-02",
-  "html_url": "https://github.com/Darry-cpu/xtu-law-assistant/releases/tag/v2.4",
-  "download_url": "https://github.com/Darry-cpu/xtu-law-assistant/releases/download/v2.4/xtu-law-assistant.apk",
-  "size": 34819926,
-  "win_download_url": "https://github.com/Darry-cpu/xtu-law-assistant/releases/download/v2.4/xtu-law-assistant-win-setup.exe",
-  "win_size": 80680042,
-  "body": "1. 新增底部 Dock 栏左右滑动跟手切换与立体景深过渡动画：Android 端「讲座 / 院务 / 征文」三大频道支持全屏左右滑动及直接横划底部液态胶囊切换，高亮滑块 1:1 实时跟手并附带液态水滴微拉伸与颜色渐变，平板端左侧栏同步联动；Windows 端新增方向性横滑入场与 Alt+←/→ 快捷键切栏\n2. 全面精调「湘大红」配色体系并更名「湘水蓝」：浅色升级为温润暖瓷画布（#FAF6F5）+ 校徽正红（#A2010F）+ 青玉辅色，深色升级为绛韵玄夜（#110C0D）+ 柔亮蔷薇红（#E45865），液态玻璃胶囊、分段轨道、卡片描边与引导页底色全部随主题无缝联动；原「经典蓝」正式更名为「湘水蓝」（湘江清波）\n3. 更新双端 4 页沉浸式新手引导动画：同步新增「左右滑动切栏」「湘水蓝 / 湘大红双主题」「每日核心论文」以及第 4 页「北大法宝 MCP 论文接口」0 积分测通与实时刷新分步接入引导\n4. 内置截至 2027-01-02 共 5 天 50 篇核心法学论文离线快照；Android 签名与前版完全一致，支持无损覆盖升级"
+  "html_url": "https://github.com/Darry-cpu/xtu-law-assistant/releases/tag/v2.5",
+  "download_url": "https://github.com/Darry-cpu/xtu-law-assistant/releases/download/v2.5/xtu-law-assistant.apk",
+  "size": 34893801,
+  "win_download_url": "https://github.com/Darry-cpu/xtu-law-assistant/releases/download/v2.5/xtu-law-assistant-win-setup.exe",
+  "win_size": 80682928,
+  "body": "1. 上标签栏滑动渐进模糊（Android + Windows 双端全量覆盖）：讲座、通知公告、规章制度、法学征文、每日论文五大信息流顶栏全部升级为全出血悬浮毛玻璃（Android 接入 Haze 硬件加速渐进模糊，Windows 采用 backdrop-filter + 底部渐隐羽化），卡片上滑穿透顶栏柔焦消散，彻底消除硬水平截断线；下拉刷新胶囊自动避让顶栏高度\n2. 信息流一键上滑回到顶部：双端全部信息流新增居中悬浮液态玻璃圆形回顶按钮，下滑浏览后自动弹簧浮现（手机端位于底部 Dock 正上方，平板/桌面端位于底部正中），轻点即平滑滚动回到列表顶部，各子标签滚动状态独立追踪\n3. 完美适配「湘水蓝 / 湘大红」深浅四套主题配色与最新离线数据快照；Android 正式包延续一致签名指纹，支持老版本无损覆盖安装"
 }

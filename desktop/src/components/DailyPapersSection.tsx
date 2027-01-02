@@ -8,11 +8,9 @@ import {
   Star,
   User,
 } from 'lucide-react';
-import { STANDARD_LAW_DISCIPLINES } from '../../shared/lawDisciplineClassifier';
-import { expandedDisciplineLabel, matchLawFuzzyScore } from '../../shared/lawFuzzySearch';
+import { matchLawFuzzyScore } from '../../shared/lawFuzzySearch';
 import type { CachedDailyPaper, DailyPaperWithState } from '../../shared/types';
 import { BiliPaiRefreshContainer } from './BiliPaiRefreshPill';
-import { LiquidScrollableFilterBar } from './LiquidSegmentedTabs';
 
 /**
  * 标准中文法学引注格式：作者：《篇名》，载《期刊》XXXX年第X期
@@ -47,90 +45,88 @@ export function formatPushDateGroupTitle(pushDate: string, count: number, now: D
   return `${pushDate} · ${count} 篇`;
 }
 
+export const PAPER_FILTER_ALL = '全部';
+export const PAPER_FILTER_BOOKMARKED = '已收藏';
+
+export function filterDailyPapers(
+  papers: DailyPaperWithState[],
+  searchQuery: string,
+  activeFilter: string
+): DailyPaperWithState[] {
+  const hasQuery = Boolean(searchQuery.trim());
+  const list: Array<{ item: DailyPaperWithState; score: number }> = [];
+  for (const item of papers) {
+    const p = item.paper;
+    const catOk =
+      activeFilter === PAPER_FILTER_ALL
+        ? true
+        : activeFilter === PAPER_FILTER_BOOKMARKED
+          ? item.isBookmarked
+          : p.disciplineTags.includes(activeFilter);
+    if (!catOk) continue;
+
+    const score = hasQuery
+      ? matchLawFuzzyScore(
+          searchQuery,
+          p.title,
+          p.authors.join(' '),
+          p.journal,
+          p.abstract,
+          p.keywords.join(' '),
+          p.disciplineTags.join(' ')
+        )
+      : 1;
+    if (score <= 0) continue;
+    list.push({ item, score });
+  }
+
+  if (hasQuery) {
+    list.sort(
+      (a, b) =>
+        b.score - a.score ||
+        b.item.paper.pushDate.localeCompare(a.item.paper.pushDate) ||
+        b.item.paper.publishYear - a.item.paper.publishYear
+    );
+  } else {
+    list.sort(
+      (a, b) =>
+        b.item.paper.pushDate.localeCompare(a.item.paper.pushDate) ||
+        b.item.paper.publishYear - a.item.paper.publishYear ||
+        a.item.paper.id.localeCompare(b.item.paper.id)
+    );
+  }
+  return list.map((x) => x.item);
+}
+
 interface DailyPapersListViewProps {
-  papers: DailyPaperWithState[];
+  filtered: DailyPaperWithState[];
   searchQuery: string;
-  bookmarkedOnly: boolean;
+  activeFilter: string;
   isSyncing: boolean;
   lastRefreshSucceeded: boolean;
   hasPkulawApiKey?: boolean;
-  onSelectBookmarkedOnly: (v: boolean) => void;
+  indicatorTopOffset?: number;
+  topContentPadding?: number;
+  onScrolledChange?: (scrolled: boolean) => void;
   onRefresh: () => void;
   onOpenDetail: (id: string) => void;
   onToggleBookmark: (id: string) => void;
 }
 
-const FILTER_ALL = '全部';
-const FILTER_BOOKMARKED = '已收藏';
-
 export const DailyPapersListView: React.FC<DailyPapersListViewProps> = ({
-  papers,
+  filtered,
   searchQuery,
-  bookmarkedOnly,
+  activeFilter,
   isSyncing,
   lastRefreshSucceeded,
   hasPkulawApiKey = false,
-  onSelectBookmarkedOnly,
+  indicatorTopOffset = 0,
+  topContentPadding = 0,
+  onScrolledChange,
   onRefresh,
   onOpenDetail,
   onToggleBookmark,
 }) => {
-  const [selectedDiscipline, setSelectedDiscipline] = useState<string>(FILTER_ALL);
-  const activeFilter = bookmarkedOnly ? FILTER_BOOKMARKED : selectedDiscipline;
-  const bookmarkedCount = useMemo(() => papers.filter((p) => p.isBookmarked).length, [papers]);
-  const expandedLabel = useMemo(() => expandedDisciplineLabel(searchQuery), [searchQuery]);
-
-  const filterOptions = useMemo(
-    () => [FILTER_ALL, FILTER_BOOKMARKED, ...STANDARD_LAW_DISCIPLINES],
-    []
-  );
-
-  const filtered = useMemo(() => {
-    const hasQuery = Boolean(searchQuery.trim());
-    const list: Array<{ item: DailyPaperWithState; score: number }> = [];
-    for (const item of papers) {
-      const p = item.paper;
-      const catOk =
-        activeFilter === FILTER_ALL
-          ? true
-          : activeFilter === FILTER_BOOKMARKED
-            ? item.isBookmarked
-            : p.disciplineTags.includes(activeFilter);
-      if (!catOk) continue;
-
-      const score = hasQuery
-        ? matchLawFuzzyScore(
-            searchQuery,
-            p.title,
-            p.authors.join(' '),
-            p.journal,
-            p.abstract,
-            p.keywords.join(' '),
-            p.disciplineTags.join(' ')
-          )
-        : 1;
-      if (score <= 0) continue;
-      list.push({ item, score });
-    }
-
-    if (hasQuery) {
-      list.sort(
-        (a, b) =>
-          b.score - a.score ||
-          b.item.paper.pushDate.localeCompare(a.item.paper.pushDate) ||
-          b.item.paper.publishYear - a.item.paper.publishYear
-      );
-    } else {
-      list.sort(
-        (a, b) =>
-          b.item.paper.pushDate.localeCompare(a.item.paper.pushDate) ||
-          b.item.paper.publishYear - a.item.paper.publishYear ||
-          a.item.paper.id.localeCompare(b.item.paper.id)
-      );
-    }
-    return list.map((x) => x.item);
-  }, [papers, searchQuery, activeFilter]);
-
   const groupedByDate = useMemo(() => {
     const map = new Map<string, DailyPaperWithState[]>();
     for (const item of filtered) {
@@ -143,112 +139,79 @@ export const DailyPapersListView: React.FC<DailyPapersListViewProps> = ({
   }, [filtered]);
 
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', flex: 1, minHeight: 0 }}>
-      {/* 与「法学征文」同源的液态玻璃凹槽筛选轨道 */}
-      <div
-        style={{
-          display: 'flex',
-          justifyContent: 'center',
-          padding: '0 22px 10px',
-          flexShrink: 0,
-        }}
-      >
-        <LiquidScrollableFilterBar
-          items={filterOptions.map((opt) => ({
-            value: opt,
-            label: opt === FILTER_BOOKMARKED && bookmarkedCount > 0 ? `已收藏 (${bookmarkedCount})` : opt,
-          }))}
-          selected={activeFilter}
-          onSelect={(opt) => {
-            if (opt === FILTER_BOOKMARKED) {
-              onSelectBookmarkedOnly(true);
-            } else {
-              onSelectBookmarkedOnly(false);
-              setSelectedDiscipline(opt);
-            }
+    <BiliPaiRefreshContainer
+      isRefreshing={isSyncing}
+      lastRefreshSucceeded={lastRefreshSucceeded}
+      onRefresh={onRefresh}
+      pullingText={hasPkulawApiKey ? '下拉即时推送新核心论文' : '下拉同步云端定时论文'}
+      releaseText={hasPkulawApiKey ? '松手调用北大法宝实时拉取' : '松手同步今日精选'}
+      refreshingText={hasPkulawApiKey ? '正在通过北大法宝 API 实时精选 10 篇…' : '正在同步云端核心期刊论文…'}
+      completedText={hasPkulawApiKey ? '已实时推送最新核心论文' : '已同步最新精选论文'}
+      indicatorTopOffset={indicatorTopOffset}
+      topContentPadding={topContentPadding}
+      onScrolledChange={onScrolledChange}
+    >
+      {filtered.length === 0 ? (
+        <div
+          style={{
+            height: '100%',
+            minHeight: 320,
+            display: 'flex',
+            flexDirection: 'column',
+            alignItems: 'center',
+            justifyContent: 'center',
+            gap: 8,
+            color: 'var(--text-secondary)',
           }}
-        />
-      </div>
+        >
+          <div style={{ fontSize: 16, fontWeight: 600, color: 'var(--text-primary)' }}>
+            {activeFilter === PAPER_FILTER_BOOKMARKED
+              ? '还没有星标收藏的核心论文'
+              : searchQuery.trim()
+                ? '未匹配到相关核心论文'
+                : '该学科暂无精选论文'}
+          </div>
+          <div style={{ fontSize: 13 }}>
+            {hasPkulawApiKey
+              ? '已接入北大法宝 API 即时模式，点击刷新即可实时推送 10 篇新核心论文'
+              : '普通版每日早 08:00 定时推送 10 篇核心论文；配置北大法宝 API 可随时即时刷新'}
+          </div>
+        </div>
+      ) : (
+        <div style={{ padding: '4px 22px 28px', display: 'flex', flexDirection: 'column', gap: 18 }}>
+          {groupedByDate.map(([pushDate, dayItems]) => (
+            <section key={pushDate} style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+              <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                <BookOpen size={16} style={{ color: 'var(--brand-primary)' }} />
+                <span style={{ fontSize: 14.5, fontWeight: 700, color: 'var(--text-primary)' }}>
+                  {formatPushDateGroupTitle(pushDate, dayItems.length)}
+                </span>
+                <span style={{ fontSize: 12, color: 'var(--text-secondary)', marginLeft: 'auto' }}>
+                  {pushDate}
+                </span>
+              </div>
 
-      {expandedLabel && searchQuery.trim() && (
-        <div style={{ display: 'flex', justifyContent: 'center', paddingBottom: 8, flexShrink: 0 }}>
-          <span className="soft-pill blue">
-            已按「{expandedLabel}」广义学科语义扩展检索 · 命中 {filtered.length} 篇
-          </span>
+              <div
+                style={{
+                  display: 'grid',
+                  gridTemplateColumns: 'repeat(auto-fill, minmax(360px, 1fr))',
+                  gap: 14,
+                }}
+              >
+                {dayItems.map((item) => (
+                  <DailyPaperCard
+                    key={item.paper.id}
+                    item={item}
+                    onClick={() => onOpenDetail(item.paper.id)}
+                    onToggleBookmark={() => onToggleBookmark(item.paper.id)}
+                  />
+                ))}
+              </div>
+            </section>
+          ))}
         </div>
       )}
-
-      <BiliPaiRefreshContainer
-        isRefreshing={isSyncing}
-        lastRefreshSucceeded={lastRefreshSucceeded}
-        onRefresh={onRefresh}
-        pullingText={hasPkulawApiKey ? '下拉即时推送新核心论文' : '下拉同步云端定时论文'}
-        releaseText={hasPkulawApiKey ? '松手调用北大法宝实时拉取' : '松手同步今日精选'}
-        refreshingText={hasPkulawApiKey ? '正在通过北大法宝 API 实时精选 10 篇…' : '正在同步云端核心期刊论文…'}
-        completedText={hasPkulawApiKey ? '已实时推送最新核心论文' : '已同步最新精选论文'}
-      >
-        {filtered.length === 0 ? (
-          <div
-            style={{
-              height: '100%',
-              minHeight: 320,
-              display: 'flex',
-              flexDirection: 'column',
-              alignItems: 'center',
-              justifyContent: 'center',
-              gap: 8,
-              color: 'var(--text-secondary)',
-            }}
-          >
-            <div style={{ fontSize: 16, fontWeight: 600, color: 'var(--text-primary)' }}>
-              {activeFilter === FILTER_BOOKMARKED
-                ? '还没有星标收藏的核心论文'
-                : searchQuery.trim()
-                  ? '未匹配到相关核心论文'
-                  : '该学科暂无精选论文'}
-            </div>
-            <div style={{ fontSize: 13 }}>
-              {hasPkulawApiKey
-                ? '已接入北大法宝 API 即时模式，点击刷新即可实时推送 10 篇新核心论文'
-                : '普通版每日早 08:00 定时推送 10 篇核心论文；配置北大法宝 API 可随时即时刷新'}
-            </div>
-          </div>
-        ) : (
-          <div style={{ padding: '4px 22px 28px', display: 'flex', flexDirection: 'column', gap: 18 }}>
-            {groupedByDate.map(([pushDate, dayItems]) => (
-              <section key={pushDate} style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
-                <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-                  <BookOpen size={16} style={{ color: 'var(--brand-primary)' }} />
-                  <span style={{ fontSize: 14.5, fontWeight: 700, color: 'var(--text-primary)' }}>
-                    {formatPushDateGroupTitle(pushDate, dayItems.length)}
-                  </span>
-                  <span style={{ fontSize: 12, color: 'var(--text-secondary)', marginLeft: 'auto' }}>
-                    {pushDate}
-                  </span>
-                </div>
-
-                <div
-                  style={{
-                    display: 'grid',
-                    gridTemplateColumns: 'repeat(auto-fill, minmax(360px, 1fr))',
-                    gap: 14,
-                  }}
-                >
-                  {dayItems.map((item) => (
-                    <DailyPaperCard
-                      key={item.paper.id}
-                      item={item}
-                      onClick={() => onOpenDetail(item.paper.id)}
-                      onToggleBookmark={() => onToggleBookmark(item.paper.id)}
-                    />
-                  ))}
-                </div>
-              </section>
-            ))}
-          </div>
-        )}
-      </BiliPaiRefreshContainer>
-    </div>
+    </BiliPaiRefreshContainer>
   );
 };
 

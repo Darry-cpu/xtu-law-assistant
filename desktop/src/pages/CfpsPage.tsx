@@ -33,9 +33,15 @@ import {
   type ParsedCfpDraft,
   type TrackStatus,
 } from '../../shared/types';
-import { BiliPaiRefreshContainer } from '../components/BiliPaiRefreshPill';
-import { DailyPaperDetailView, DailyPapersListView } from '../components/DailyPapersSection';
-import { LiquidSegmentedTabs } from '../components/LiquidSegmentedTabs';
+import { BiliPaiRefreshContainer, useMeasuredHeaderHeight } from '../components/BiliPaiRefreshPill';
+import {
+  DailyPaperDetailView,
+  DailyPapersListView,
+  filterDailyPapers,
+  PAPER_FILTER_ALL,
+  PAPER_FILTER_BOOKMARKED,
+} from '../components/DailyPapersSection';
+import { LiquidScrollableFilterBar, LiquidSegmentedTabs } from '../components/LiquidSegmentedTabs';
 import { SmoothOverlayDrawer } from '../components/SmoothOverlayDrawer';
 
 type CfpChannelMode = 'CFPS' | 'PAPERS';
@@ -98,11 +104,28 @@ export const CfpsPage: React.FC<CfpsPageProps> = ({
   const [detailId, setDetailId] = useState<string | null>(null);
   const [paperDetailId, setPaperDetailId] = useState<string | null>(null);
   const [papersBookmarkedOnly, setPapersBookmarkedOnly] = useState(false);
+  const [selectedPaperDiscipline, setSelectedPaperDiscipline] = useState<string>(PAPER_FILTER_ALL);
+  const [headerScrolled, setHeaderScrolled] = useState(false);
+  const [headerRef, headerHeight] = useMeasuredHeaderHeight(164);
 
   const bookmarkedPapersCount = useMemo(
     () => dailyPapers.filter((p) => p.isBookmarked).length,
     [dailyPapers]
   );
+
+  const paperFilterOptions = useMemo(
+    () => [PAPER_FILTER_ALL, PAPER_FILTER_BOOKMARKED, ...STANDARD_LAW_DISCIPLINES],
+    []
+  );
+  const activePaperFilter = papersBookmarkedOnly ? PAPER_FILTER_BOOKMARKED : selectedPaperDiscipline;
+  const filteredPapers = useMemo(
+    () => filterDailyPapers(dailyPapers, searchQuery, activePaperFilter),
+    [dailyPapers, searchQuery, activePaperFilter]
+  );
+
+  useEffect(() => {
+    setHeaderScrolled(false);
+  }, [channelMode]);
 
   const expandedLabel = useMemo(() => expandedDisciplineLabel(searchQuery), [searchQuery]);
 
@@ -160,9 +183,11 @@ export const CfpsPage: React.FC<CfpsPageProps> = ({
   );
 
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', height: '100%', minHeight: 0 }}>
-      {/* 顶部栏：齿轮设置 + 搜索胶囊 + 刷新 + 上下文动作键 */}
-      <div style={{ display: 'flex', alignItems: 'center', gap: 12, padding: '6px 22px 10px', flexShrink: 0 }}>
+    <div style={{ position: 'relative', display: 'flex', flexDirection: 'column', height: '100%', minHeight: 0 }}>
+      {/* 顶部悬浮渐进模糊标签栏（搜索胶囊 + 法学征文/每日论文切换 + 二级筛选轨） */}
+      <div ref={headerRef} className={`floating-blur-header ${headerScrolled ? 'is-scrolled' : ''}`}>
+        {/* 顶部栏：齿轮设置 + 搜索胶囊 + 刷新 + 上下文动作键 */}
+        <div style={{ display: 'flex', alignItems: 'center', gap: 12, padding: '6px 22px 10px' }}>
         <button className="glass-circle-btn" title="设置" onClick={onOpenSettings}>
           <Settings size={19} />
         </button>
@@ -254,11 +279,10 @@ export const CfpsPage: React.FC<CfpsPageProps> = ({
       <div
         style={{
           display: 'flex',
+          flexDirection: 'column',
           alignItems: 'center',
-          justifyContent: 'center',
-          gap: 12,
-          padding: '0 22px 8px',
-          flexShrink: 0,
+          gap: 8,
+          padding: '0 22px 6px',
         }}
       >
         <LiquidSegmentedTabs
@@ -270,53 +294,78 @@ export const CfpsPage: React.FC<CfpsPageProps> = ({
           onSelect={setChannelMode}
           tabMinWidth={128}
         />
+
+        {channelMode === 'CFPS' ? (
+          <LiquidSegmentedTabs
+            items={[
+              { value: 'ALL', label: '全部' },
+              { value: '会议', label: '会议' },
+              { value: '期刊', label: '期刊' },
+              { value: '比赛', label: '比赛' },
+              { value: 'MINE', label: '我的' },
+            ]}
+            selected={segment}
+            onSelect={setSegment}
+            tabMinWidth={64}
+          />
+        ) : (
+          <LiquidScrollableFilterBar
+            items={paperFilterOptions.map((opt) => ({
+              value: opt,
+              label:
+                opt === PAPER_FILTER_BOOKMARKED && bookmarkedPapersCount > 0
+                  ? `已收藏 (${bookmarkedPapersCount})`
+                  : opt,
+            }))}
+            selected={activePaperFilter}
+            onSelect={(opt) => {
+              if (opt === PAPER_FILTER_BOOKMARKED) {
+                setPapersBookmarkedOnly(true);
+              } else {
+                setPapersBookmarkedOnly(false);
+                setSelectedPaperDiscipline(opt);
+              }
+            }}
+          />
+        )}
+
+        {expandedLabel && searchQuery.trim() && (
+          <span className="soft-pill blue">
+            已按「{expandedLabel}」广义学科语义扩展检索 · 命中{' '}
+            {channelMode === 'CFPS' ? `${activeList.length + expiredList.length} 条` : `${filteredPapers.length} 篇`}
+          </span>
+        )}
+      </div>
       </div>
 
       {channelMode === 'PAPERS' ? (
         <DailyPapersListView
-          papers={dailyPapers}
+          filtered={filteredPapers}
           searchQuery={searchQuery}
-          bookmarkedOnly={papersBookmarkedOnly}
+          activeFilter={activePaperFilter}
           isSyncing={isSyncingPapers}
           lastRefreshSucceeded={lastPapersRefreshSucceeded}
           hasPkulawApiKey={hasPkulawApiKey}
-          onSelectBookmarkedOnly={setPapersBookmarkedOnly}
+          indicatorTopOffset={Math.max(0, headerHeight - 6)}
+          topContentPadding={headerHeight + 4}
+          onScrolledChange={setHeaderScrolled}
           onRefresh={onRefreshPapers}
           onOpenDetail={(id) => setPaperDetailId(id)}
           onToggleBookmark={onTogglePaperBookmark}
         />
       ) : (
-        <>
-          {/* 征文子分类分段胶囊 */}
-          <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 8, padding: '0 22px 10px', flexShrink: 0 }}>
-            <LiquidSegmentedTabs
-              items={[
-                { value: 'ALL', label: '全部' },
-                { value: '会议', label: '会议' },
-                { value: '期刊', label: '期刊' },
-                { value: '比赛', label: '比赛' },
-                { value: 'MINE', label: '我的' },
-              ]}
-              selected={segment}
-              onSelect={setSegment}
-              tabMinWidth={64}
-            />
-            {expandedLabel && searchQuery.trim() && (
-              <span className="soft-pill blue">
-                已按「{expandedLabel}」广义学科语义扩展检索 · 命中 {activeList.length + expiredList.length} 条
-              </span>
-            )}
-          </div>
-
-          <BiliPaiRefreshContainer
-        isRefreshing={isSyncing}
-        lastRefreshSucceeded={lastRefreshSucceeded}
-        onRefresh={onRefreshCfps}
-        pullingText="下拉检索最新征文"
-        releaseText="松手立即检索"
-        refreshingText="正在检索最新征文…"
-        completedText="已更新最新征文"
-      >
+        <BiliPaiRefreshContainer
+          isRefreshing={isSyncing}
+          lastRefreshSucceeded={lastRefreshSucceeded}
+          onRefresh={onRefreshCfps}
+          pullingText="下拉检索最新征文"
+          releaseText="松手立即检索"
+          refreshingText="正在检索最新征文…"
+          completedText="已更新最新征文"
+          indicatorTopOffset={Math.max(0, headerHeight - 6)}
+          topContentPadding={headerHeight + 4}
+          onScrolledChange={setHeaderScrolled}
+        >
         {activeList.length === 0 && expiredList.length === 0 ? (
           <div
             style={{
@@ -377,7 +426,6 @@ export const CfpsPage: React.FC<CfpsPageProps> = ({
           </div>
         )}
       </BiliPaiRefreshContainer>
-        </>
       )}
 
       {/* 征文详情抽屉 */}
