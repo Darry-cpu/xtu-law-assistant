@@ -375,6 +375,13 @@ class XtuAppViewModel(application: Application) : AndroidViewModel(application) 
         _overlayClearVersion.value += 1
     }
 
+    /** 供 HorizontalPager 左右滑动自然切换主频道使用，不触发全屏叠层重置闪烁 */
+    fun selectTabFromSwipe(tab: MainTab) {
+        if (_currentTab.value != tab) {
+            _currentTab.value = tab
+        }
+    }
+
     fun openCheckinPage() {
         _showSettings.value = false
         _currentTab.value = MainTab.LECTURES
@@ -822,7 +829,7 @@ class XtuAppViewModel(application: Application) : AndroidViewModel(application) 
     fun setThemeAccent(accent: String) {
         viewModelScope.launch {
             repo.settingsStore.updateThemeAccent(accent)
-            toast(if (accent == "XTU_RED") "已切换为「湘大红」主题配色" else "已切换为「经典蓝」主题配色", ToastTone.SUCCESS)
+            toast(if (accent == "XTU_RED") "已切换为「湘大红」主题配色" else "已切换为「湘水蓝」主题配色", ToastTone.SUCCESS)
         }
     }
 

@@ -83,27 +83,80 @@
   --scrim: rgba(0, 0, 0, 0.45);
 }
 
-/* 湘潭大学校徽正红「湘大红」（精确采样 #A2010F，深色模式自适应提亮确保对比度） */
+/* 湘大红 · 浅色暖瓷书院体系（温润瓷白底 + 暖墨文字 + 校徽正红 #A2010F + 青玉辅色，和谐通透） */
 :root[data-accent='XTU_RED'] {
   --brand-primary: #a2010f;
   --brand-primary-hover: #87000c;
-  --primary-container: #fdecee;
-  --on-primary-container: #7a000a;
+  --primary-container: #fbeaec;
+  --on-primary-container: #7a0812;
   --brand-ring: rgba(162, 1, 15, 0.15);
   --brand-border-hover: rgba(162, 1, 15, 0.30);
-  --brand-glow: rgba(162, 1, 15, 0.11);
-  --brand-gradient: linear-gradient(135deg, #a2010f 0%, #cf2a37 100%);
+  --brand-glow: rgba(162, 1, 15, 0.12);
+  --brand-gradient: linear-gradient(135deg, #a2010f 0%, #c82331 100%);
+  --mint: #288c68;
+  --mint-bg: #e6f4ee;
+  --mint-text: #15573f;
+  --amber: #c6882b;
+  --amber-bg: #fcf3e3;
+  --amber-text: #8c5a10;
+
+  --bg: #faf6f5;
+  --bg-subtle: #f3eae8;
+  --surface: #ffffff;
+  --surface-elevated: rgba(255, 255, 255, 0.90);
+  --glass-bg: linear-gradient(180deg, rgba(255, 255, 255, 0.95) 0%, rgba(251, 243, 242, 0.92) 100%);
+  --glass-border: rgba(229, 210, 208, 0.78);
+  --glass-outer-ring: rgba(122, 8, 18, 0.08);
+  --glass-shadow: 0 10px 30px rgba(74, 16, 22, 0.09), 0 2px 8px rgba(74, 16, 22, 0.04);
+  --card-border: rgba(122, 8, 18, 0.075);
+  --card-shadow: 0 4px 16px rgba(90, 20, 26, 0.05);
+
+  --text-primary: #1e1718;
+  --text-secondary: #756467;
+  --text-muted: #9c8c8f;
+  --divider: #f0e6e4;
+  --seg-track: #f1e6e5;
+  --seg-thumb: #ffffff;
+  --input-bg: #fcf9f9;
+  --input-border: #e6d8d6;
 }
 
+/* 湘大红 · 深色绛韵玄夜体系（暖黑玄绒底 + 柔亮蔷薇红，低眩光高级质感） */
 :root[data-theme='dark'][data-accent='XTU_RED'] {
-  --brand-primary: #e04653;
-  --brand-primary-hover: #eb5d69;
-  --primary-container: #3b1218;
-  --on-primary-container: #ffb4ba;
-  --brand-ring: rgba(224, 70, 83, 0.22);
-  --brand-border-hover: rgba(224, 70, 83, 0.38);
-  --brand-glow: rgba(224, 70, 83, 0.16);
-  --brand-gradient: linear-gradient(135deg, #4b1018 0%, #8a1622 100%);
+  --brand-primary: #e45865;
+  --brand-primary-hover: #ee6f7b;
+  --primary-container: #3b161c;
+  --on-primary-container: #ffc6cc;
+  --brand-ring: rgba(228, 88, 101, 0.22);
+  --brand-border-hover: rgba(228, 88, 101, 0.40);
+  --brand-glow: rgba(228, 88, 101, 0.16);
+  --brand-gradient: linear-gradient(135deg, #4f121b 0%, #8e1824 100%);
+  --mint: #47b58c;
+  --mint-bg: #152e25;
+  --mint-text: #8ce2c0;
+  --amber: #e5a94c;
+  --amber-bg: #2f2314;
+  --amber-text: #f3c87d;
+
+  --bg: #110c0d;
+  --bg-subtle: #271d20;
+  --surface: #1b1416;
+  --surface-elevated: rgba(31, 23, 26, 0.90);
+  --glass-bg: linear-gradient(180deg, rgba(49, 34, 38, 0.90) 0%, rgba(29, 20, 23, 0.93) 100%);
+  --glass-border: rgba(255, 216, 220, 0.18);
+  --glass-outer-ring: rgba(255, 216, 220, 0.06);
+  --glass-shadow: 0 14px 36px rgba(0, 0, 0, 0.58), 0 2px 10px rgba(0, 0, 0, 0.36);
+  --card-border: rgba(255, 216, 220, 0.09);
+  --card-shadow: 0 4px 20px rgba(0, 0, 0, 0.30);
+
+  --text-primary: #f7f0f0;
+  --text-secondary: #ac9a9d;
+  --text-muted: #7a6a6d;
+  --divider: #302327;
+  --seg-track: #21171a;
+  --seg-thumb: #3a252b;
+  --input-bg: #1e1619;
+  --input-border: #403034;
 }
 
 * {
@@ -427,9 +480,23 @@ html, body, #root {
   from { opacity: 0; transform: translateY(8px) scale(0.99); }
   to { opacity: 1; transform: translateY(0) scale(1); }
 }
+@keyframes tabSlideFromRight {
+  from { opacity: 0; transform: translateX(34px) scale(0.985); }
+  to { opacity: 1; transform: translateX(0) scale(1); }
+}
+@keyframes tabSlideFromLeft {
+  from { opacity: 0; transform: translateX(-34px) scale(0.985); }
+  to { opacity: 1; transform: translateX(0) scale(1); }
+}
 
 .tab-stage-enter {
   animation: tabFadeSlide 0.26s var(--spring-smooth);
+}
+.tab-stage-enter-right {
+  animation: tabSlideFromRight 0.30s var(--spring-smooth);
+}
+.tab-stage-enter-left {
+  animation: tabSlideFromLeft 0.30s var(--spring-smooth);
 }
 
 /* Windows 11 风格自定义无边框窗口控制键 */

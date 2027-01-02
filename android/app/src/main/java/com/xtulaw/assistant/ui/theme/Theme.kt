@@ -7,7 +7,9 @@ import androidx.compose.material3.Typography
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.text.TextStyle
@@ -16,17 +18,20 @@ import androidx.compose.ui.unit.sp
 import androidx.core.view.WindowCompat
 
 // BiliPai / iOS / Miuix 级极简高审美色彩系统
+// 1. 湘水蓝（湘江清波 · 清透冷调液态玻璃）
 val BrandBlueLight = Color(0xFF007AFF)
 val BrandBlueDark = Color(0xFF3399FF)
 
-// 湘潭大学校徽正红「湘大红」（精确采样自校徽主色 #A2010F，深色模式自适应提亮确保对比度）
+// 2. 湘大红（湘潭大学校徽正红 #A2010F · 暖瓷书院红 / 深色绛韵玄夜）
 val XtuRedLight = Color(0xFFA2010F)
-val XtuRedDark = Color(0xFFE04653)
+val XtuRedDark = Color(0xFFE45865)
 
 object ThemeAccent {
     const val CLASSIC_BLUE = "CLASSIC_BLUE"
     const val XTU_RED = "XTU_RED"
 }
+
+val LocalThemeAccent = staticCompositionLocalOf { ThemeAccent.CLASSIC_BLUE }
 
 val MintGreen = Color(0xFF34C759)
 val SoftAmber = Color(0xFFFF9F0A)
@@ -95,18 +100,52 @@ private val DarkColors = darkColorScheme(
     surfaceTint = Color.Transparent
 )
 
-private val LightColorsXtuRed = LightColors.copy(
+// 湘大红 · 浅色暖瓷书院体系（温润瓷白底 + 暖灰墨字 + 湘红主色 + 青玉辅色，彻底消除冷灰割裂感）
+private val LightColorsXtuRed = lightColorScheme(
     primary = XtuRedLight,
     onPrimary = Color.White,
-    primaryContainer = Color(0xFFFDECEE),
-    onPrimaryContainer = Color(0xFF7A000A)
+    primaryContainer = Color(0xFFFBEAEC),
+    onPrimaryContainer = Color(0xFF7A0812),
+    secondary = Color(0xFF288C68),
+    onSecondary = Color.White,
+    secondaryContainer = Color(0xFFE6F4EE),
+    onSecondaryContainer = Color(0xFF15573F),
+    tertiary = Color(0xFFC6882B),
+    background = Color(0xFFFAF6F5),
+    onBackground = Color(0xFF1E1718),
+    surface = Color(0xFFFFFFFF),
+    onSurface = Color(0xFF1E1718),
+    surfaceVariant = Color(0xFFF3EAE8),
+    onSurfaceVariant = Color(0xFF756467),
+    surfaceContainer = Color(0xFFFFFFFF),
+    surfaceContainerHigh = Color(0xFFF5EEEC),
+    outline = Color(0xFFE6D8D6),
+    outlineVariant = Color(0xFFF0E6E4),
+    surfaceTint = Color.Transparent
 )
 
-private val DarkColorsXtuRed = DarkColors.copy(
+// 湘大红 · 深色绛韵玄夜体系（暖黑玄绒底 + 柔亮蔷薇红，低眩光且层次通透）
+private val DarkColorsXtuRed = darkColorScheme(
     primary = XtuRedDark,
     onPrimary = Color.White,
-    primaryContainer = Color(0xFF3B1218),
-    onPrimaryContainer = Color(0xFFFFB4BA)
+    primaryContainer = Color(0xFF3B161C),
+    onPrimaryContainer = Color(0xFFFFC6CC),
+    secondary = Color(0xFF47B58C),
+    onSecondary = Color(0xFF07291B),
+    secondaryContainer = Color(0xFF152E25),
+    onSecondaryContainer = Color(0xFF8CE2C0),
+    tertiary = Color(0xFFE5A94C),
+    background = Color(0xFF110C0D),
+    onBackground = Color(0xFFF7F0F0),
+    surface = Color(0xFF1B1416),
+    onSurface = Color(0xFFF7F0F0),
+    surfaceVariant = Color(0xFF271D20),
+    onSurfaceVariant = Color(0xFFAC9A9D),
+    surfaceContainer = Color(0xFF1F171A),
+    surfaceContainerHigh = Color(0xFF2A1F23),
+    outline = Color(0xFF403034),
+    outlineVariant = Color(0xFF302327),
+    surfaceTint = Color.Transparent
 )
 
 private val CleanTypography = Typography(
@@ -141,7 +180,8 @@ fun XtuLawTheme(
         }
     }
 
-    val isXtuRed = themeAccent == ThemeAccent.XTU_RED
+    val normalizedAccent = if (themeAccent == ThemeAccent.XTU_RED) ThemeAccent.XTU_RED else ThemeAccent.CLASSIC_BLUE
+    val isXtuRed = normalizedAccent == ThemeAccent.XTU_RED
     val colorScheme = when {
         darkTheme && isXtuRed -> DarkColorsXtuRed
         darkTheme -> DarkColors
@@ -149,9 +189,11 @@ fun XtuLawTheme(
         else -> LightColors
     }
 
-    MaterialTheme(
-        colorScheme = colorScheme,
-        typography = CleanTypography,
-        content = content
-    )
+    CompositionLocalProvider(LocalThemeAccent provides normalizedAccent) {
+        MaterialTheme(
+            colorScheme = colorScheme,
+            typography = CleanTypography,
+            content = content
+        )
+    }
 }

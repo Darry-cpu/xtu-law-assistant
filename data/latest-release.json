@@ -1,12 +1,12 @@
 {
-  "tag_name": "v2.3",
-  "version": "2.3",
-  "name": "湘大法学助手 v2.3（湘大红主题配色 · 北大法宝 API 即时论文推送 · 云端早班可靠调度）",
-  "published_at": "2027-01-01",
-  "html_url": "https://github.com/Darry-cpu/xtu-law-assistant/releases/tag/v2.3",
-  "download_url": "https://github.com/Darry-cpu/xtu-law-assistant/releases/download/v2.3/xtu-law-assistant.apk",
-  "size": 34799446,
-  "win_download_url": "https://github.com/Darry-cpu/xtu-law-assistant/releases/download/v2.3/xtu-law-assistant-win-setup.exe",
-  "win_size": 80674153,
-  "body": "1. 新增「湘大红」主题配色：精确采样湘潭大学校徽正红（#A2010F，深色模式自适应提亮 #E04653），Android 与 Windows 双端设置页均支持在「经典蓝 / 湘大红」间一键实时切换\n2. 每日核心论文升级为双轨推送机制：\n   - 普通免配置版：云端新增早班错峰调度（06:37 / 07:37 + 全天每 2 小时补抓）并移除 UTC 小时拦截，确保北京时间每日早 08:00 前准时推送 10 篇核心论文，同日满额 0 额度秒跳过\n   - API 即时版：双端设置页新增「北大法宝 MCP 论文接口」加密配置与 0 积分连通测试（并支持跨端口令 XTULAW_CFG_V1 互通），填入个人 Token 后在「每日论文」下拉/点击刷新即可实时拉取 10 篇最新核心论文，网络波动时自动回退云端镜像\n3. 离线预置最新 4 天共 40 篇核心论文与 74 本法学核心期刊白名单；Android 签名与 v2.2 完全一致支持无损覆盖升级，Windows 同步升级至 v2.3.0"
+  "tag_name": "v2.4",
+  "version": "2.4",
+  "name": "湘大法学助手 v2.4（底部 Dock 左右滑动跟手切换 · 暖瓷湘大红 & 湘水蓝双主题 · 新手引导升级）",
+  "published_at": "2027-01-02",
+  "html_url": "https://github.com/Darry-cpu/xtu-law-assistant/releases/tag/v2.4",
+  "download_url": "https://github.com/Darry-cpu/xtu-law-assistant/releases/download/v2.4/xtu-law-assistant.apk",
+  "size": 34819926,
+  "win_download_url": "https://github.com/Darry-cpu/xtu-law-assistant/releases/download/v2.4/xtu-law-assistant-win-setup.exe",
+  "win_size": 80680042,
+  "body": "1. 新增底部 Dock 栏左右滑动跟手切换与立体景深过渡动画：Android 端「讲座 / 院务 / 征文」三大频道支持全屏左右滑动及直接横划底部液态胶囊切换，高亮滑块 1:1 实时跟手并附带液态水滴微拉伸与颜色渐变，平板端左侧栏同步联动；Windows 端新增方向性横滑入场与 Alt+←/→ 快捷键切栏\n2. 全面精调「湘大红」配色体系并更名「湘水蓝」：浅色升级为温润暖瓷画布（#FAF6F5）+ 校徽正红（#A2010F）+ 青玉辅色，深色升级为绛韵玄夜（#110C0D）+ 柔亮蔷薇红（#E45865），液态玻璃胶囊、分段轨道、卡片描边与引导页底色全部随主题无缝联动；原「经典蓝」正式更名为「湘水蓝」（湘江清波）\n3. 更新双端 4 页沉浸式新手引导动画：同步新增「左右滑动切栏」「湘水蓝 / 湘大红双主题」「每日核心论文」以及第 4 页「北大法宝 MCP 论文接口」0 积分测通与实时刷新分步接入引导\n4. 内置截至 2027-01-02 共 5 天 50 篇核心法学论文离线快照；Android 签名与前版完全一致，支持无损覆盖升级"
 }

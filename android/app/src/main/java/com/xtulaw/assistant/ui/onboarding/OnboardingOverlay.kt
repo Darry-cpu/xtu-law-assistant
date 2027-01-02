@@ -48,6 +48,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowForward
+import androidx.compose.material.icons.automirrored.filled.MenuBook
 import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.CalendarMonth
 import androidx.compose.material.icons.filled.CameraAlt
@@ -57,7 +58,9 @@ import androidx.compose.material.icons.filled.ContentPaste
 import androidx.compose.material.icons.filled.FileDownload
 import androidx.compose.material.icons.filled.Key
 import androidx.compose.material.icons.filled.OpenInBrowser
+import androidx.compose.material.icons.filled.Palette
 import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.filled.Swipe
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
@@ -75,7 +78,6 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
@@ -90,23 +92,24 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import com.xtulaw.assistant.R
 import com.xtulaw.assistant.ui.common.GlassCard
 import com.xtulaw.assistant.ui.common.SoftPillBadge
 import com.xtulaw.assistant.ui.common.SystemIntents
 import com.xtulaw.assistant.ui.common.bounceClickable
+import com.xtulaw.assistant.ui.theme.LocalThemeAccent
 import com.xtulaw.assistant.ui.theme.MintGreen
 import com.xtulaw.assistant.ui.theme.SoftAmber
+import com.xtulaw.assistant.ui.theme.ThemeAccent
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 /**
- * 4 页沉浸式新手引导动画（全屏平滑呈现，可随时在「设置」中重看）：
- * 第 1 页：底部「讲座 / 院务 / 征文」三大频道与湘大讲座雷达
- * 第 2 页：讲座页右上角进入「学年 8 次集章拍照打卡」与一键导出材料包
- * 第 3 页：全网法学征文追踪 + 微信复制一键录入演示动画
- * 第 4 页：零配置开箱即用 + 进阶专属密钥/室友口令引导
+ * 4 页沉浸式新手引导动画（自动适配「湘水蓝 / 湘大红」双主题配色，可随时在「设置」中重看）：
+ * 第 1 页：三栏左右横滑切换 + 湘水蓝/湘大红双主题 + 讲座/院务同步
+ * 第 2 页：讲座页右上角「学年 8 次集章拍照打卡」与一键导出证明材料包
+ * 第 3 页：法学征文微信秒录 + 74 本核心期刊「每日论文」纯阅读与引注复制
+ * 第 4 页：普通免配置版 vs 进阶 API 增强（同步北大法宝 MCP 实时论文推送 + 元宝搜索 + 智谱 AI + 室友口令）
  */
 @Composable
 fun OnboardingOverlay(
@@ -123,12 +126,14 @@ fun OnboardingOverlay(
         val pagerState = rememberPagerState(pageCount = { 4 })
         val scope = rememberCoroutineScope()
         val isDark = isSystemInDarkTheme()
+        val isXtuRed = LocalThemeAccent.current == ThemeAccent.XTU_RED
         val isLastPage = pagerState.currentPage == 3
 
-        val bgBrush = if (isDark) {
-            Brush.verticalGradient(listOf(Color(0xFF0C1220), Color(0xFF0A0B0E)))
-        } else {
-            Brush.verticalGradient(listOf(Color(0xFFEAF5FF), Color(0xFFF6F8FC)))
+        val bgBrush = when {
+            isDark && isXtuRed -> Brush.verticalGradient(listOf(Color(0xFF241115), Color(0xFF110C0D)))
+            isDark -> Brush.verticalGradient(listOf(Color(0xFF0C1220), Color(0xFF0A0B0E)))
+            isXtuRed -> Brush.verticalGradient(listOf(Color(0xFFFCECED), Color(0xFFFAF6F5)))
+            else -> Brush.verticalGradient(listOf(Color(0xFFEAF5FF), Color(0xFFF6F8FC)))
         }
 
         Surface(
@@ -178,7 +183,7 @@ fun OnboardingOverlay(
                         when (page) {
                             0 -> SlideWelcomeLectures()
                             1 -> SlideAcademicCheckin()
-                            2 -> SlideWechatCfpMagic()
+                            2 -> SlideCfpAndDailyPapers()
                             else -> SlideApiSetupGuide()
                         }
                     }
@@ -191,7 +196,6 @@ fun OnboardingOverlay(
                             .fillMaxWidth()
                             .padding(horizontal = 24.dp, vertical = 20.dp)
                     ) {
-                        // 弹性伸缩指示器
                         Row(
                             horizontalArrangement = Arrangement.spacedBy(8.dp),
                             verticalAlignment = Alignment.CenterVertically
@@ -249,7 +253,7 @@ fun OnboardingOverlay(
                                     ) {
                                         Icon(Icons.Default.Key, null, Modifier.size(16.dp))
                                         Spacer(Modifier.width(6.dp))
-                                        Text("进阶：去配专属密钥 / 导入室友口令", style = MaterialTheme.typography.labelLarge)
+                                        Text("进阶：配置北大法宝 / 元宝 / AI 密钥", style = MaterialTheme.typography.labelLarge)
                                     }
                                 }
                             } else {
@@ -278,7 +282,7 @@ fun OnboardingOverlay(
 }
 
 /**
- * 第 1 页：湘大法学讲座雷达动画演示
+ * 第 1 页：湘大法学讲座雷达 + 左右横滑切换 & 湘水蓝/湘大红双主题
  */
 @Composable
 private fun SlideWelcomeLectures() {
@@ -311,8 +315,7 @@ private fun SlideWelcomeLectures() {
             .verticalScroll(rememberScrollState())
             .padding(horizontal = 24.dp)
     ) {
-        // 动画舞台：脉冲雷达 + 湘大三拱门徽标
-        Box(contentAlignment = Alignment.Center, modifier = Modifier.size(210.dp)) {
+        Box(contentAlignment = Alignment.Center, modifier = Modifier.size(200.dp)) {
             Box(
                 modifier = Modifier
                     .size(110.dp)
@@ -325,7 +328,7 @@ private fun SlideWelcomeLectures() {
                 contentDescription = "湘大法学助手",
                 contentScale = ContentScale.Crop,
                 modifier = Modifier
-                    .size(106.dp)
+                    .size(104.dp)
                     .graphicsLayer(translationY = floatOffset)
                     .clip(RoundedCornerShape(30.dp))
             )
@@ -340,18 +343,19 @@ private fun SlideWelcomeLectures() {
         )
         Spacer(Modifier.height(8.dp))
         Text(
-            text = "底部「讲座 · 院务 · 征文」三大频道，一站聚合湘大法学讲座预告、学院通知公告与离线规章制度。",
+            text = "底部「讲座 · 院务 · 征文」三大频道支持全屏左右滑动丝滑切换，一站聚合讲座、通知公告与核心法学论文。",
             style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             textAlign = TextAlign.Center
         )
 
-        Spacer(Modifier.height(22.dp))
+        Spacer(Modifier.height(20.dp))
 
         GlassCard(cornerRadius = 20.dp, modifier = Modifier.fillMaxWidth()) {
             Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                GuideFeatureLine(Icons.Default.Search, "讲座与院务双轨同步", "启动自动同步最新讲座与学院通知，院务页内全量规章制度支持离线检索与附件下载")
-                GuideFeatureLine(Icons.Default.CalendarMonth, "免权限加系统日历", "开讲前由手机原生系统日历准点闹钟提醒，不怕杀后台")
+                GuideFeatureLine(Icons.Default.Swipe, "左右滑动无缝切栏", "屏幕左右滑动或横划底部液态胶囊即可切频道，滑块 1:1 实时跟手")
+                GuideFeatureLine(Icons.Default.Search, "讲座与院务双轨同步", "启动自动同步最新讲座与学院通知，院务规章制度支持离线检索与附件下载")
+                GuideFeatureLine(Icons.Default.Palette, "湘水蓝 · 湘大红双主题", "可在「设置」一键切换湘江清波「湘水蓝」或校徽正红「湘大红」配色")
             }
         }
     }
@@ -386,7 +390,6 @@ private fun SlideAcademicCheckin() {
             .verticalScroll(rememberScrollState())
             .padding(horizontal = 24.dp)
     ) {
-        // 动画舞台：自动累加的 0/8 → 8/8 渐变进度环 + 4 格微缩集章墙
         GlassCard(cornerRadius = 26.dp, modifier = Modifier.fillMaxWidth()) {
             Row(
                 verticalAlignment = Alignment.CenterVertically,
@@ -481,6 +484,7 @@ private fun SlideAcademicCheckin() {
         GlassCard(cornerRadius = 20.dp, modifier = Modifier.fillMaxWidth()) {
             Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 GuideFeatureLine(Icons.Default.CameraAlt, "拍照或相册补传 · 桌面小部件直达", "自动校验照片 EXIF 与重复度，支持手动补录及桌面小部件一键进入集章页")
+                GuideFeatureLine(Icons.Default.CalendarMonth, "免权限加系统日历", "开讲前由手机原生系统日历准点闹钟提醒，不怕杀后台")
                 GuideFeatureLine(Icons.Default.FileDownload, "期末一键导出 ZIP", "内含 Excel 汇总表、图文可打印页、JPG 照片及换机备份")
             }
         }
@@ -488,14 +492,14 @@ private fun SlideAcademicCheckin() {
 }
 
 /**
- * 第 3 页：全网征文追踪 + 微信复制一键录入动态演练
+ * 第 3 页：法学征文微信秒录 + 74 本核心法学期刊「每日论文」纯阅读动态演练
  */
 @Composable
-private fun SlideWechatCfpMagic() {
+private fun SlideCfpAndDailyPapers() {
     var phase by remember { mutableIntStateOf(0) }
     LaunchedEffect(Unit) {
         while (true) {
-            delay(1800L)
+            delay(1900L)
             phase = (phase + 1) % 3
         }
     }
@@ -508,7 +512,6 @@ private fun SlideWechatCfpMagic() {
             .verticalScroll(rememberScrollState())
             .padding(horizontal = 24.dp)
     ) {
-        // 3 步循环模拟动效舞台
         GlassCard(cornerRadius = 24.dp, modifier = Modifier.fillMaxWidth()) {
             Column(
                 modifier = Modifier
@@ -524,26 +527,26 @@ private fun SlideWechatCfpMagic() {
                         (slideInVertically { it / 2 } + fadeIn(tween(300))) togetherWith
                             (slideOutVertically { -it / 2 } + fadeOut(tween(220)))
                     },
-                    label = "wechatDemoPhase"
+                    label = "cfpPaperDemoPhase"
                 ) { step ->
                     when (step) {
                         0 -> DemoStageBox(
-                            badge = "第 1 步 · 在微信看到征文",
+                            badge = "征文秒录 · 微信复制或截屏",
                             badgeColor = MintGreen,
-                            title = "长按复制征文文字（或截张屏）",
-                            desc = "“2027 年民法学研究会年会征文，截稿 4 月 30 日，邮箱 law@...”"
+                            title = "切回 App 自动弹出「一键录入」",
+                            desc = "免 Key 自动提取主办方、截稿日与投稿邮箱，开启 7/3/1 天截稿提醒"
                         )
                         1 -> DemoStageBox(
-                            badge = "第 2 步 · 切回本 App",
+                            badge = "每日核心论文 · 74 本白名单",
                             badgeColor = MaterialTheme.colorScheme.primary,
-                            title = "顶部自动弹出「一键录入」",
-                            desc = "智能识别剪贴板内容，轻点即可自动填好标题、截稿日与邮箱"
+                            title = "早 08:00 精选 10 篇近三年核心刊",
+                            desc = "覆盖中国法学、法学研究、中外法学等 74 本核心法学期刊，按 12 学科精准归类"
                         )
                         else -> DemoStageBox(
-                            badge = "第 3 步 · 开启倒计时追踪",
+                            badge = "纯阅读卡片 · 批注与引注",
                             badgeColor = SoftAmber,
-                            title = "还剩 55 天 · 拟写中",
-                            desc = "截稿前 7/3/1 天提醒，支持一键复制投稿邮箱和加系统日历"
+                            title = "一键复制标准法学引注",
+                            desc = "自动生成「作者：《篇名》，载《期刊》XXXX年第X期」，随手记下个人批注"
                         )
                     }
                 }
@@ -553,13 +556,13 @@ private fun SlideWechatCfpMagic() {
         Spacer(Modifier.height(22.dp))
 
         Text(
-            text = "法学征文与微信秒录",
+            text = "法学征文与每日核心论文",
             style = MaterialTheme.typography.headlineSmall,
             textAlign = TextAlign.Center
         )
         Spacer(Modifier.height(8.dp))
         Text(
-            text = "会议、期刊、论文比赛按截稿日期自动倒计时排列；刷到公众号征文复制文字或传截图即可轻松归档。",
+            text = "在「征文」频道顶部一键切换「法学征文 | 每日论文」，既不漏掉研博会议征稿，也每天读到核心法学新文献。",
             style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             textAlign = TextAlign.Center
@@ -569,52 +572,59 @@ private fun SlideWechatCfpMagic() {
 
         GlassCard(cornerRadius = 20.dp, modifier = Modifier.fillMaxWidth()) {
             Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                GuideFeatureLine(Icons.Default.ContentPaste, "零门槛离线提取", "不配任何 API Key，粘贴微信征文文字也能自动抽截稿日与邮箱")
-                GuideFeatureLine(Icons.Default.AutoAwesome, "免 Key 离线长图识字", "内置端侧中文 OCR，点 + 号「传截图」或海报识图均无需配 Key 直接可用")
+                GuideFeatureLine(Icons.Default.ContentPaste, "零门槛离线识别征文", "内置端侧中文 OCR，复制文字或传截图都能免 Key 自动提取征文要素")
+                GuideFeatureLine(Icons.AutoMirrored.Filled.MenuBook, "核心论文定时 + 即时双模式", "普通版每天早 08:00 自动定时推送；接入北大法宝 API 后支持随时下拉即时刷新")
             }
         }
     }
 }
 
 /**
- * 第 4 页：零配置开箱即用 + 进阶专属密钥/口令说明
+ * 第 4 页：零配置开箱即用 + 进阶 API 接入动画引导（含北大法宝 MCP 实时论文接口）
  */
 @Composable
 private fun SlideApiSetupGuide() {
     val context = LocalContext.current
+    var apiTab by remember { mutableIntStateOf(0) }
+    LaunchedEffect(Unit) {
+        while (true) {
+            delay(2600L)
+            apiTab = (apiTab + 1) % 3
+        }
+    }
 
     Column(
         horizontalAlignment = Alignment.CenterHorizontally,
         modifier = Modifier
             .fillMaxSize()
             .verticalScroll(rememberScrollState())
-            .padding(horizontal = 24.dp, vertical = 6.dp)
+            .padding(horizontal = 24.dp, vertical = 4.dp)
     ) {
         Text(
-            text = "零配置开箱即用 · 进阶可选",
+            text = "免配置直接用 · 进阶 API 实时刷新",
             style = MaterialTheme.typography.headlineSmall,
             textAlign = TextAlign.Center
         )
         Spacer(Modifier.height(6.dp))
         Text(
-            text = "普通同学完全不用折腾 API，直接点下方按钮即可开始使用全部核心功能。",
+            text = "普通版已全功能开箱即用；进阶用户可按需配置北大法宝、元宝搜索或智谱 AI 密钥。",
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             textAlign = TextAlign.Center
         )
 
-        Spacer(Modifier.height(14.dp))
+        Spacer(Modifier.height(12.dp))
 
-        // 零配置自带能力卡
+        // 零配置普通版能力卡
         GlassCard(cornerRadius = 20.dp, modifier = Modifier.fillMaxWidth()) {
-            Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Column(modifier = Modifier.padding(15.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
-                    SoftPillBadge("默认自带", MintGreen, Color.White)
+                    SoftPillBadge("普通版 · 免配置", MintGreen, Color.White)
                     Spacer(Modifier.width(8.dp))
-                    Text("不注册、不实名、免填密钥直接用", style = MaterialTheme.typography.titleSmall)
+                    Text("不注册、不填 Key 直接开箱用", style = MaterialTheme.typography.titleSmall)
                 }
                 Text(
-                    text = "✓ 自动同步湘大法学官网最新讲座、学院通知公告与离线规章制度\n✓ 内置本地离线中文 OCR，免 Key 识别讲座海报与微信征文长图\n✓ 讲座页右上角一键进入 8 次集章打卡，防伪校验并导出 ZIP 证明包",
+                    text = "✓ 自动同步湘大法学讲座、通知公告与全量离线规章制度\n✓ 云端每日早 08:00 定时推送 10 篇 74 本核心法学期刊论文与精选征文\n✓ 内置本地离线中文 OCR 识图 + 8 次集章打卡与 ZIP 材料包导出",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurface
                 )
@@ -623,54 +633,127 @@ private fun SlideApiSetupGuide() {
 
         Spacer(Modifier.height(12.dp))
 
-        // 进阶增强卡
+        // 进阶三接口动态轮播引导卡（突出北大法宝 MCP 实时论文接入步骤！）
         GlassCard(cornerRadius = 20.dp, modifier = Modifier.fillMaxWidth()) {
-            Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
-                    SoftPillBadge("进阶选配", MaterialTheme.colorScheme.primary.copy(alpha = 0.16f), MaterialTheme.colorScheme.primary)
-                    Spacer(Modifier.width(8.dp))
-                    Text("专属搜索 / 大模型精读 / 室友口令", style = MaterialTheme.typography.titleSmall, modifier = Modifier.weight(1f))
+            Column(modifier = Modifier.padding(15.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    modifier = Modifier.horizontalScroll(rememberScrollState())
+                ) {
+                    val labels = listOf("北大法宝论文 API", "元宝搜征文", "智谱 AI 识图")
+                    labels.forEachIndexed { idx, label ->
+                        val active = apiTab == idx
+                        Box(
+                            modifier = Modifier
+                                .clip(CircleShape)
+                                .background(
+                                    if (active) MaterialTheme.colorScheme.primary
+                                    else MaterialTheme.colorScheme.surfaceVariant
+                                )
+                                .bounceClickable(pressedScale = 0.94f) { apiTab = idx }
+                                .padding(horizontal = 11.dp, vertical = 5.dp)
+                        ) {
+                            Text(
+                                text = label,
+                                style = MaterialTheme.typography.labelSmall,
+                                color = if (active) Color.White else MaterialTheme.colorScheme.onSurfaceVariant,
+                                fontWeight = FontWeight.SemiBold
+                            )
+                        }
+                    }
                 }
-                Text(
-                    text = "如需随时直连元宝搜最新征文或启用大模型高精度识图，可随时点主页左上角「设置」填写免费密钥，或直接导入同学分享的一键配置口令（复制密钥切回软件会自动识别填入）。",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
+
+                AnimatedContent(
+                    targetState = apiTab,
+                    transitionSpec = { fadeIn(tween(240)) togetherWith fadeOut(tween(180)) },
+                    label = "apiGuideCarousel"
+                ) { active ->
+                    when (active) {
+                        0 -> Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                            Text(
+                                text = "北大法宝 MCP 论文接口 · 随时下拉即时刷新 10 篇",
+                                style = MaterialTheme.typography.titleSmall,
+                                color = MaterialTheme.colorScheme.primary
+                            )
+                            Text(
+                                text = "① 登录北大法宝 MCP 开放平台获取个人 Access Token\n② 进入「设置 → 搜索与 AI 增强配置 → 北大法宝 MCP 论文接口」粘贴并点「保存并测试」（0 积分连通校验）\n③ 切到「征文 → 每日论文」下拉即可按 74 本白名单随时实时推送新论文（清空可恢复普通定时版）",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                        1 -> Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                            Text(
+                                text = "腾讯云元宝搜索 API · 每月 2000 次免费直搜",
+                                style = MaterialTheme.typography.titleSmall,
+                                color = MaterialTheme.colorScheme.primary
+                            )
+                            Text(
+                                text = "① 打开腾讯云元宝搜索控制台微信扫码免费开通并创建 API Key\n② 粘贴至「设置 → 搜索与 AI 增强配置」自动过滤空格与前缀\n③ 下拉「法学征文」即可不经云端直接实时检索最新研博征稿",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                        else -> Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                            Text(
+                                text = "智谱 Flash 免费大模型 + 寝室一键口令互通",
+                                style = MaterialTheme.typography.titleSmall,
+                                color = MaterialTheme.colorScheme.primary
+                            )
+                            Text(
+                                text = "① 智谱 glm-4-flash / glm-4v-flash 免费可用，对复杂排版长图做高精度 AI 精读\n② 三项密钥（北大法宝 / 元宝 / AI）均支持一键生成 XTULAW_CFG_V1 分享口令，发给室友或粘贴到 Windows 端 1 秒同步",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                    }
+                }
+
                 Row(
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                     modifier = Modifier.horizontalScroll(rememberScrollState())
                 ) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        modifier = Modifier
-                            .clip(CircleShape)
-                            .background(MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.7f))
-                            .bounceClickable(haptic = true) {
-                                SystemIntents.openUrl(context, "https://console.cloud.tencent.com/wsapi/index")
-                            }
-                            .padding(horizontal = 10.dp, vertical = 6.dp)
-                    ) {
-                        Icon(Icons.Default.OpenInBrowser, null, Modifier.size(13.dp), tint = MaterialTheme.colorScheme.primary)
-                        Spacer(Modifier.width(4.dp))
-                        Text("元宝搜索免费额度", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
-                    }
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        modifier = Modifier
-                            .clip(CircleShape)
-                            .background(MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.7f))
-                            .bounceClickable(haptic = true) {
-                                SystemIntents.openUrl(context, "https://bigmodel.cn/usercenter/proj-mgmt/apikeys")
-                            }
-                            .padding(horizontal = 10.dp, vertical = 6.dp)
-                    ) {
-                        Icon(Icons.Default.OpenInBrowser, null, Modifier.size(13.dp), tint = MintGreen)
-                        Spacer(Modifier.width(4.dp))
-                        Text("智谱 Flash 免费 Key", style = MaterialTheme.typography.labelSmall, color = MintGreen)
-                    }
+                    QuickGuideLinkPill(
+                        label = "北大法宝 MCP",
+                        accent = MaterialTheme.colorScheme.primary,
+                        bg = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.78f),
+                        onClick = { SystemIntents.openUrl(context, "https://www.pkulaw.com/") }
+                    )
+                    QuickGuideLinkPill(
+                        label = "元宝搜索免费额度",
+                        accent = MaterialTheme.colorScheme.primary,
+                        bg = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.62f),
+                        onClick = { SystemIntents.openUrl(context, "https://console.cloud.tencent.com/wsapi/index") }
+                    )
+                    QuickGuideLinkPill(
+                        label = "智谱 Flash 免费 Key",
+                        accent = MintGreen,
+                        bg = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.75f),
+                        onClick = { SystemIntents.openUrl(context, "https://bigmodel.cn/usercenter/proj-mgmt/apikeys") }
+                    )
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun QuickGuideLinkPill(
+    label: String,
+    accent: Color,
+    bg: Color,
+    onClick: () -> Unit
+) {
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        modifier = Modifier
+            .clip(CircleShape)
+            .background(bg)
+            .bounceClickable(haptic = true, onClick = onClick)
+            .padding(horizontal = 10.dp, vertical = 6.dp)
+    ) {
+        Icon(Icons.Default.OpenInBrowser, null, Modifier.size(13.dp), tint = accent)
+        Spacer(Modifier.width(4.dp))
+        Text(label, style = MaterialTheme.typography.labelSmall, color = accent, fontWeight = FontWeight.Medium)
     }
 }
 
@@ -716,7 +799,7 @@ private fun GuideFeatureLine(
             modifier = Modifier
                 .size(36.dp)
                 .clip(CircleShape)
-                .background(MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.7f))
+                .background(MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.72f))
         ) {
             Icon(icon, null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(18.dp))
         }

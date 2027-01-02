@@ -19,7 +19,10 @@ import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -57,15 +60,19 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
@@ -96,7 +103,14 @@ import com.xtulaw.assistant.ui.lectures.LectureDetailPage
 import com.xtulaw.assistant.ui.lectures.LecturesScreen
 import com.xtulaw.assistant.ui.onboarding.OnboardingOverlay
 import com.xtulaw.assistant.ui.settings.SettingsScreen
+import com.xtulaw.assistant.ui.theme.LocalThemeAccent
 import com.xtulaw.assistant.ui.theme.SoftCoral
+import com.xtulaw.assistant.ui.theme.ThemeAccent
+import kotlinx.coroutines.launch
+import kotlin.math.PI
+import kotlin.math.abs
+import kotlin.math.roundToInt
+import kotlin.math.sin
 
 private data class ArticleDetailKey(
     val isRule: Boolean,
@@ -239,6 +253,35 @@ fun MainScreen(viewModel: XtuAppViewModel) {
         }
     }
 
+    val tabs = MainTab.entries
+    val pagerState = rememberPagerState(initialPage = currentTab.ordinal, pageCount = { tabs.size })
+    val scope = rememberCoroutineScope()
+    val pagerPosition by remember(pagerState) {
+        derivedStateOf {
+            (pagerState.currentPage + pagerState.currentPageOffsetFraction)
+                .coerceIn(0f, (tabs.size - 1).toFloat())
+        }
+    }
+
+    // 手势左右滑动切页后实时同步当前主频道（零闪烁）
+    LaunchedEffect(pagerState.settledPage) {
+        val settled = tabs.getOrNull(pagerState.settledPage) ?: return@LaunchedEffect
+        if (settled != currentTab) {
+            viewModel.selectTabFromSwipe(settled)
+        }
+    }
+
+    // 外部跳转（桌面小部件、通知栏、剪贴板快捷录入等）同步平滑滑行到目标页
+    LaunchedEffect(currentTab) {
+        val targetIdx = currentTab.ordinal
+        if (pagerState.currentPage != targetIdx && !pagerState.isScrollInProgress) {
+            pagerState.animateScrollToPage(
+                page = targetIdx,
+                animationSpec = spring(dampingRatio = 0.86f, stiffness = 360f)
+            )
+        }
+    }
+
     fun selectPrimaryTab(tab: MainTab) {
         detailArticleKey = null
         detailLectureId = null
@@ -246,6 +289,14 @@ fun MainScreen(viewModel: XtuAppViewModel) {
         detailPaperId = null
         detailCheckinId = null
         viewModel.selectTab(tab)
+        if (pagerState.targetPage != tab.ordinal) {
+            scope.launch {
+                pagerState.animateScrollToPage(
+                    page = tab.ordinal,
+                    animationSpec = spring(dampingRatio = 0.84f, stiffness = 380f)
+                )
+            }
+        }
     }
 
     // 显式 Surface 包裹，保证深色/浅色模式下全局 LocalContentColor 永远正确继承！
@@ -306,6 +357,7 @@ fun MainScreen(viewModel: XtuAppViewModel) {
                         ) {
                             FloatingGlassSideRail(
                                 currentTab = currentTab,
+                                pagePosition = pagerPosition,
                                 iconOnly = settings.dockIconOnly,
                                 unreadNoticesCount = unreadNoticesCount,
                                 onSelectTab = ::selectPrimaryTab,
@@ -323,92 +375,88 @@ fun MainScreen(viewModel: XtuAppViewModel) {
 
                     // 内容区 + 手机悬浮液态玻璃胶囊底栏
                     Box(modifier = Modifier.weight(1f).fillMaxHeight()) {
-                        // 一级频道物理弹簧视差横滑 + 微缩放丝滑过渡
-                        AnimatedContent(
-                            targetState = currentTab,
-                            transitionSpec = {
-                                val forward = targetState.ordinal > initialState.ordinal
-                                val slideSpring = spring<IntOffset>(
-                                    dampingRatio = 0.86f,
-                                    stiffness = 380f
-                                )
-                                val enter = slideInHorizontally(
-                                    animationSpec = slideSpring,
-                                    initialOffsetX = { if (forward) (it * 0.28f).toInt() else -(it * 0.28f).toInt() }
-                                ) + fadeIn(tween(240, easing = FastOutSlowInEasing)) + scaleIn(
-                                    initialScale = 0.965f,
-                                    animationSpec = tween(260, easing = FastOutSlowInEasing)
-                                )
-                                val exit = slideOutHorizontally(
-                                    animationSpec = slideSpring,
-                                    targetOffsetX = { if (forward) -(it * 0.16f).toInt() else (it * 0.16f).toInt() }
-                                ) + fadeOut(tween(170)) + scaleOut(
-                                    targetScale = 0.975f,
-                                    animationSpec = tween(200)
-                                )
-                                enter togetherWith exit
-                            },
-                            label = "mainTabTransition",
+                        // 一级频道真实手势左右滑动切换（HorizontalPager + 立体微缩放景深过渡 + 底部 Dock 1:1 跟手滑行）
+                        HorizontalPager(
+                            state = pagerState,
+                            beyondViewportPageCount = 1,
+                            userScrollEnabled = !hasOverlayOpen && !showOnboarding,
+                            key = { tabs[it].name },
                             modifier = Modifier.fillMaxSize()
-                        ) { tab ->
-                            when (tab) {
-                                MainTab.LECTURES -> LecturesScreen(
-                                    lectures = lectures,
-                                    checkedLectureIds = checkedLectureIds,
-                                    checkedTitles = checkedTitles,
-                                    yearCompletedCount = currentYearCompleted,
-                                    yearTargetCount = currentYearTarget,
-                                    isSyncing = isSyncingLectures,
-                                    lastRefreshSucceeded = lastLecturesRefreshOk,
-                                    isWideScreen = isWideScreen,
-                                    onOpenSettings = { viewModel.openSettings(true) },
-                                    onOpenCheckinPage = viewModel::openCheckinPage,
-                                    onRefresh = viewModel::syncNow,
-                                    onOpenDetail = { detailLectureId = it },
-                                    onToggleInterested = viewModel::toggleLectureInterested,
-                                    onQuickCheckin = { viewModel.startCheckinFromLecture(it.lecture) }
-                                )
+                        ) { page ->
+                            val tab = tabs[page]
+                            val pageOffset = ((pagerState.currentPage - page) + pagerState.currentPageOffsetFraction).coerceIn(-1f, 1f)
+                            val absOffset = abs(pageOffset)
+                            val pageScale = 1f - 0.035f * absOffset
+                            val pageAlpha = 1f - 0.16f * absOffset
 
-                                MainTab.AFFAIRS -> AffairsHubScreen(
-                                    notices = notices,
-                                    rules = rules,
-                                    isSyncing = isSyncingLectures,
-                                    lastRefreshSucceeded = lastLecturesRefreshOk,
-                                    isWideScreen = isWideScreen,
-                                    onOpenSettings = { viewModel.openSettings(true) },
-                                    onRefresh = viewModel::syncNow,
-                                    onMarkAllNoticesRead = viewModel::markAllNoticesRead,
-                                    onToggleNoticeBookmarked = viewModel::toggleNoticeBookmarked,
-                                    onToggleNoticePinned = viewModel::toggleNoticePinned,
-                                    onToggleRuleBookmarked = viewModel::toggleRuleBookmarked,
-                                    onToggleRulePinned = viewModel::toggleRulePinned,
-                                    onOpenNotice = { detailArticleKey = ArticleDetailKey(isRule = false, id = it) },
-                                    onOpenRule = { detailArticleKey = ArticleDetailKey(isRule = true, id = it) }
-                                )
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxSize()
+                                    .graphicsLayer {
+                                        scaleX = pageScale
+                                        scaleY = pageScale
+                                        alpha = pageAlpha
+                                    }
+                            ) {
+                                when (tab) {
+                                    MainTab.LECTURES -> LecturesScreen(
+                                        lectures = lectures,
+                                        checkedLectureIds = checkedLectureIds,
+                                        checkedTitles = checkedTitles,
+                                        yearCompletedCount = currentYearCompleted,
+                                        yearTargetCount = currentYearTarget,
+                                        isSyncing = isSyncingLectures,
+                                        lastRefreshSucceeded = lastLecturesRefreshOk,
+                                        isWideScreen = isWideScreen,
+                                        onOpenSettings = { viewModel.openSettings(true) },
+                                        onOpenCheckinPage = viewModel::openCheckinPage,
+                                        onRefresh = viewModel::syncNow,
+                                        onOpenDetail = { detailLectureId = it },
+                                        onToggleInterested = viewModel::toggleLectureInterested,
+                                        onQuickCheckin = { viewModel.startCheckinFromLecture(it.lecture) }
+                                    )
 
-                                MainTab.CFPS -> CfpsScreen(
-                                    cfps = cfps,
-                                    dailyPapers = dailyPapers,
-                                    isSyncing = isSyncingCfps,
-                                    lastRefreshSucceeded = lastCfpsRefreshOk,
-                                    isSyncingPapers = isSyncingPapers,
-                                    lastPapersRefreshSucceeded = lastPapersRefreshOk,
-                                    hasPkulawApiKey = settings.pkulawApiKey.isNotBlank(),
-                                    isBusy = isBusy,
-                                    manualDialogSeed = manualCfpSeed,
-                                    isWideScreen = isWideScreen,
-                                    onOpenSettings = { viewModel.openSettings(true) },
-                                    onRefreshCfps = viewModel::syncCfpsNow,
-                                    onRefreshPapers = viewModel::syncDailyPapersNow,
-                                    onOpenDetail = { detailCfpId = it },
-                                    onOpenPaperDetail = { detailPaperId = it },
-                                    onTogglePaperBookmark = viewModel::togglePaperBookmarked,
-                                    onOpenManualDialog = viewModel::openManualCfpDialog,
-                                    onCloseManualDialog = viewModel::closeManualCfpDialog,
-                                    onParseText = viewModel::parseCfpInputAsync,
-                                    onParseScreenshot = viewModel::parseCfpScreenshotAsync,
-                                    onSaveManualCfp = { viewModel.saveManualCfp(it) }
-                                )
+                                    MainTab.AFFAIRS -> AffairsHubScreen(
+                                        notices = notices,
+                                        rules = rules,
+                                        isSyncing = isSyncingLectures,
+                                        lastRefreshSucceeded = lastLecturesRefreshOk,
+                                        isWideScreen = isWideScreen,
+                                        onOpenSettings = { viewModel.openSettings(true) },
+                                        onRefresh = viewModel::syncNow,
+                                        onMarkAllNoticesRead = viewModel::markAllNoticesRead,
+                                        onToggleNoticeBookmarked = viewModel::toggleNoticeBookmarked,
+                                        onToggleNoticePinned = viewModel::toggleNoticePinned,
+                                        onToggleRuleBookmarked = viewModel::toggleRuleBookmarked,
+                                        onToggleRulePinned = viewModel::toggleRulePinned,
+                                        onOpenNotice = { detailArticleKey = ArticleDetailKey(isRule = false, id = it) },
+                                        onOpenRule = { detailArticleKey = ArticleDetailKey(isRule = true, id = it) }
+                                    )
+
+                                    MainTab.CFPS -> CfpsScreen(
+                                        cfps = cfps,
+                                        dailyPapers = dailyPapers,
+                                        isSyncing = isSyncingCfps,
+                                        lastRefreshSucceeded = lastCfpsRefreshOk,
+                                        isSyncingPapers = isSyncingPapers,
+                                        lastPapersRefreshSucceeded = lastPapersRefreshOk,
+                                        hasPkulawApiKey = settings.pkulawApiKey.isNotBlank(),
+                                        isBusy = isBusy,
+                                        manualDialogSeed = manualCfpSeed,
+                                        isWideScreen = isWideScreen,
+                                        onOpenSettings = { viewModel.openSettings(true) },
+                                        onRefreshCfps = viewModel::syncCfpsNow,
+                                        onRefreshPapers = viewModel::syncDailyPapersNow,
+                                        onOpenDetail = { detailCfpId = it },
+                                        onOpenPaperDetail = { detailPaperId = it },
+                                        onTogglePaperBookmark = viewModel::togglePaperBookmarked,
+                                        onOpenManualDialog = viewModel::openManualCfpDialog,
+                                        onCloseManualDialog = viewModel::closeManualCfpDialog,
+                                        onParseText = viewModel::parseCfpInputAsync,
+                                        onParseScreenshot = viewModel::parseCfpScreenshotAsync,
+                                        onSaveManualCfp = { viewModel.saveManualCfp(it) }
+                                    )
+                                }
                             }
                         }
 
@@ -489,6 +537,7 @@ fun MainScreen(viewModel: XtuAppViewModel) {
                         if (!isWideScreen) {
                             FloatingGlassBottomBar(
                                 currentTab = currentTab,
+                                pagePosition = pagerPosition,
                                 iconOnly = settings.dockIconOnly,
                                 unreadNoticesCount = unreadNoticesCount,
                                 onSelectTab = ::selectPrimaryTab,
@@ -733,6 +782,7 @@ fun MainScreen(viewModel: XtuAppViewModel) {
 @Composable
 private fun FloatingGlassBottomBar(
     currentTab: MainTab,
+    pagePosition: Float,
     iconOnly: Boolean,
     unreadNoticesCount: Int,
     onSelectTab: (MainTab) -> Unit,
@@ -740,14 +790,22 @@ private fun FloatingGlassBottomBar(
     modifier: Modifier = Modifier
 ) {
     val isDark = isSystemInDarkTheme()
+    val isXtuRed = LocalThemeAccent.current == ThemeAccent.XTU_RED
     val tabs = MainTab.entries
     val selectedIndex = tabs.indexOf(currentTab).coerceAtLeast(0)
-    val thumbBg = if (isDark) Color.White.copy(alpha = 0.14f) else MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.90f)
+    val thumbBg = when {
+        isDark && isXtuRed -> MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.88f)
+        isDark -> Color.White.copy(alpha = 0.14f)
+        else -> MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.94f)
+    }
     val barHeight by animateDpAsState(
         targetValue = if (iconOnly) 54.dp else 62.dp,
         animationSpec = spring(dampingRatio = 0.72f, stiffness = 400f),
         label = "dockHeight"
     )
+    // 滑动过程中的液态水滴微拉伸波形（静止为 0，滑动中段轻微舒展，到达后柔和回弹）
+    val frac = pagePosition - pagePosition.toInt().toFloat()
+    val liquidWave = sin(PI * frac.coerceIn(0f, 1f)).toFloat()
 
     Row(
         verticalAlignment = Alignment.CenterVertically,
@@ -760,6 +818,21 @@ private fun FloatingGlassBottomBar(
             modifier = Modifier
                 .weight(1f)
                 .height(barHeight)
+                .pointerInput(selectedIndex, tabs.size) {
+                    var totalDrag = 0f
+                    detectHorizontalDragGestures(
+                        onDragStart = { totalDrag = 0f },
+                        onHorizontalDrag = { _, dragAmount -> totalDrag += dragAmount },
+                        onDragEnd = {
+                            val threshold = (size.width / (tabs.size * 2.4f)).coerceAtLeast(36f)
+                            when {
+                                totalDrag > threshold && selectedIndex < tabs.lastIndex -> onSelectTab(tabs[selectedIndex + 1])
+                                totalDrag < -threshold && selectedIndex > 0 -> onSelectTab(tabs[selectedIndex - 1])
+                            }
+                            totalDrag = 0f
+                        }
+                    )
+                }
         ) {
             BoxWithConstraints(
                 modifier = Modifier
@@ -767,21 +840,17 @@ private fun FloatingGlassBottomBar(
                     .padding(6.dp)
             ) {
                 val itemWidth = maxWidth / tabs.size
-                val slideOffset by animateDpAsState(
-                    targetValue = itemWidth * selectedIndex,
-                    animationSpec = spring(
-                        dampingRatio = 0.68f,
-                        stiffness = 380f
-                    ),
-                    label = "bottomPillSlide"
-                )
 
-                // 真实滑行的液态玻璃高亮滑块
+                // 1:1 实时跟手滑行的液态玻璃高亮滑块（支持页面左右滑动与 Dock 直接横滑）
                 Box(
                     modifier = Modifier
-                        .offset { IntOffset(slideOffset.roundToPx(), 0) }
+                        .offset { IntOffset((itemWidth.toPx() * pagePosition).roundToInt(), 0) }
                         .width(itemWidth)
                         .fillMaxHeight()
+                        .graphicsLayer {
+                            scaleX = 1f + 0.065f * liquidWave
+                            scaleY = 1f - 0.055f * liquidWave
+                        }
                         .clip(CircleShape)
                         .background(thumbBg)
                 )
@@ -790,18 +859,15 @@ private fun FloatingGlassBottomBar(
                     verticalAlignment = Alignment.CenterVertically,
                     modifier = Modifier.fillMaxSize()
                 ) {
-                    tabs.forEach { tab ->
-                        val selected = tab == currentTab
-                        val tint by animateColorAsState(
-                            targetValue = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
-                            animationSpec = tween(220),
-                            label = "navTint"
+                    tabs.forEachIndexed { index, tab ->
+                        val proximity = (1f - abs(pagePosition - index)).coerceIn(0f, 1f)
+                        val selected = proximity >= 0.5f
+                        val tint = lerp(
+                            MaterialTheme.colorScheme.onSurfaceVariant,
+                            MaterialTheme.colorScheme.primary,
+                            proximity
                         )
-                        val iconPop by animateFloatAsState(
-                            targetValue = if (selected) 1.14f else 1f,
-                            animationSpec = spring(dampingRatio = 0.52f, stiffness = 460f),
-                            label = "navIconPop"
-                        )
+                        val iconPop = 1f + 0.14f * proximity
                         val showDot = tab == MainTab.AFFAIRS && unreadNoticesCount > 0
 
                         Column(
@@ -889,6 +955,7 @@ private fun FloatingGlassBottomBar(
 @Composable
 private fun FloatingGlassSideRail(
     currentTab: MainTab,
+    pagePosition: Float,
     iconOnly: Boolean,
     unreadNoticesCount: Int,
     onSelectTab: (MainTab) -> Unit,
@@ -896,9 +963,13 @@ private fun FloatingGlassSideRail(
     onOpenSettings: () -> Unit
 ) {
     val isDark = isSystemInDarkTheme()
+    val isXtuRed = LocalThemeAccent.current == ThemeAccent.XTU_RED
     val tabs = MainTab.entries
-    val selectedIndex = tabs.indexOf(currentTab).coerceAtLeast(0)
-    val thumbBg = if (isDark) Color.White.copy(alpha = 0.14f) else MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.92f)
+    val thumbBg = when {
+        isDark && isXtuRed -> MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.88f)
+        isDark -> Color.White.copy(alpha = 0.14f)
+        else -> MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.94f)
+    }
     val railWidth by animateDpAsState(
         targetValue = if (iconOnly) 66.dp else 76.dp,
         animationSpec = spring(dampingRatio = 0.72f, stiffness = 400f),
@@ -948,21 +1019,15 @@ private fun FloatingGlassSideRail(
 
             Spacer(Modifier.weight(0.35f))
 
-            // 中部主导航滑块组
+            // 中部主导航滑块组（与平板手势横滑实时 1:1 联动）
             Box(
                 modifier = Modifier
                     .width(slotSize)
                     .height(itemStep * tabs.size - itemGap)
             ) {
-                val slideY by animateDpAsState(
-                    targetValue = itemStep * selectedIndex,
-                    animationSpec = spring(dampingRatio = 0.68f, stiffness = 380f),
-                    label = "railSlideY"
-                )
-
                 Box(
                     modifier = Modifier
-                        .offset { IntOffset(0, slideY.roundToPx()) }
+                        .offset { IntOffset(0, (itemStep.toPx() * pagePosition).roundToInt()) }
                         .size(slotSize)
                         .clip(RoundedCornerShape(18.dp))
                         .background(thumbBg)
@@ -973,18 +1038,15 @@ private fun FloatingGlassSideRail(
                     horizontalAlignment = Alignment.CenterHorizontally,
                     modifier = Modifier.fillMaxSize()
                 ) {
-                    tabs.forEach { tab ->
-                        val selected = tab == currentTab
-                        val tint by animateColorAsState(
-                            targetValue = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
-                            animationSpec = tween(220),
-                            label = "railTint"
+                    tabs.forEachIndexed { index, tab ->
+                        val proximity = (1f - abs(pagePosition - index)).coerceIn(0f, 1f)
+                        val selected = proximity >= 0.5f
+                        val tint = lerp(
+                            MaterialTheme.colorScheme.onSurfaceVariant,
+                            MaterialTheme.colorScheme.primary,
+                            proximity
                         )
-                        val iconPop by animateFloatAsState(
-                            targetValue = if (selected) 1.12f else 1f,
-                            animationSpec = spring(dampingRatio = 0.52f, stiffness = 460f),
-                            label = "railIconPop"
-                        )
+                        val iconPop = 1f + 0.12f * proximity
                         val showDot = tab == MainTab.AFFAIRS && unreadNoticesCount > 0
 
                         Column(

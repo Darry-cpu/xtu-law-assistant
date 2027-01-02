@@ -38,6 +38,7 @@ export const App: React.FC = () => {
   });
   const [loaded, setLoaded] = useState(false);
   const [currentTab, setCurrentTab] = useState<MainTab>('LECTURES');
+  const [tabDirection, setTabDirection] = useState<'none' | 'right' | 'left'>('none');
   const [checkinPageOpen, setCheckinPageOpen] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [focusApiSection, setFocusApiSection] = useState(false);
@@ -59,6 +60,35 @@ export const App: React.FC = () => {
   const toastTimerRef = useRef<number | null>(null);
   const bannerTimerRef = useRef<number | null>(null);
   const launchSyncedRef = useRef(false);
+
+  const TAB_ORDER: MainTab[] = ['LECTURES', 'AFFAIRS', 'CFPS'];
+  const switchTabWithAnim = useCallback((nextTab: MainTab) => {
+    setCheckinPageOpen(false);
+    setCurrentTab((prev) => {
+      if (prev === nextTab) return prev;
+      const prevIdx = TAB_ORDER.indexOf(prev);
+      const nextIdx = TAB_ORDER.indexOf(nextTab);
+      setTabDirection(nextIdx > prevIdx ? 'right' : 'left');
+      return nextTab;
+    });
+  }, []);
+
+  // 支持 Alt+← / Alt+→ 快捷键左右滑动切栏（与移动端手势左右横滑呼应）
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (!e.altKey || settingsOpen || checkinPageOpen) return;
+      if (e.key === 'ArrowRight' || e.key === 'ArrowLeft') {
+        const curIdx = TAB_ORDER.indexOf(currentTab);
+        const nextIdx = e.key === 'ArrowRight' ? curIdx + 1 : curIdx - 1;
+        if (nextIdx >= 0 && nextIdx < TAB_ORDER.length) {
+          e.preventDefault();
+          switchTabWithAnim(TAB_ORDER[nextIdx]);
+        }
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [currentTab, settingsOpen, checkinPageOpen, switchTabWithAnim]);
 
   const showToast = useCallback((message: string, tone: ToastTone = 'info') => {
     if (toastTimerRef.current) window.clearTimeout(toastTimerRef.current);
@@ -424,10 +454,7 @@ export const App: React.FC = () => {
             currentTab={currentTab}
             iconOnly={bundle.settings.dockIconOnly}
             unreadNoticeCount={unreadNoticeCount}
-            onSelectTab={(tab) => {
-              setCheckinPageOpen(false);
-              setCurrentTab(tab);
-            }}
+            onSelectTab={switchTabWithAnim}
             onOpenSettings={() => {
               setFocusApiSection(false);
               setSettingsOpen(true);
@@ -436,7 +463,13 @@ export const App: React.FC = () => {
 
           <main
             key={checkinPageOpen ? 'CHECKIN_SUBPAGE' : currentTab}
-            className="tab-stage-enter"
+            className={
+              checkinPageOpen || tabDirection === 'none'
+                ? 'tab-stage-enter'
+                : tabDirection === 'right'
+                  ? 'tab-stage-enter-right'
+                  : 'tab-stage-enter-left'
+            }
             style={{ flex: 1, minWidth: 0, minHeight: 0, display: 'flex', flexDirection: 'column' }}
           >
             {checkinPageOpen ? (

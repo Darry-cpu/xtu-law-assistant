@@ -593,7 +593,7 @@ private fun ThemeAccentSelectorRow(
                 Text("主题配色", style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.Medium)
                 Spacer(Modifier.height(2.dp))
                 Text(
-                    text = "支持湘潭大学校徽红「湘大红」与极简「经典蓝」随时切换",
+                    text = "支持湘潭大学校徽红「湘大红」与清透「湘水蓝」随时切换",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
@@ -607,8 +607,8 @@ private fun ThemeAccentSelectorRow(
                 .padding(start = 36.dp)
         ) {
             ThemeAccentChip(
-                label = "经典蓝",
-                subtitle = "清透蓝",
+                label = "湘水蓝",
+                subtitle = "湘江清波",
                 swatchColor = BrandBlueLight,
                 selected = selectedAccent != ThemeAccent.XTU_RED,
                 onClick = { if (selectedAccent == ThemeAccent.XTU_RED) onSelectAccent(ThemeAccent.CLASSIC_BLUE) },

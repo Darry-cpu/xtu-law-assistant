@@ -79,7 +79,9 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.xtulaw.assistant.ui.theme.LocalThemeAccent
 import com.xtulaw.assistant.ui.theme.MintGreen
+import com.xtulaw.assistant.ui.theme.ThemeAccent
 import kotlinx.coroutines.launch
 import kotlin.math.roundToInt
 
@@ -143,35 +145,65 @@ fun LiquidGlassSurface(
     content: @Composable BoxScope.() -> Unit
 ) {
     val isDark = isSystemInDarkTheme()
-    val bgBrush = if (isDark) {
-        Brush.verticalGradient(
+    val isXtuRed = LocalThemeAccent.current == ThemeAccent.XTU_RED
+    val bgBrush = when {
+        isDark && isXtuRed -> Brush.verticalGradient(
+            listOf(
+                Color(0xFF312226).copy(alpha = darkAlpha),
+                Color(0xFF1D1417).copy(alpha = (darkAlpha + 0.06f).coerceAtMost(0.96f))
+            )
+        )
+        isDark -> Brush.verticalGradient(
             listOf(
                 Color(0xFF282D3B).copy(alpha = darkAlpha),
                 Color(0xFF161922).copy(alpha = (darkAlpha + 0.06f).coerceAtMost(0.96f))
             )
         )
-    } else {
-        Brush.verticalGradient(
+        isXtuRed -> Brush.verticalGradient(
+            listOf(
+                Color.White.copy(alpha = lightAlpha),
+                Color(0xFFFBF3F2).copy(alpha = lightAlpha)
+            )
+        )
+        else -> Brush.verticalGradient(
             listOf(
                 Color.White.copy(alpha = lightAlpha),
                 Color(0xFFF3F6FB).copy(alpha = lightAlpha)
             )
         )
     }
-    val borderBrush = if (isDark) {
-        Brush.verticalGradient(
+    val borderBrush = when {
+        isDark && isXtuRed -> Brush.verticalGradient(
+            listOf(
+                Color(0xFFFFD8DC).copy(alpha = 0.22f),
+                Color(0xFFFFD8DC).copy(alpha = 0.06f)
+            )
+        )
+        isDark -> Brush.verticalGradient(
             listOf(
                 Color.White.copy(alpha = 0.22f),
                 Color.White.copy(alpha = 0.06f)
             )
         )
-    } else {
-        Brush.verticalGradient(
+        isXtuRed -> Brush.verticalGradient(
+            listOf(
+                Color.White.copy(alpha = 0.98f),
+                Color(0xFFE5D2D0).copy(alpha = 0.65f)
+            )
+        )
+        else -> Brush.verticalGradient(
             listOf(
                 Color.White.copy(alpha = 0.98f),
                 Color(0xFFCBD5E1).copy(alpha = 0.55f)
             )
         )
+    }
+    val shadowTint = if (isDark) {
+        Color.Black.copy(alpha = 0.55f)
+    } else if (isXtuRed) {
+        Color(0xFF4A1016).copy(alpha = 0.12f)
+    } else {
+        Color.Black.copy(alpha = 0.14f)
     }
 
     CompositionLocalProvider(LocalContentColor provides MaterialTheme.colorScheme.onSurface) {
@@ -180,8 +212,8 @@ fun LiquidGlassSurface(
                 .shadow(
                     elevation = shadowElevation,
                     shape = shape,
-                    ambientColor = Color.Black.copy(alpha = if (isDark) 0.55f else 0.14f),
-                    spotColor = Color.Black.copy(alpha = if (isDark) 0.55f else 0.14f)
+                    ambientColor = shadowTint,
+                    spotColor = shadowTint
                 )
                 .clip(shape)
                 .background(bgBrush)
@@ -202,9 +234,16 @@ fun GlassCard(
     content: @Composable BoxScope.() -> Unit
 ) {
     val isDark = isSystemInDarkTheme()
+    val isXtuRed = LocalThemeAccent.current == ThemeAccent.XTU_RED
     val shape = RoundedCornerShape(cornerRadius)
     val bgColor = MaterialTheme.colorScheme.surface
-    val borderColor = if (isDark) Color.White.copy(alpha = 0.08f) else Color.Black.copy(alpha = 0.045f)
+    val borderColor = when {
+        isDark && isXtuRed -> Color(0xFFFFD8DC).copy(alpha = 0.09f)
+        isDark -> Color.White.copy(alpha = 0.08f)
+        isXtuRed -> Color(0xFF7A0812).copy(alpha = 0.07f)
+        else -> Color.Black.copy(alpha = 0.045f)
+    }
+    val cardShadow = if (isXtuRed) Color(0xFF5A141A).copy(alpha = 0.06f) else Color.Black.copy(alpha = 0.06f)
 
     CompositionLocalProvider(LocalContentColor provides MaterialTheme.colorScheme.onSurface) {
         Box(
@@ -212,8 +251,8 @@ fun GlassCard(
                 .shadow(
                     elevation = if (isDark) 0.dp else 4.dp,
                     shape = shape,
-                    ambientColor = Color.Black.copy(alpha = 0.06f),
-                    spotColor = Color.Black.copy(alpha = 0.06f)
+                    ambientColor = cardShadow,
+                    spotColor = cardShadow
                 )
                 .clip(shape)
                 .background(bgColor)
@@ -241,9 +280,19 @@ fun <T> LiquidSegmentedTabs(
 ) {
     if (items.isEmpty()) return
     val isDark = isSystemInDarkTheme()
-    val containerColor = if (isDark) Color(0xFF171A23) else Color(0xFFE8ECF3)
-    val borderColor = if (isDark) Color.White.copy(alpha = 0.09f) else Color.White.copy(alpha = 0.8f)
-    val thumbColor = if (isDark) Color(0xFF2B3142) else Color.White
+    val isXtuRed = LocalThemeAccent.current == ThemeAccent.XTU_RED
+    val containerColor = when {
+        isDark && isXtuRed -> Color(0xFF21171A)
+        isDark -> Color(0xFF171A23)
+        isXtuRed -> Color(0xFFF1E6E5)
+        else -> Color(0xFFE8ECF3)
+    }
+    val borderColor = if (isDark) Color.White.copy(alpha = 0.09f) else Color.White.copy(alpha = 0.85f)
+    val thumbColor = when {
+        isDark && isXtuRed -> Color(0xFF3A252B)
+        isDark -> Color(0xFF2B3142)
+        else -> Color.White
+    }
     val selectedIndex = items.indexOf(selected).coerceAtLeast(0)
 
     val totalWidth = tabMinWidth * items.size + 8.dp
@@ -338,10 +387,20 @@ fun <T> LiquidScrollableFilterBar(
 ) {
     if (items.isEmpty()) return
     val isDark = isSystemInDarkTheme()
+    val isXtuRed = LocalThemeAccent.current == ThemeAccent.XTU_RED
     val density = LocalDensity.current
-    val containerColor = if (isDark) Color(0xFF171A23) else Color(0xFFE8ECF3)
-    val borderColor = if (isDark) Color.White.copy(alpha = 0.09f) else Color.White.copy(alpha = 0.8f)
-    val thumbColor = if (isDark) Color(0xFF2B3142) else Color.White
+    val containerColor = when {
+        isDark && isXtuRed -> Color(0xFF21171A)
+        isDark -> Color(0xFF171A23)
+        isXtuRed -> Color(0xFFF1E6E5)
+        else -> Color(0xFFE8ECF3)
+    }
+    val borderColor = if (isDark) Color.White.copy(alpha = 0.09f) else Color.White.copy(alpha = 0.85f)
+    val thumbColor = when {
+        isDark && isXtuRed -> Color(0xFF3A252B)
+        isDark -> Color(0xFF2B3142)
+        else -> Color.White
+    }
     val scrollState = rememberScrollState()
     val selectedIndex = items.indexOf(selected).coerceAtLeast(0)
 

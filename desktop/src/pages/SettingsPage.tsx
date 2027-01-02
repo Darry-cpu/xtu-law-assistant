@@ -379,14 +379,14 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
               <div>
                 <div style={{ fontSize: 13.5, fontWeight: 600 }}>主题配色</div>
                 <div style={{ fontSize: 12, color: 'var(--text-secondary)' }}>
-                  支持湘潭大学校徽红「湘大红」与极简「经典蓝」随时切换
+                  支持湘潭大学校徽红「湘大红」与清透「湘水蓝」随时切换
                 </div>
               </div>
             </div>
             <div style={{ display: 'flex', gap: 8 }}>
               {(
                 [
-                  { id: 'CLASSIC_BLUE' as ThemeAccent, label: '经典蓝', desc: '清透蓝', color: '#007AFF' },
+                  { id: 'CLASSIC_BLUE' as ThemeAccent, label: '湘水蓝', desc: '湘江清波', color: '#007AFF' },
                   { id: 'XTU_RED' as ThemeAccent, label: '湘大红', desc: '校徽正红', color: '#A2010F' },
                 ] as const
               ).map((opt) => {
